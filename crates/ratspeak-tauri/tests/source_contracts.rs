@@ -4012,6 +4012,26 @@ fn interface_command_lifecycles_use_origin_fences_truthful_terminals_and_scoped_
     assert!(ble_owner.contains("if !requested_port.starts_with(\"ble://\")"));
     assert!(ble_owner.contains("enabled_rnode_names_with_port_prefix(config_dir, \"ble://\")"));
     assert!(ble_owner.contains("Pause, edit, or remove the existing Bluetooth RNode first"));
+    // The app asks to pause the other Bluetooth RNode before connecting, instead of failing.
+    let root = repo_root();
+    let modals = read_source(root.join("dashboard/static/js/modals.js")).expect("radio dialogs");
+    assert!(modals.contains("return ok && _pauseBleRnodeInTheWay(bleOwner, name);"));
+    assert!(modals.contains("String(iface.port || '').indexOf('ble://') === 0"));
+    assert!(
+        modals.contains(
+            "RS.invoke('pause_interface', { args: { name: other, iface_type: 'rnode' } })"
+        )
+    );
+    // A progress dialog only follows its own operation, and never shows an empty error.
+    let events =
+        read_source(root.join("dashboard/static/js/tauri_events.js")).expect("frontend events");
+    assert!(
+        events
+            .contains("(!progressDialog.operation || progressDialog.operation === data.operation)")
+    );
+    let dialogs = read_source(root.join("dashboard/static/js/dialogs.js")).expect("dialogs");
+    assert!(dialogs.contains("operation: opts.operation || null"));
+    assert!(dialogs.contains("finish('x-circle', 'error', text ||"));
 
     let remove_lora = interfaces
         .split("pub async fn remove_lora_interface")

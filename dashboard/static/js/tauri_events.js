@@ -417,7 +417,8 @@ RS.listen('node_operation_status', function(data) {
     }
 
     var progressDialog = window._activeProgressDialog;
-    var progressHandling = progressDialog && progressDialog.isOpen();
+    var progressHandling = progressDialog && progressDialog.isOpen() &&
+        (!progressDialog.operation || progressDialog.operation === data.operation);
     // A connection dialog waiting on this operation shows its result itself.
     var dialogResult = typeof connectionDialogOperation === 'function' ? connectionDialogOperation(data) : false;
     // A server save that restarts the network reports its own refusal.

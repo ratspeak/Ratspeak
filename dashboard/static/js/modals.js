@@ -2027,6 +2027,11 @@ function submitRnodeInterface() {
         }
     }
 
+    if (_rnodeConnectionType === 'ble') {
+        var bleOwner = _rnodeEditContext ? _rnodeEditContext.oldName : name;
+        proceed = proceed.then(function(ok) { return ok && _pauseBleRnodeInTheWay(bleOwner, name); });
+    }
+
     proceed.then(function(permOk) {
         if (!permOk) {
             _netdlgBusy(submitBtn, null);
@@ -2090,6 +2095,38 @@ function submitRnodeInterface() {
             } else {
                 showToast((err && err.message) || 'Could not configure LoRa interface', 'toast-error', 8000);
             }
+        });
+    });
+}
+
+// Android drives one Bluetooth RNode at a time. Another enabled one (often powered off and still
+// retrying) is paused first, with the person's say-so, instead of the connect failing.
+function _androidBleRnodeInTheWay(owner) {
+    if (!isAndroid()) return null;
+    var rnodes = (_cachedConfigIfaces && _cachedConfigIfaces.rnode) || [];
+    for (var i = 0; i < rnodes.length; i++) {
+        var iface = rnodes[i] || {};
+        if (iface.name && iface.name !== owner && String(iface.port || '').indexOf('ble://') === 0 &&
+            isInterfaceConfigEnabled(iface)) return iface.name;
+    }
+    return null;
+}
+
+function _pauseBleRnodeInTheWay(owner, label) {
+    var other = _androidBleRnodeInTheWay(owner);
+    if (!other) return Promise.resolve(true);
+    return rsConfirm({
+        title: 'Pause ' + other + '?',
+        message: 'Ratspeak connects to one Bluetooth RNode at a time. Pause ' + other + ' to connect ' +
+            label + '. You can switch back to it later on the Network screen.',
+        confirmText: 'Pause and connect'
+    }).then(function(confirmed) {
+        if (!confirmed) return false;
+        return RS.invoke('pause_interface', { args: { name: other, iface_type: 'rnode' } }).then(function() {
+            return true;
+        }, function(err) {
+            showToast((err && err.message) || ('Could not pause ' + other), 'toast-error', 6000);
+            return false;
         });
     });
 }
@@ -2942,6 +2979,7 @@ function _localSubmit(ctx) {
         window._activeProgressDialog = rsProgress({
             title: 'Enabling Local Network',
             message: 'Starting...',
+            operation: 'enable_auto',
             timeout: 15000,
             timeoutMessage: 'Local Network setup timed out. Check your network settings.'
         });

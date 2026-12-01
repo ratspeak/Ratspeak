@@ -590,7 +590,7 @@ function rsProgress(opts) {
         if (_errored || resolved) return;
         _errored = true;
         if (_timeoutId) { clearTimeout(_timeoutId); _timeoutId = null; }
-        finish('x-circle', 'error', text);
+        finish('x-circle', 'error', text || 'That didn\u2019t work. Try again.');
         // Replace any prior footer buttons so only Close remains.
         built.footer.innerHTML = '';
         var closeBtn = _rsButton('Close', 'primary');
@@ -617,6 +617,8 @@ function rsProgress(opts) {
         error: showError,
         close: close,
         isOpen: function() { return !resolved; },
-        onClose: function(fn) { _onClose = fn; }
+        onClose: function(fn) { _onClose = fn; },
+        // Status events from other operations never finish this dialog.
+        operation: opts.operation || null
     };
 }
