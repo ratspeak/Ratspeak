@@ -1,8 +1,9 @@
 # Maintained lifecycle patches
 
 These are exact crates.io source archives plus narrowly maintained Android
-Activity/WebView lifetime fixes and one iOS scene fix. Both Cargo roots select
-the same local sources. Desktop behavior is unchanged. Original licenses and VCS provenance remain
+Activity/WebView lifetime fixes, one iOS scene fix, and a fail-closed navigation
+check. The app's Cargo root,
+`src-tauri`, selects these local sources. Desktop behavior is unchanged apart from that check. Original licenses and VCS provenance remain
 in each crate; Ratspeak's license does not replace their upstream licenses.
 
 | Package | Version | Original archive SHA-256 |
@@ -65,6 +66,11 @@ otherwise exits that process or cannot safely reconstruct the window:
   window and its WebView were constructed. (Upstream 2.12 now waits for and
   returns the native construction result itself.)
 
+tauri-runtime-wry allowed any navigation whose URL `url::Url` could not parse,
+so the app's `on_navigation` guard never saw it; `url` rejects some hosts an
+engine may still load, such as the invalid punycode `xn--a.example`. Such a
+navigation is now refused (`tauri-runtime-wry-2.12.3-navigation-fail-closed.patch`).
+
 On iOS, Tao reports the URLs and universal links in a scene's connection
 options as `Opened`. Under the scene lifecycle a cold launch delivers its link
 only there; upstream handles only `scene:openURLContexts:` and
@@ -94,7 +100,7 @@ Treat upgrades as a backend compatibility change, not an automatic dependency
 refresh. Rebase/remove each patch only after checking upstream lifecycle behavior
 and rerunning retained-process, rapid destroy/reopen, configuration, notification
 tap, explicit-stop/process-death, native failure, and foreground-state tests.
-Both Cargo lockfiles must continue to identify these exact path packages.
+The app's Cargo lockfile must continue to identify these exact path packages.
 
 Public source archives and deterministic source-set archives must include this
 directory, its original licenses, and the patch files; there is no registry

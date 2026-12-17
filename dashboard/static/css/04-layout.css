@@ -15,10 +15,12 @@
         padding: var(--sat) 0 0 var(--sal);
     }
 }
-/* Phone: the top inset takes the colour of the split view beneath it; only the inset, so the glass tab bar keeps its tint. */
+/* Phone: the top inset takes the colour of the surface beneath it (nav.js names it); only the inset, so the glass tab bar keeps its tint.
+   A plain colour behind the page: iOS WebKit kept a var() gradient's old colours after a theme change. */
 @media (max-width: 768px) {
-    .app-layout:has(.view.active .ui-split > .ui-pane) { background: linear-gradient(var(--surface-workspace) 0 0) top / 100% var(--sat) no-repeat; }
-    .app-layout:has(.view.active .ui-split > .ui-detail.is-open) { background: linear-gradient(var(--surface-panel) 0 0) top / 100% var(--sat) no-repeat; }
+    .app-layout::before { content: ''; position: absolute; z-index: -1; top: 0; left: 0; right: 0; height: var(--sat); pointer-events: none; background-color: var(--surface-page); }
+    .app-layout[data-top-surface="workspace"]::before { background-color: var(--surface-workspace); }
+    .app-layout[data-top-surface="panel"]::before { background-color: var(--surface-panel); }
 }
 
 /* Sidebar: the brand row carries the collapse control; you sit at the foot and open Identity. */

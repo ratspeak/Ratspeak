@@ -97,6 +97,12 @@ def check_elf(stream, size, abi=None):
         require(any(flags & 2 and base <= start and start + length <= base + count
                     for base, count, flags, _ in loads),
                 "GNU_RELRO is not contained in a writable LOAD")
+        if is_64:
+            # A 16 KiB kernel seals RELRO up to its next 16 KiB page; nothing loaded may share that tail.
+            end = start + length
+            sealed = -(-end // PAGE_SIZE) * PAGE_SIZE
+            require(all(base + count <= end or base >= sealed for base, count, _, _ in loads),
+                    "GNU_RELRO's 16384-byte page tail overlaps loaded data")
     return {"bits": 64 if is_64 else 32, "loadSegments": len(loads),
             "minimumLoadAlignment": min(segment[3] for segment in loads), "relro": True}
 

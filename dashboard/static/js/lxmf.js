@@ -1,4 +1,4 @@
-// Outbound message states by phase, the same table as ratspeak-core's
+// Outbound message states by phase, the same table as ratspeak-common's
 // OutboundState. 'progress' steps come with transfer progress and are never stored.
 var LXMF_OUTBOUND_STATES = {
     sending: 'flight',
@@ -93,6 +93,7 @@ var lxmfLimits = {
     image_size_prompt_bytes: 1000000,
     default_propagation_limit_kb: 256,
     propagation_transfer_limit_kb: null,
+    prepares_images: true,
 };
 
 function _canonicalConversationHash(value) {
@@ -219,13 +220,21 @@ var lxstVoiceState = {
     audioRunning: false,
     audioMicrophone: false,
     audioSpeaker: false,
+    // iOS: what this window's device last said of the call's microphone ({ link, available }).
+    deviceMicrophone: null,
     microphoneMuted: false,
     speakerphone: false,
+    // The call's route as the shell takes it: earpiece (a headset wins), speaker, receiver, or an output's id.
+    audioRoute: 'earpiece',
+    // The shell's outputs ({ outputs: [{ id, kind, name }], current }), or null where it lists none.
+    audioOutputs: null,
     lastAudioWarningKey: null,
     lastDialHash: null,
     lastError: null,
     establishedAtMs: null,
-    establishedLinkId: null
+    establishedLinkId: null,
+    // The call the controls above belong to (`_voiceCallKey`).
+    controlsKey: ''
 };
 var _voiceElapsedTimer = null;
 var _voiceRingtoneTimeoutInFlight = false;
@@ -239,38 +248,17 @@ var _voiceAnswerToken = 0;
 
 function _voiceStatusLabel(status) {
     switch (status) {
-        case 'calling': return 'Calling';
-        case 'available': return 'Calling';
-        case 'ringing': return 'Ringing';
-        case 'answering': return 'Answering';
-        case 'connecting': return 'Connecting';
-        case 'ending': return 'Ending call';
-        case 'established': return 'In call';
+        case 'calling': return 'Calling…';
+        case 'available': return 'Calling…';
+        case 'ringing': return 'Ringing…';
+        case 'answering': return 'Connecting…';
+        case 'connecting': return 'Connecting…';
+        case 'ending': return 'Ending…';
+        case 'established': return 'Connected';
         case 'busy': return 'Busy';
-        case 'rejected': return 'Rejected';
-        default: return status ? String(status) : 'Call';
+        case 'rejected': return 'Declined';
+        default: return 'Call';
     }
-}
-
-function _voiceIcon(name, size) {
-    var dim = size || 18;
-    var attrs = 'width="' + dim + '" height="' + dim + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
-    if (name === 'phone-off') {
-        return '<svg ' + attrs + '><path d="M10.1 13.9a16 16 0 0 0 4.21 2.01l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
-    }
-    if (name === 'phone-incoming') {
-        return '<svg ' + attrs + '><polyline points="16 2 16 8 22 8"/><line x1="22" y1="2" x2="16" y2="8"/><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/></svg>';
-    }
-    if (name === 'mic') {
-        return '<svg ' + attrs + '><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>';
-    }
-    if (name === 'speaker') {
-        return '<svg ' + attrs + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/></svg>';
-    }
-    if (name === 'speaker-on') {
-        return '<svg ' + attrs + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
-    }
-    return '<svg ' + attrs + '><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/></svg>';
 }
 
 function _voicePrimaryActionLabel(hash) {
@@ -285,9 +273,7 @@ function _voicePrimaryActionLabel(hash) {
 }
 
 function _voicePrimaryActionIcon(hash) {
-    if (_voiceIncomingMatchesContact(hash)) return _voiceIcon('phone-incoming', 18);
-    if (_voiceActiveMatchesContact(hash)) return _voiceIcon('phone', 18);
-    return _voiceIcon('phone', 18);
+    return RS.kit.icon(_voiceIncomingMatchesContact(hash) ? 'phone-incoming' : 'phone');
 }
 
 function _voiceRunPrimaryAction(hash) {
@@ -310,7 +296,7 @@ function _voiceActionState(hash) {
         disabled: busyElsewhere,
         danger: activeMatches || (incomingMatches && lxstVoiceState.incoming.status !== 'ringing'),
         label: busyElsewhere ? 'Call in Progress' : _voicePrimaryActionLabel(hash),
-        icon: busyElsewhere ? _voiceIcon('phone', 18) : _voicePrimaryActionIcon(hash)
+        icon: busyElsewhere ? RS.kit.icon('phone') : _voicePrimaryActionIcon(hash)
     };
 }
 
@@ -343,93 +329,146 @@ function wireVoiceActionButton(id, beforeAction) {
     });
 }
 
+// The host records, and this window's device (iOS) has not said its microphone is missing.
+function _voiceHasMicrophone() {
+    if (!lxstVoiceState.audioMicrophone) return false;
+    var said = lxstVoiceState.deviceMicrophone;
+    var active = lxstVoiceState.active;
+    return !(said && said.available === false && (!said.link || !active || said.link === active.link_id));
+}
+
+// A live call recording nothing: its audio runs without the microphone, or the device said so.
+function _voiceMicrophoneMissing() {
+    var active = lxstVoiceState.active;
+    if (!active || active.status !== 'established') return false;
+    var said = lxstVoiceState.deviceMicrophone;
+    if (said && said.available === false && (!said.link || said.link === active.link_id)) return true;
+    return lxstVoiceState.audioRunning && !lxstVoiceState.audioMicrophone;
+}
+
 function _voiceAudioIssueLabel() {
     var active = lxstVoiceState.active;
     if (!active || active.status !== 'established') return '';
     if (lxstVoiceState.audioRunning) {
-        if (lxstVoiceState.audioMicrophone && lxstVoiceState.audioSpeaker) return '';
-        if (!lxstVoiceState.audioMicrophone && lxstVoiceState.audioSpeaker) return 'no microphone';
-        if (lxstVoiceState.audioMicrophone && !lxstVoiceState.audioSpeaker) return 'no speaker';
-        return 'no audio';
+        var mic = _voiceHasMicrophone();
+        if (mic && lxstVoiceState.audioSpeaker) return _voiceVolumeLow() ? 'Volume low' : '';
+        if (!mic && lxstVoiceState.audioSpeaker) return 'No microphone';
+        return 'No sound';
     }
-    if (lxstVoiceState.lastAudioWarningKey) return 'no audio';
+    if (lxstVoiceState.lastAudioWarningKey) return 'No sound';
     if (lxstVoiceState.lastError && String(lxstVoiceState.lastError).indexOf('Failed to start LXST audio') !== -1) {
-        return 'no audio';
+        return 'No sound';
     }
     return '';
 }
 
+// iOS keeps a volume per output, so a call moved to the speaker can play at its lowest step, unheard.
+var VOICE_VOLUME_LOW = 10;
+function _voiceVolumeLow() {
+    var data = lxstVoiceState.audioOutputs;
+    return !!data && typeof data.volume === 'number' && data.volume <= VOICE_VOLUME_LOW;
+}
+
 function _voiceElapsedLabel() {
     var active = lxstVoiceState.active;
-    if (!active || active.status !== 'established' || !lxstVoiceState.establishedAtMs) return '';
+    if (!active || active.status !== 'established') return '';
+    return _voiceDurationLabel();
+}
+
+// Since the call connected, also while it ends.
+function _voiceDurationLabel() {
+    if (!lxstVoiceState.establishedAtMs) return '';
     var elapsed = Math.max(1, Math.floor((Date.now() - lxstVoiceState.establishedAtMs) / 1000) + 1);
     var minutes = Math.floor(elapsed / 60);
     var seconds = elapsed % 60;
     return minutes + ':' + (seconds < 10 ? '0' : '') + seconds;
 }
 
-function _voiceActiveStatusLabel(active) {
-    var status = _voiceStatusLabel(active.status);
-    var elapsed = _voiceElapsedLabel();
-    if (elapsed) status += ' - ' + elapsed;
-    return status;
+// The call's one status line: the timer (with an audio problem after it) once connected, else the step.
+function _voiceCallStatusLine(active) {
+    if (active.status !== 'established') return _voiceStatusLabel(active.status);
+    var issue = _voiceAudioIssueLabel();
+    var time = _voiceElapsedLabel() || 'Connected';
+    return issue ? time + ' · ' + issue : time;
 }
 
-function _voiceGlobalStatusLabel(active) {
-    if (!active) return '';
-    var audioIssue = _voiceAudioIssueLabel();
-    if (audioIssue) return audioIssue;
-    if (active.status === 'established') {
-        var elapsed = _voiceElapsedLabel();
-        return 'Active call' + (elapsed ? ' - ' + elapsed : '');
-    }
-    return _voiceStatusLabel(active.status);
+// Android lists outputs on request only, so a call re-reads them every few seconds.
+var _voiceTicks = 0;
+function _voiceTick() {
+    if (window.RatspeakAndroid && ++_voiceTicks % 3 === 0) _voiceRefreshOutputs();
+    renderVoiceUi();
 }
 
 function _voiceSyncElapsedTimer() {
     var active = lxstVoiceState.active;
     var shouldRun = !!(active && active.status === 'established' && lxstVoiceState.establishedAtMs);
     if (shouldRun && !_voiceElapsedTimer) {
-        _voiceElapsedTimer = setInterval(renderVoiceUi, 1000);
+        _voiceElapsedTimer = setInterval(_voiceTick, 1000);
     } else if (!shouldRun && _voiceElapsedTimer) {
         clearInterval(_voiceElapsedTimer);
         _voiceElapsedTimer = null;
     }
 }
 
+// A tapped mute stands until the host answers that tap: a word sent before it never undoes it.
+var _voiceMuteIntent = null;
+function _voiceAdoptMuted(muted) {
+    if (_voiceMuteIntent && _voiceMuteIntent.muted !== muted) return;
+    lxstVoiceState.microphoneMuted = muted;
+}
+
 function _voiceResetCallControls() {
     _voiceStopTalk();
+    _voiceMuteIntent = null;
     _voiceSpeakerRestartToken++;
     lxstVoiceState.microphoneMuted = false;
     lxstVoiceState.speakerphone = false;
+    lxstVoiceState.audioRoute = 'earpiece';
+    _voiceIosRouteChoice = null;
 }
 
+// The call Mute and Speaker act on, from the first moment: one dialling, ringing out, answered and
+// connecting, or live. A call still ringing here has only Answer and Decline.
+function _voiceCurrentCall() {
+    var incoming = lxstVoiceState.incoming;
+    return lxstVoiceState.active || (incoming && incoming.status !== 'ringing' ? incoming : null);
+}
+
+// Who a call is with and which way, kept from the dial or the ring to its end (a link id arrives late).
+function _voiceCallKey() {
+    var call = lxstVoiceState.active || lxstVoiceState.incoming;
+    if (!call) return '';
+    return (call.role || (call === lxstVoiceState.incoming ? 'incoming' : 'outgoing')) + ':' + _voicePeerLookupHash(call);
+}
+
+// Mute and the route belong to one call: a mute or Speaker set while it rings holds once it connects.
 function _voiceTrackEstablished(active) {
+    var key = _voiceCallKey();
+    if (key !== lxstVoiceState.controlsKey) {
+        lxstVoiceState.controlsKey = key;
+        _voiceResetCallControls();
+        if (key) _voiceRefreshOutputs();
+    }
     if (!active || active.status !== 'established') {
         lxstVoiceState.establishedAtMs = null;
         lxstVoiceState.establishedLinkId = null;
-        _voiceResetCallControls();
         _voiceSyncElapsedTimer();
         return;
     }
     if (lxstVoiceState.establishedLinkId !== active.link_id || !lxstVoiceState.establishedAtMs) {
         lxstVoiceState.establishedLinkId = active.link_id;
         lxstVoiceState.establishedAtMs = Date.now();
-        _voiceResetCallControls();
+        _voiceRefreshOutputs();
     }
     _voiceSyncElapsedTimer();
 }
 
 function _androidCallRouteBridge() {
-    if (!window.RatspeakAndroid) return null;
-    if (typeof window.RatspeakAndroid.primeCallAudioRoute !== 'function') return null;
-    if (typeof window.RatspeakAndroid.startCallAudioRoute !== 'function') return null;
-    if (typeof window.RatspeakAndroid.stopCallAudioRoute !== 'function') return null;
-    return window.RatspeakAndroid;
+    return (window.RS && window.RS.androidCallAudio) || null;
 }
 
 function _voiceNativeRouteName() {
-    return lxstVoiceState.speakerphone ? 'speaker' : 'earpiece';
+    return lxstVoiceState.audioRoute || 'earpiece';
 }
 
 function _voicePrimeNativeCallRoute() {
@@ -457,6 +496,13 @@ function _voiceSyncNativeAudioRoute(force) {
     if (!bridge) {
         _voiceNativeAudioRouteToken = null;
         _voiceNativeAudioRouteLastSyncAt = 0;
+        return;
+    }
+    // iOS holds the route and tells the page (`call_audio_route_changed`): the page sends only a choice
+    // (`_voiceSetRoute`) and the route's end, never its copy back, which would set an older choice over
+    // a newer one of CallKit's.
+    if (shouldRoute && _voiceIsIos()) {
+        _voiceNativeAudioRouteToken = 'ios';
         return;
     }
     if (!shouldRoute) {
@@ -506,9 +552,39 @@ function _voiceEnsurePlaybackReady() {
     });
 }
 
+// Getting the audio ready never holds a call back: past this the call goes on, and the host says
+// what it lacks.
+var VOICE_PREPARE_MS = 5000;
+function _voiceWithin(step) {
+    return function() {
+        return new Promise(function(resolve, reject) {
+            var timer = setTimeout(function() { resolve(true); }, VOICE_PREPARE_MS);
+            Promise.resolve().then(step).then(function(value) {
+                clearTimeout(timer);
+                resolve(value);
+            }, function(err) {
+                clearTimeout(timer);
+                reject(err);
+            });
+        });
+    };
+}
+
 function _voiceSyncRingtone() {
     if (!window.RS || !RS.ringtones || typeof RS.ringtones.sync !== 'function') return;
-    RS.ringtones.sync(lxstVoiceState);
+    var state = lxstVoiceState;
+    // One ring: Android's is `:alerts`' alone, which only Ratspeak Core binds, so standalone rings
+    // here; iOS's is this page's while Ratspeak is in front, else CallKit's, and one Focus kept quiet
+    // stays quiet here too.
+    var alertsRing = !!window.RatspeakAndroid && !(RS.androidClient && RS.androidClient.standalone());
+    var ringsElsewhere = alertsRing ? !!state.incoming : !!state.incoming && !_voiceRingAudible(state.incoming);
+    if (ringsElsewhere || (alertsRing && state.active && state.active.role === 'incoming')) {
+        state = Object.assign({}, state, {
+            incoming: null,
+            active: state.active && state.active.role === 'incoming' ? null : state.active
+        });
+    }
+    RS.ringtones.sync(state);
 }
 
 function _voiceStopRingtone() {
@@ -531,6 +607,7 @@ function _voiceHandleRingtoneTimeout() {
     }).then(function() {
         _voiceRingtoneTimeoutInFlight = false;
         if (!lxstVoiceState.active || lxstVoiceState.active.status === 'established') return;
+        _voiceSetCallOutcome('no_answer', lxstVoiceState.active, '');
         lxstVoiceState.active = null;
         lxstVoiceState.incoming = null;
         lxstVoiceState.audioRunning = false;
@@ -563,6 +640,12 @@ function _voicePeerAddress(call) {
     return _voicePeerLookupHash(call) || call.remote_identity || '';
 }
 
+// The host's name for the call's peer, unless it is only their short address.
+function _voiceHostName(call) {
+    var name = call && typeof call.remote_name === 'string' ? call.remote_name.trim() : '';
+    return name && !/^[0-9a-f]{6}\.\.[0-9a-f]{6}$/.test(name) ? name : '';
+}
+
 function _voicePeerDisplayInfo(call) {
     var lookupHash = _voicePeerLookupHash(call);
     var address = _voicePeerAddress(call);
@@ -578,6 +661,11 @@ function _voicePeerDisplayInfo(call) {
             };
         }
     }
+    var hostName = _voiceHostName(call);
+    if (hostName || (call && call.seeded && !address)) {
+        // A call opened from an alert's link before the host showed it: Hide callers names no one.
+        return { name: hostName || VOICE_UNNAMED, address: address, avatarHash: avatarHash, hasName: true };
+    }
     return {
         name: 'Unknown caller',
         address: address || lookupHash,
@@ -587,9 +675,7 @@ function _voicePeerDisplayInfo(call) {
 }
 
 function _voicePeerName(call) {
-    var info = _voicePeerDisplayInfo(call);
-    if (info.hasName) return info.name;
-    return info.address || 'Unknown caller';
+    return _voicePeerDisplayInfo(call).name;
 }
 
 function _voicePeerSurfaceTitle(call) {
@@ -598,20 +684,31 @@ function _voicePeerSurfaceTitle(call) {
 
 function _voiceCallSurfaceAvatarHtml(call, size) {
     var info = _voicePeerDisplayInfo(call);
-    if (typeof identityAvatar === 'function') {
-        return identityAvatar(info.avatarHash || info.address || '', size);
-    }
-    return _voiceIcon('phone', Math.max(18, Math.round(size * 0.45)));
+    return identityAvatar(info.avatarHash || info.address || '', size);
 }
 
-function _voiceWireHangupProximity(surfaceId, hangupId) {
+// Who a call is with, for its screen: a name prints the contact rows' 8…4 address, and a stranger's
+// 8…8 is their name. Never all 32 characters, and no copy control on a call.
+function _voiceCallPeer(call) {
+    var info = _voicePeerDisplayInfo(call);
+    var address = info.address || info.avatarHash || '';
+    return {
+        hash: _voicePeerLookupHash(call) || address,
+        avatar: info.avatarHash || address,
+        name: info.name,
+        named: info.hasName,
+        address: address ? (info.hasName ? RS.kit.hash.short(address) : RS.kit.hash.mid(address)) : ''
+    };
+}
+
+function _voiceWireHangupProximity(surfaceId) {
     var surface = document.getElementById(surfaceId);
-    var hangup = document.getElementById(hangupId);
-    if (!surface || !hangup || surface._voiceHangupProximityBound) return;
+    if (!surface || surface._voiceHangupProximityBound) return;
     surface._voiceHangupProximityBound = true;
     surface.addEventListener('click', function(e) {
         if (e.target && e.target.closest && e.target.closest('button')) return;
-        if (!lxstVoiceState.active || hangup.style.display === 'none') return;
+        var hangup = surface.querySelector('[data-call-act="end"]');
+        if (!lxstVoiceState.active || !hangup) return;
         var surfaceRect = surface.getBoundingClientRect();
         var buttonRect = hangup.getBoundingClientRect();
         var pad = 12;
@@ -623,9 +720,12 @@ function _voiceWireHangupProximity(surfaceId, hangupId) {
             y >= Math.max(surfaceRect.top, buttonRect.top - pad) &&
             y <= Math.min(surfaceRect.bottom, buttonRect.bottom + pad);
         if (inExpandedButton) _voiceHangupCall();
+        else if (_voiceIsPhone()) _voiceRestoreCallScreen();
     });
 }
 
+// The strip (in a conversation) and the floating bar (elsewhere on a phone): the call at a glance with
+// its quick controls; on a phone it is the minimised call screen, and a tap on it brings the screen back.
 function _voiceRenderCallSurface(ids) {
     var surface = document.getElementById(ids.surface);
     if (!surface) return;
@@ -633,82 +733,86 @@ function _voiceRenderCallSurface(ids) {
     var incoming = lxstVoiceState.incoming;
     var titleEl = document.getElementById(ids.title);
     var statusEl = document.getElementById(ids.status);
-    var answerBtn = document.getElementById(ids.answer);
-    var rejectBtn = document.getElementById(ids.reject);
-    var hangupBtn = document.getElementById(ids.hangup);
-    var controls = ids.controls ? document.getElementById(ids.controls) : null;
-    var muteBtn = ids.mute ? document.getElementById(ids.mute) : null;
-    var speakerBtn = ids.speaker ? document.getElementById(ids.speaker) : null;
-    var peer = active || incoming;
+    var actions = document.getElementById(ids.actions);
+    // iOS: a ringing call is CallKit's to show while Ratspeak is not in front.
+    var ringingElsewhere = !!incoming && !active && incoming.status === 'ringing' && !_voicePageRings(incoming);
+    var peer = ringingElsewhere ? null : active || incoming;
     var avatarEl = surface.querySelector('.lxst-call-strip-indicator');
+    // A call that ended while minimised says so here for a moment, with nothing to press.
+    var ended = !peer && _voiceScreen.minimised && _voiceScreen.ended && _voiceScreen.ended.outcome === 'ended'
+        ? _voiceScreen.ended : null;
 
-    surface.hidden = !peer;
+    surface.hidden = !peer && !ended;
+    surface.classList.toggle('is-ended', !!ended);
     surface.classList.toggle('is-ptt', !!(active && active.push_to_talk));
-    surface.classList.toggle('is-incoming', !!incoming && !active);
+    surface.classList.toggle('is-incoming', !!peer && !!incoming && !active);
     surface.classList.toggle('is-active', !!(active && active.status === 'established'));
     surface.classList.toggle('is-connecting', !!(
         (active && active.status !== 'established') ||
         (incoming && incoming.status !== 'ringing')
     ));
-    if (!peer) return;
+    if (ended) {
+        var endedSize = ids.global ? 48 : 42;
+        var endedFace = ended.peer.avatar + '|' + endedSize;
+        if (avatarEl && avatarEl.getAttribute('data-face') !== endedFace) {
+            avatarEl.setAttribute('data-face', endedFace);
+            avatarEl.innerHTML = identityAvatar(ended.peer.avatar || '', endedSize);
+        }
+        if (titleEl) {
+            titleEl.textContent = ended.peer.name;
+            titleEl.title = ended.peer.name;
+        }
+        if (statusEl) statusEl.textContent = _voiceEndedStatus(ended);
+        if (actions) _voiceSyncCallButtons(actions, []);
+        return;
+    }
+    if (!peer) {
+        if (actions) _voiceSyncCallButtons(actions, []);
+        return;
+    }
 
+    var phone = _voiceIsPhone();
+    var main = surface.querySelector('.lxst-call-strip-main');
+    if (main) {
+        if (phone) {
+            main.setAttribute('role', 'button');
+            main.setAttribute('tabindex', '0');
+            main.setAttribute('aria-label', 'Back to the call with ' + _voicePeerName(peer));
+        } else {
+            ['role', 'tabindex', 'aria-label'].forEach(function(name) { main.removeAttribute(name); });
+        }
+    }
     if (avatarEl) {
-        avatarEl.innerHTML = _voiceCallSurfaceAvatarHtml(peer, ids.global ? 48 : 42);
+        var face = _voicePeerDisplayInfo(peer).avatarHash + '|' + (ids.global ? 48 : 42);
+        if (avatarEl.getAttribute('data-face') !== face) {
+            avatarEl.setAttribute('data-face', face);
+            avatarEl.innerHTML = _voiceCallSurfaceAvatarHtml(peer, ids.global ? 48 : 42);
+        }
     }
     if (titleEl) {
         titleEl.textContent = _voicePeerSurfaceTitle(peer);
         titleEl.title = titleEl.textContent;
     }
     if (statusEl) {
-        var status = active
-            ? (ids.global ? _voiceGlobalStatusLabel(active) : _voiceActiveStatusLabel(active))
+        statusEl.textContent = active
+            ? _voiceCallStatusLine(active)
             : (incoming.status === 'ringing' ? 'Incoming call' : _voiceStatusLabel(incoming.status));
-        var audioIssue = active && !ids.global ? _voiceAudioIssueLabel() : '';
-        if (audioIssue) status += ' - ' + audioIssue;
-        statusEl.textContent = status;
     }
+    if (actions) _voiceSyncCallButtons(actions, _voiceStripControls(active, incoming));
+}
 
-    var showIncomingActions = !!incoming && !active && incoming.status === 'ringing';
-    var showIncomingHangup = !!incoming && !active && incoming.status !== 'ringing';
-    if (answerBtn) answerBtn.style.display = showIncomingActions ? '' : 'none';
-    if (rejectBtn) rejectBtn.style.display = showIncomingActions ? '' : 'none';
-    if (hangupBtn) {
-        hangupBtn.style.display = active || showIncomingHangup ? '' : 'none';
-        hangupBtn.innerHTML = _voiceIcon('phone', 16) + '<span>Hang up</span>';
+function _voiceStripControls(active, incoming) {
+    if (incoming && !active) {
+        return incoming.status === 'ringing'
+            ? [_voiceControl('decline'), _voiceControl('answer')]
+            : [_voiceControl('end')];
     }
-
-    var showCallControls = !!(active && active.status === 'established');
-    if (controls) {
-        controls.hidden = !showCallControls;
-        var ptt = _voiceTalkButton(controls);
-        ptt.hidden = !(showCallControls && active.push_to_talk);
-        ptt.disabled = !lxstVoiceState.audioMicrophone;
-        ptt.textContent = _voiceTalkHeld ? 'Talking — release to stop' : 'Hold to talk';
-        ptt.setAttribute('aria-pressed', _voiceTalkHeld ? 'true' : 'false');
-        ptt.title = 'Hold to talk, up to 10 seconds';
-    }
-    if (muteBtn) {
-        var muteLabel = lxstVoiceState.microphoneMuted ? 'Unmute microphone' : 'Mute microphone';
-        if (!lxstVoiceState.audioMicrophone) muteLabel = 'Microphone unavailable';
-        muteBtn.style.display = showCallControls && !active.push_to_talk ? '' : 'none';
-        muteBtn.disabled = showCallControls && !lxstVoiceState.audioMicrophone;
-        muteBtn.classList.toggle('is-muted', !!lxstVoiceState.microphoneMuted);
-        muteBtn.setAttribute('aria-pressed', lxstVoiceState.microphoneMuted ? 'true' : 'false');
-        muteBtn.setAttribute('title', muteLabel);
-        muteBtn.setAttribute('aria-label', muteLabel);
-        muteBtn.innerHTML = _voiceIcon('mic', 18);
-    }
-    if (speakerBtn) {
-        var canRouteSpeaker = !!_androidCallRouteBridge();
-        var speakerLabel = lxstVoiceState.speakerphone ? 'Use earpiece' : 'Use speaker';
-        speakerBtn.style.display = showCallControls && canRouteSpeaker ? '' : 'none';
-        speakerBtn.disabled = !(showCallControls && canRouteSpeaker);
-        speakerBtn.classList.toggle('is-on', !!lxstVoiceState.speakerphone);
-        speakerBtn.setAttribute('aria-pressed', lxstVoiceState.speakerphone ? 'true' : 'false');
-        speakerBtn.setAttribute('title', speakerLabel);
-        speakerBtn.setAttribute('aria-label', speakerLabel);
-        speakerBtn.innerHTML = _voiceIcon(lxstVoiceState.speakerphone ? 'speaker-on' : 'speaker', 18);
-    }
+    var live = active.status === 'established';
+    var row = [];
+    if (live && active.push_to_talk) row.push(_voiceControl('talk'));
+    else if (live) row.push(_voiceControl('mute'));
+    row.push(_voiceControl('end'));
+    return row;
 }
 
 function _voiceActiveMatchesContact(hash) {
@@ -792,14 +896,19 @@ function _voiceCancelMemoForCall() {
 
 function _voiceStartCall(hash) {
     if (!lxstVoiceState.available || !hash) return Promise.resolve();
+    // Calls go through Ratspeak Core: while it is off, the button says so.
+    if (typeof RS !== 'undefined' && RS.coreOff && RS.coreOff.active()) return Promise.resolve(RS.coreOff.refuseCall());
     var dialToken = ++_voiceDialToken;
     _voiceHaptic('selection');
     _voiceBlockMobileNavigation(280);
     _voiceResetCallControls();
+    _voiceSetCallOutcome(null);
+    _voiceScreen.minimised = false;
     lxstVoiceState.lastDialHash = hash;
     _voiceSetOptimisticOutgoing(hash);
+    setTimeout(function() { _voiceDialDeadline(dialToken); }, VOICE_OUTGOING_TIMEOUT_MS + VOICE_HOST_GRACE_MS);
     renderVoiceUi();
-    return _voiceCancelMemoForCall().then(_voiceAfterNextPaint).then(_voiceEnsurePlaybackReady).then(_voiceEnsureMicrophonePermission).then(function() {
+    return _voiceCancelMemoForCall().then(_voiceAfterNextPaint).then(_voiceWithin(_voiceEnsurePlaybackReady)).then(_voiceWithin(_voiceEnsureMicrophonePermission)).then(function() {
         if (dialToken !== _voiceDialToken || !_voiceActiveMatchesContact(hash)) return;
         _voicePrimeNativeCallRoute();
         return RS.invoke('voice_call', { args: { hash: hash } }).then(function(result) {
@@ -808,31 +917,142 @@ function _voiceStartCall(hash) {
             renderVoiceUi();
         }).catch(function(err) {
             if (dialToken !== _voiceDialToken || !_voiceActiveMatchesContact(hash)) return;
-            lxstVoiceState.lastDialHash = null;
-            lxstVoiceState.active = null;
-            lxstVoiceState.incoming = null;
-            lxstVoiceState.audioRunning = false;
-            lxstVoiceState.audioMicrophone = false;
-            lxstVoiceState.audioSpeaker = false;
-            _voiceReleaseNativeCallRoutePrime();
-            _voiceHaptic('error');
-            _voiceNotify((err && err.message) || 'Could not start call');
-            renderVoiceUi();
+            _voiceDialFailed(err);
         });
     }).catch(function(err) {
         if (dialToken !== _voiceDialToken || !_voiceActiveMatchesContact(hash)) return;
-        lxstVoiceState.lastDialHash = null;
-        lxstVoiceState.active = null;
-        lxstVoiceState.incoming = null;
-        lxstVoiceState.audioRunning = false;
-        lxstVoiceState.audioMicrophone = false;
-        lxstVoiceState.audioSpeaker = false;
-        _voiceReleaseNativeCallRoutePrime();
-        _voiceHaptic('error');
-        _voiceNotify((err && err.message) || 'Could not start call');
+        _voiceDialFailed(err);
+    });
+}
+
+// A caller gives up after 30 s, as the host does; the host's own word
+// gets a moment first, and a dial whose end the host never reported ends here all the same.
+var VOICE_OUTGOING_TIMEOUT_MS = 30000;
+var VOICE_HOST_GRACE_MS = 2000;
+function _voiceDialDeadline(dialToken) {
+    var active = lxstVoiceState.active;
+    if (dialToken !== _voiceDialToken || !active || active.role !== 'outgoing' ||
+        active.status === 'established' || _voiceScreen.localEnd) return;
+    _voiceCancelPendingDial();
+    _voiceSuppressNoAnswerCueUntil = Date.now() + 2000;
+    _voiceEndCommand('voice_hangup').catch(function(err) {
+        window.RS.diag('warn', '[lxst] dial deadline hang-up failed:', err);
+    });
+    // No link yet: the far side was never reached.
+    var outcome = active.link_id ? _voiceCallOutcome(active, null, null, false, false) : 'failed';
+    _voiceCallGone(null, null, null, null);
+    var shown = _voiceSetCallOutcome(outcome, active, '');
+    if (outcome === 'failed' && !shown) _voiceNotify('Couldn’t start the call');
+    if (outcome === 'no_answer') _voicePlayNoAnswerCue();
+    renderVoiceUi();
+}
+
+// A dial the host refused: a phone's call screen says Could not connect; elsewhere a toast says why.
+function _voiceDialFailed(err) {
+    var shown = _voiceSetCallOutcome('failed', lxstVoiceState.active, '');
+    lxstVoiceState.lastDialHash = null;
+    lxstVoiceState.active = null;
+    lxstVoiceState.incoming = null;
+    lxstVoiceState.audioRunning = false;
+    lxstVoiceState.audioMicrophone = false;
+    lxstVoiceState.audioSpeaker = false;
+    _voiceReleaseNativeCallRoutePrime();
+    _voiceHaptic('error');
+    window.RS.diag('warn', '[lxst] call failed:', err);
+    if (!shown) _voiceNotify('Couldn’t start the call');
+    renderVoiceUi();
+}
+
+// The host's call state now: back at a ringing call from its alert, or after the call screen acted.
+// The host's voice state once a host answers, and again on each return: the page starts before
+// its link attaches (on iOS, always), and an unanswered first read left Call hidden for good.
+// `returned`: the link came back after being down. A host with no call then means it restarted under the call,
+// however quickly, so the call on screen went with it; a host that only reconnected still reports its call.
+function _voiceProbeStatus(returned) {
+    return RS.invoke('voice_status').then(function(status) {
+        lxstVoiceState.available = true;
+        lxstVoiceState.running = !!(status && status.running);
+        if (status && typeof status.microphone_muted === 'boolean') {
+            lxstVoiceState.microphoneMuted = status.microphone_muted;
+        }
+        if (status && status.snapshot) _voiceHandleUpdate(status.snapshot);
+        else if (returned === true && (lxstVoiceState.active || lxstVoiceState.incoming)) {
+            _voiceCallGone(lxstVoiceState.active, lxstVoiceState.incoming, null, 'host_gone');
+            renderVoiceUi();
+        } else renderVoiceUi();
+        return _voiceReadIosRing();
+    }).catch(function() {
+        lxstVoiceState.available = false;
         renderVoiceUi();
     });
 }
+
+function _voiceWatchHost() {
+    var ready = RS.hostState && typeof RS.hostState.whenReady === 'function' ? RS.hostState.whenReady() : Promise.resolve();
+    ready.then(function() { _voiceProbeStatus(false); });
+    var goneTimer = null;
+    var down = false;
+    RS.listen('host_state', function(payload) {
+        var state = payload && payload.state;
+        if (state === 'ready') {
+            clearTimeout(goneTimer);
+            goneTimer = null;
+            var returned = down;
+            down = false;
+            _voiceProbeStatus(returned);
+            return;
+        }
+        down = true;
+        // Ratspeak Core went away mid-call: the call went with it, so the screen says so instead of waiting.
+        if (goneTimer || !(lxstVoiceState.active || lxstVoiceState.incoming)) return;
+        goneTimer = setTimeout(function() {
+            goneTimer = null;
+            if (!(lxstVoiceState.active || lxstVoiceState.incoming)) return;
+            if (RS.hostState && RS.hostState.current && RS.hostState.current() === 'ready') return;
+            _voiceCallGone(lxstVoiceState.active, lxstVoiceState.incoming, null, 'host_gone');
+            renderVoiceUi();
+        }, VOICE_HOST_GONE_MS);
+    });
+}
+
+function _voiceRefreshStatus() {
+    return RS.invoke('voice_status').then(function(status) {
+        if (status && typeof status.microphone_muted === 'boolean') {
+            lxstVoiceState.microphoneMuted = status.microphone_muted;
+        }
+        if (status && status.snapshot) _voiceHandleUpdate(status.snapshot);
+        else renderVoiceUi();
+    }).catch(function() {});
+}
+window.voiceRefreshStatus = _voiceRefreshStatus;
+
+// The caller of the call on `linkId`, for an alert's tap to open their conversation.
+window.voiceCallerOf = function(linkId) {
+    var call = [lxstVoiceState.incoming, lxstVoiceState.active].filter(function(c) {
+        return c && c.link_id === linkId;
+    })[0];
+    var hash = call && (call.remote_lxmf_destination || call.remote_identity);
+    return typeof hash === 'string' && /^[0-9a-f]{32}$/.test(hash) ? hash : null;
+};
+
+// Android's Answer on the call notification: the ringing call it named, answered as the screen's Answer does.
+window.voiceAnswerFromAlert = function(linkId) {
+    if (!_voiceIncomingIsExact(linkId) || lxstVoiceState.incoming.status !== 'ringing') return false;
+    _voiceScreen.minimised = false;
+    _voiceAnswerCall();
+    return true;
+};
+
+// A missed call's Call back: the caller's conversation, then the call, once the host says calls run.
+window.voiceCallBack = function(hash, isCurrent) {
+    return _voiceProbeStatus().then(function() {
+        if ((typeof isCurrent === 'function' && !isCurrent()) || !lxstVoiceState.available) return false;
+        if (lxstVoiceState.active || lxstVoiceState.incoming) return false;
+        if (typeof openConversationWith === 'function') openConversationWith(hash, { thread: '' });
+        _voiceStartCall(hash);
+        return true;
+    });
+};
 
 function _voiceAnswerCall() {
     var incoming = lxstVoiceState.incoming;
@@ -843,11 +1063,13 @@ function _voiceAnswerCall() {
     _voiceHaptic('selection');
     incoming.status = 'answering';
     renderVoiceUi();
-    return _voiceCancelMemoForCall().then(_voiceEnsurePlaybackReady).then(_voiceEnsureMicrophonePermission).then(function() {
+    return _voiceCancelMemoForCall().then(_voiceWhenHost).then(_voiceWithin(_voiceEnsurePlaybackReady)).then(_voiceWithin(_voiceEnsureMicrophonePermission)).then(function() {
         if (answerToken !== _voiceAnswerToken || !_voiceIncomingIsExact(expectedLinkId)) return;
         _voiceResetCallControls();
         _voicePrimeNativeCallRoute();
-        return RS.invoke('voice_answer', { args: { link_id: expectedLinkId } }).then(function(result) {
+        // iOS: the shell starts the call as CallKit's first (no incoming UI), then answers it at the host.
+        var answerArgs = { args: { link_id: expectedLinkId } };
+        return (_voiceIsIos() ? _voiceCommand('ios_call_answer', answerArgs) : _voiceCommand('voice_answer', answerArgs)).then(function(result) {
             if (answerToken !== _voiceAnswerToken || !_voiceIncomingIsExact(expectedLinkId)) return;
             _voiceHaptic('success');
             // Command completion confirms exact call admission, not remote
@@ -860,7 +1082,8 @@ function _voiceAnswerCall() {
             lxstVoiceState.incoming.status = 'ringing';
             _voiceReleaseNativeCallRoutePrime();
             _voiceHaptic('error');
-            _voiceNotify((err && err.message) || 'Could not answer call');
+            window.RS.diag('warn', '[lxst] answer failed:', err);
+            _voiceNotify('Couldn’t answer');
             renderVoiceUi();
         });
     }).catch(function(err) {
@@ -868,7 +1091,8 @@ function _voiceAnswerCall() {
         lxstVoiceState.incoming.status = 'ringing';
         _voiceReleaseNativeCallRoutePrime();
         _voiceHaptic('error');
-        _voiceNotify((err && err.message) || 'Could not answer call');
+        window.RS.diag('warn', '[lxst] answer failed:', err);
+        _voiceNotify('Couldn’t answer');
         renderVoiceUi();
     });
 }
@@ -878,7 +1102,49 @@ function _voiceRejectCall() {
     _voiceCancelPendingDial();
     _voiceHaptic('warning');
     _voiceSuppressNoAnswerCueUntil = Date.now() + 2000;
-    return RS.invoke('voice_reject').catch(function() {});
+    _voiceScreen.localEnd = true;
+    renderVoiceUi();
+    return _voiceWhenHost().then(function() { return _voiceEndCommand('voice_reject'); })
+        .then(_voiceSettleEnd, function(err) {
+            window.RS.diag('warn', '[lxst] decline failed:', err);
+            _voiceScreen.localEnd = false;
+            if (lxstVoiceState.incoming) _voiceNotify('Couldn’t decline');
+            renderVoiceUi();
+        });
+}
+
+// A call control that hears nothing back in this long has failed: the host or the link is gone.
+var VOICE_COMMAND_DEADLINE_MS = 8000;
+function _voiceCommand(name, args) {
+    return new Promise(function(resolve, reject) {
+        var timer = setTimeout(function() {
+            var err = new Error('No answer from Ratspeak Core');
+            err.code = 'timeout';
+            reject(err);
+        }, VOICE_COMMAND_DEADLINE_MS);
+        RS.invoke(name, args).then(function(value) {
+            clearTimeout(timer);
+            resolve(value);
+        }, function(err) {
+            clearTimeout(timer);
+            reject(err);
+        });
+    });
+}
+
+// End or Decline. On iPhone the shell runs it (`ios_call_end`), and ends CallKit's call itself if the
+// host cannot, so the phone is never left in a call it cannot end.
+function _voiceEndCommand(name) {
+    if (!_voiceIsIos()) return _voiceCommand(name);
+    var call = lxstVoiceState.active || lxstVoiceState.incoming;
+    return _voiceCommand('ios_call_end', { args: { link_id: (call && call.link_id) || null } });
+}
+
+// A call screen can show before the host attaches (an alert's link on iOS): its actions wait for it, briefly.
+function _voiceWhenHost() {
+    var ready = RS.hostState && typeof RS.hostState.whenReady === 'function' ? RS.hostState.whenReady() : null;
+    if (!ready) return Promise.resolve();
+    return Promise.race([ready, new Promise(function(resolve) { setTimeout(resolve, 10000); })]);
 }
 
 function _voiceHangupCall() {
@@ -892,13 +1158,40 @@ function _voiceHangupCall() {
     var previousIncomingStatus = lxstVoiceState.incoming && lxstVoiceState.incoming.status;
     if (lxstVoiceState.active) lxstVoiceState.active.status = 'ending';
     if (lxstVoiceState.incoming) lxstVoiceState.incoming.status = 'ending';
+    _voiceScreen.localEnd = true;
     renderVoiceUi();
-    return RS.invoke('voice_hangup').catch(function(err) {
+    // A call still on after a failed end says so, and End works again.
+    return _voiceEndCommand('voice_hangup').then(_voiceSettleEnd, function(err) {
+        window.RS.diag('warn', '[lxst] hang-up failed:', err);
+        _voiceScreen.localEnd = false;
         if (lxstVoiceState.active && previousActiveStatus) lxstVoiceState.active.status = previousActiveStatus;
         if (lxstVoiceState.incoming && previousIncomingStatus) lxstVoiceState.incoming.status = previousIncomingStatus;
-        _voiceHaptic('error');
-        _voiceNotify((err && err.message) || 'Could not hang up call');
+        if (lxstVoiceState.active || lxstVoiceState.incoming) _voiceNotify('Couldn’t end the call');
         renderVoiceUi();
+    });
+}
+
+// The host took End or Decline: the call screen ends once the host has no call, even if its word that
+// the call ended never comes. A call the host still holds is asked after again, until the deadline.
+var VOICE_END_RECHECK_MS = 1500;
+function _voiceSettleEnd(reply, waited) {
+    waited = waited || 0;
+    var key = _voiceCallKey();
+    if (!_voiceScreen.localEnd || !key) return Promise.resolve();
+    var read = reply && reply.running === false ? Promise.resolve({ snapshot: null }) : RS.invoke('voice_status');
+    return read.then(function(status) { return status || {}; }, function() { return null; }).then(function(status) {
+        var call = lxstVoiceState.active || lxstVoiceState.incoming;
+        if (!_voiceScreen.localEnd || _voiceCallKey() !== key) return;
+        var held = status && status.snapshot && status.snapshot.active_call;
+        var gone = !!status && (!held || (!!call.link_id && held.link_id !== call.link_id));
+        if (gone || waited >= VOICE_COMMAND_DEADLINE_MS) {
+            _voiceCallGone(lxstVoiceState.active, lxstVoiceState.incoming, call.link_id || null, null);
+            renderVoiceUi();
+            return;
+        }
+        return new Promise(function(resolve) { setTimeout(resolve, VOICE_END_RECHECK_MS); }).then(function() {
+            return _voiceSettleEnd(null, waited + VOICE_END_RECHECK_MS);
+        });
     });
 }
 
@@ -938,11 +1231,7 @@ function _voiceStartTalk() {
     held.timer = setInterval(renew, 250);
     renew(); renderVoiceUi();
 }
-function _voiceTalkButton(controls) {
-    var button = controls.querySelector('.lxst-call-ptt');
-    if (button) return button;
-    button = document.createElement('button');
-    button.type = 'button'; button.className = 'lxst-call-action lxst-call-ptt';
+function _voiceWireTalkButton(button) {
     button.style.touchAction = 'none';
     button.addEventListener('pointerdown', function(e) {
         if (e.button !== 0) return;
@@ -951,54 +1240,194 @@ function _voiceTalkButton(controls) {
     ['pointerup', 'pointercancel', 'lostpointercapture', 'blur'].forEach(function(name) {button.addEventListener(name, _voiceStopTalk);});
     button.addEventListener('keydown', function(e) {if (e.key === ' ' || e.key === 'Enter') {e.preventDefault();if (!e.repeat) _voiceStartTalk();}});
     button.addEventListener('keyup', function(e) {if (e.key === ' ' || e.key === 'Enter') {e.preventDefault();_voiceStopTalk();}});
-    controls.appendChild(button);return button;
+    button.addEventListener('contextmenu', function(e) { e.preventDefault(); });
 }
 window.addEventListener('blur', _voiceStopTalk);
 window.addEventListener('pagehide', _voiceStopTalk);
 document.addEventListener('visibilitychange', function() {if (document.hidden) _voiceStopTalk();});
 
 function _voiceToggleMute() {
-    var active = lxstVoiceState.active;
-    if (!active || active.status !== 'established' || !lxstVoiceState.audioMicrophone) return Promise.resolve();
+    // Always tappable: a missing microphone is its own fault, shown as "No microphone", never a dead Mute.
+    if (!_voiceCurrentCall()) return Promise.resolve();
     var nextMuted = !lxstVoiceState.microphoneMuted;
     var previousMuted = lxstVoiceState.microphoneMuted;
+    var intent = _voiceMuteIntent = { muted: nextMuted };
     lxstVoiceState.microphoneMuted = nextMuted;
     _voiceHaptic('selection');
     renderVoiceUi();
-    return RS.invoke('voice_set_microphone_muted', { args: { muted: nextMuted } }).then(function(result) {
+    return _voiceCommand('voice_set_microphone_muted', { args: { muted: nextMuted } }).then(function(result) {
+        if (_voiceMuteIntent !== intent) return;
+        _voiceMuteIntent = null;
         if (result && typeof result.microphone_muted === 'boolean') {
             lxstVoiceState.microphoneMuted = result.microphone_muted;
         }
         renderVoiceUi();
     }).catch(function(err) {
+        if (_voiceMuteIntent !== intent) return;
+        _voiceMuteIntent = null;
         lxstVoiceState.microphoneMuted = previousMuted;
         _voiceHaptic('error');
-        _voiceNotify((err && err.message) || 'Could not update microphone mute');
+        window.RS.diag('warn', '[lxst] mute failed:', err);
+        _voiceNotify(nextMuted ? 'Couldn’t mute' : 'Couldn’t unmute');
         renderVoiceUi();
     });
 }
 
-function _voiceToggleSpeaker() {
-    var active = lxstVoiceState.active;
-    if (!active || active.status !== 'established' || !_androidCallRouteBridge()) return;
-    var previousSpeakerphone = lxstVoiceState.speakerphone;
-    var nextSpeakerphone = !previousSpeakerphone;
+// The call's route: earpiece (a headset or Bluetooth wins, as iOS and Android route calls), speaker,
+// receiver (the phone's own earpiece over a headset), or one output's id from the shell's list.
+function _voiceSetRoute(role) {
+    if (!_voiceCurrentCall() || !_androidCallRouteBridge()) return;
+    var previous = lxstVoiceState.audioRoute;
+    if (!role || role === previous) return;
     var restartToken = ++_voiceSpeakerRestartToken;
-    lxstVoiceState.speakerphone = nextSpeakerphone;
+    // A list read before this choice must not undo it.
+    _voiceOutputsSeq++;
+    lxstVoiceState.audioRoute = role;
+    lxstVoiceState.speakerphone = role === 'speaker';
     _voiceHaptic('selection');
+    if (_voiceIsIos()) return _voiceChooseIosRoute(role, previous, restartToken);
     _voiceNativeAudioRouteToken = null;
     renderVoiceUi();
     setTimeout(function() {
         if (restartToken !== _voiceSpeakerRestartToken) return;
-        RS.invoke('voice_restart_speaker', { args: { speakerphone: nextSpeakerphone } }).catch(function(err) {
+        RS.invoke('voice_restart_speaker', { args: { speakerphone: role === 'speaker' } }).then(function() {
+            _voiceRefreshOutputs();
+        }).catch(function(err) {
             if (restartToken !== _voiceSpeakerRestartToken) return;
-            lxstVoiceState.speakerphone = previousSpeakerphone;
+            lxstVoiceState.audioRoute = previous;
+            lxstVoiceState.speakerphone = previous === 'speaker';
             _voiceNativeAudioRouteToken = null;
             _voiceHaptic('error');
-            _voiceNotify((err && err.message) || 'Could not switch audio route');
+            window.RS.diag('warn', '[lxst] route failed:', err);
+            _voiceNotify(role === 'speaker' ? 'Couldn’t switch to Speaker' : 'Couldn’t switch the audio');
             renderVoiceUi();
         });
     }, 280);
+}
+
+// iOS: the choice goes to the route's owner (`RatspeakRingtone`), which tells the page where the call is
+// now; until it answers, a word of the route from before the choice is not shown.
+var _voiceIosRouteChoice = null;
+function _voiceChooseIosRoute(role, previous, restartToken) {
+    _voiceIosRouteChoice = role;
+    renderVoiceUi();
+    var active = lxstVoiceState.active;
+    var args = { action: 'start', role: role, session_token: (active && active.link_id) || null };
+    return _voiceCommand('voice_call_audio_route', { args: args }).then(function() {
+        if (restartToken !== _voiceSpeakerRestartToken) return null;
+        _voiceIosRouteChoice = null;
+        return _voiceRefreshOutputs();
+    }).catch(function(err) {
+        if (restartToken !== _voiceSpeakerRestartToken) return;
+        _voiceIosRouteChoice = null;
+        lxstVoiceState.audioRoute = previous;
+        lxstVoiceState.speakerphone = previous === 'speaker';
+        _voiceHaptic('error');
+        window.RS.diag('warn', '[lxst] route failed:', err);
+        _voiceNotify(role === 'speaker' ? 'Couldn’t switch to Speaker' : 'Couldn’t switch the audio');
+        renderVoiceUi();
+    });
+}
+
+// Whether the call plays on the speaker: what the Speaker button shows and what its tap turns off.
+function _voiceOnSpeaker() {
+    return lxstVoiceState.audioRoute === 'speaker';
+}
+
+function _voiceToggleSpeaker() {
+    _voiceSetRoute(_voiceOnSpeaker() ? 'earpiece' : 'speaker');
+}
+
+var VOICE_OUTPUT_KINDS = ['receiver', 'speaker', 'headphones', 'bluetooth', 'car', 'usb', 'other'];
+function _voiceNormalizeOutputs(result) {
+    var list = result && Array.isArray(result.outputs) ? result.outputs : [];
+    var outputs = [];
+    list.forEach(function(o) {
+        if (!o || typeof o.id !== 'string' || !o.id || typeof o.name !== 'string' || !o.name) return;
+        outputs.push({ id: o.id, name: o.name, kind: VOICE_OUTPUT_KINDS.indexOf(o.kind) === -1 ? 'other' : o.kind });
+    });
+    var current = result && typeof result.current === 'string' ? result.current : null;
+    var role = result && typeof result.role === 'string' ? result.role : null;
+    var volume = result && typeof result.volume === 'number' && result.volume >= 0 && result.volume <= 100 ? result.volume : null;
+    return { outputs: outputs, current: current, role: role, volume: volume };
+}
+
+// A headset, Bluetooth device, or car: the outputs beyond the phone's own.
+function _voiceExternalOutputs() {
+    var data = lxstVoiceState.audioOutputs;
+    return data ? data.outputs.filter(function(o) { return o.kind !== 'receiver' && o.kind !== 'speaker'; }) : [];
+}
+
+function _voiceCurrentOutput() {
+    var data = lxstVoiceState.audioOutputs;
+    if (!data) return null;
+    var route = lxstVoiceState.audioRoute;
+    var byId = function(id) { return data.outputs.filter(function(o) { return o.id === id; })[0] || null; };
+    var byKind = function(kind) { return data.outputs.filter(function(o) { return o.kind === kind; })[0] || null; };
+    return byId(data.current) ||
+        (route === 'speaker' ? byKind('speaker') : route === 'receiver' ? byKind('receiver') : byId(route)) ||
+        _voiceExternalOutputs()[0] || byKind('receiver');
+}
+
+function _voiceOutputGlyph(kind) {
+    return kind === 'receiver' ? 'smartphone' : kind === 'speaker' ? 'volume' : 'headphones';
+}
+
+function _voiceRoleForOutput(output) {
+    return output.kind === 'receiver' ? 'receiver' : output.kind === 'speaker' ? 'speaker' : output.id;
+}
+
+var _voiceOutputsSeq = 0;
+function _voiceRefreshOutputs() {
+    if (!_androidCallRouteBridge() || !_voiceCurrentCall()) return Promise.resolve(null);
+    var seq = ++_voiceOutputsSeq;
+    return RS.invoke('voice_call_audio_outputs').then(function(result) {
+        if (seq !== _voiceOutputsSeq) return null;
+        return _voiceApplyOutputs(_voiceNormalizeOutputs(result));
+    }).catch(function() {
+        if (seq === _voiceOutputsSeq) lxstVoiceState.audioOutputs = null;
+        return null;
+    });
+}
+
+// The call's outputs, as read or as iOS pushed them (`call_audio_route_changed`). iOS holds the call's
+// route and says where it is now: CallKit's own speaker button or a new headset moves it, so Speaker and
+// the Audio sheet show what the call really uses.
+function _voiceApplyOutputs(data) {
+    lxstVoiceState.audioOutputs = data;
+    if (_voiceIsIos() && data.role && data.role !== lxstVoiceState.audioRoute &&
+        (!_voiceIosRouteChoice || data.role === _voiceIosRouteChoice)) {
+        lxstVoiceState.audioRoute = data.role;
+        lxstVoiceState.speakerphone = data.role === 'speaker';
+    }
+    // A device chosen in the Audio sheet that went away hands the call back to the default route.
+    var route = lxstVoiceState.audioRoute;
+    if (route !== 'earpiece' && route !== 'speaker' && route !== 'receiver' &&
+        !data.outputs.some(function(o) { return o.id === route; })) {
+        lxstVoiceState.audioRoute = 'earpiece';
+        _voiceNativeAudioRouteToken = null;
+    }
+    renderVoiceUi();
+    return data;
+}
+
+// The Audio sheet: the kit's menu (a bottom sheet on a phone) of the phone, its speaker, and each device.
+function _voiceOpenRouteSheet(trigger) {
+    var data = lxstVoiceState.audioOutputs;
+    var current = _voiceCurrentOutput();
+    if (!data || !data.outputs.length || !RS.kit || typeof RS.kit.menu !== 'function') return null;
+    return RS.kit.menu(trigger, {
+        title: 'Audio',
+        cls: 'call-route-sheet',
+        items: data.outputs.map(function(output) {
+            return {
+                label: output.name,
+                icon: _voiceOutputGlyph(output.kind),
+                checked: !!current && current.id === output.id,
+                onSelect: function() { _voiceSetRoute(_voiceRoleForOutput(output)); }
+            };
+        })
+    });
 }
 
 function renderVoiceUi() {
@@ -1026,110 +1455,574 @@ function renderVoiceUi() {
         surface: 'lxst-call-strip',
         title: 'lxst-call-strip-title',
         status: 'lxst-call-strip-status',
-        answer: 'lxst-call-answer-btn',
-        reject: 'lxst-call-reject-btn',
-        hangup: 'lxst-call-hangup-btn',
-        controls: 'lxst-call-strip-controls',
-        mute: 'lxst-call-mute-btn',
-        speaker: 'lxst-call-speaker-btn'
+        actions: 'lxst-call-strip-actions'
     });
     _voiceRenderCallSurface({
         surface: 'lxst-call-global',
         title: 'lxst-call-global-title',
         status: 'lxst-call-global-status',
-        answer: 'lxst-call-global-answer-btn',
-        reject: 'lxst-call-global-reject-btn',
-        hangup: 'lxst-call-global-hangup-btn',
-        controls: 'lxst-call-global-controls',
-        mute: 'lxst-call-global-mute-btn',
-        speaker: 'lxst-call-global-speaker-btn',
+        actions: 'lxst-call-global-actions',
         global: true
     });
+    _voiceRenderCallSurface({
+        surface: 'lxst-call-side',
+        title: 'lxst-call-side-title',
+        status: 'lxst-call-side-status',
+        actions: 'lxst-call-side-actions'
+    });
+    _voiceSyncSidebarCall();
 
-    renderVoiceIncomingSheet();
+    _voiceRenderCallScreen();
+    _voiceRenderCallsLive();
+    _voiceSyncAndroidCall();
     _voiceSyncElapsedTimer();
     _voiceSyncRingtone();
     _voiceSyncNativeAudioRoute();
 }
 
-function renderVoiceIncomingSheet() {
-    var incoming = lxstVoiceState.incoming;
-    var existing = document.getElementById('lxst-incoming-call-overlay');
-    var sheet = document.getElementById('lxst-incoming-call-sheet');
-    if (!incoming || incoming.status !== 'ringing') {
-        if (existing) existing.remove();
-        if (sheet) sheet.remove();
-        return;
+// Android: the window shows over the lock screen while its call screen shows
+// a ringing or live call, and the call service follows the call from its answer or dial (its notification
+// with the caller, the timer and Hang up, and Core-Telecom). Each is told only when it changes.
+var _voiceAndroidCall = { overLock: false, state: '' };
+
+function _voiceSyncAndroidCall() {
+    var bridge = window.RatspeakAndroid;
+    if (!bridge || typeof bridge.callState !== 'function') return;
+    var model = _voiceCallScreenModel();
+    var over = !!model && model.phase !== 'ended' && _voiceCallScreenShown(model);
+    if (over !== _voiceAndroidCall.overLock && typeof bridge.callScreenShown === 'function') {
+        _voiceAndroidCall.overLock = over;
+        try { bridge.callScreenShown(over); } catch (_) {}
     }
-    if (!existing || !sheet) {
-        if (existing) existing.remove();
-        if (sheet) sheet.remove();
-        existing = document.createElement('div');
-        existing.id = 'lxst-incoming-call-overlay';
-        existing.className = 'bottom-sheet-overlay active lxst-incoming-call-overlay';
-        sheet = document.createElement('div');
-        sheet.id = 'lxst-incoming-call-sheet';
-        sheet.className = 'bottom-sheet open lxst-incoming-call-sheet';
-        sheet.setAttribute('role', 'dialog');
-        sheet.setAttribute('aria-modal', 'true');
-        sheet.setAttribute('aria-labelledby', 'lxst-incoming-call-title');
-        sheet.innerHTML =
-            '<div class="bottom-sheet-handle"></div>' +
-            '<div class="bottom-sheet-header lxst-incoming-call-header">' +
-                '<div class="bottom-sheet-title" id="lxst-incoming-call-title">Incoming call</div>' +
-            '</div>' +
-            '<div class="bottom-sheet-body lxst-incoming-call-body">' +
-                '<div class="lxst-incoming-call-peer">' +
-                    '<div class="lxst-incoming-call-avatar" id="lxst-incoming-call-avatar"></div>' +
-                    '<div class="lxst-incoming-call-peer-meta">' +
-                        '<span class="lxst-incoming-call-label">Ringing</span>' +
-                        '<span class="lxst-incoming-call-name" id="lxst-incoming-call-name"></span>' +
-                        '<span class="lxst-incoming-call-address" id="lxst-incoming-call-address"></span>' +
-                    '</div>' +
-                '</div>' +
-            '</div>' +
-            '<div class="bottom-sheet-footer lxst-incoming-call-actions">' +
-                '<button class="lxst-call-action lxst-incoming-call-reject" id="lxst-incoming-call-reject" type="button" title="Reject call" aria-label="Reject call">' + _voiceIcon('phone-off', 18) + '<span>Reject</span></button>' +
-                '<button class="lxst-call-action lxst-call-action-answer" id="lxst-incoming-call-answer" type="button" title="Answer call" aria-label="Answer call">' + _voiceIcon('phone-incoming', 18) + '<span>Answer</span></button>' +
-            '</div>';
-        document.body.appendChild(existing);
-        document.body.appendChild(sheet);
-        var answer = document.getElementById('lxst-incoming-call-answer');
-        var reject = document.getElementById('lxst-incoming-call-reject');
-        if (answer) answer.addEventListener('click', _voiceAnswerCall);
-        if (reject) reject.addEventListener('click', _voiceRejectCall);
-        sheet.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                e.stopPropagation();
-                _voiceRejectCall();
-            }
+    var active = lxstVoiceState.active;
+    var incoming = lxstVoiceState.incoming;
+    var call = active || (incoming && incoming.status !== 'ringing' ? incoming : null);
+    var state = '';
+    if (call) {
+        state = JSON.stringify({
+            link: call.link_id || '',
+            name: _voiceCallPeer(call).name,
+            address: _voicePeerLookupHash(call) || '',
+            incoming: call === incoming || call.role === 'incoming',
+            since: active && active.status === 'established' ? (lxstVoiceState.establishedAtMs || 0) : 0,
+            // Telecom mirrors the host's mute, and ends a call this person ended as LOCAL, any other as REMOTE.
+            muted: !!lxstVoiceState.microphoneMuted,
+            ending: !!_voiceScreen.localEnd
         });
     }
-    var avatar = document.getElementById('lxst-incoming-call-avatar');
-    var name = document.getElementById('lxst-incoming-call-name');
-    var address = document.getElementById('lxst-incoming-call-address');
-    var peerInfo = _voicePeerDisplayInfo(incoming);
-    if (avatar && typeof identityAvatar === 'function') {
-        avatar.innerHTML = identityAvatar(peerInfo.avatarHash || incoming.remote_identity, 44);
+    if (state === _voiceAndroidCall.state) return;
+    _voiceAndroidCall.state = state;
+    try { bridge.callState(state); } catch (_) {}
+}
+
+// The call screen: on a phone, the whole screen for a call
+// from ringing to how it ended, the face high and the controls low as CallKit places them; on desktop,
+// only a ringing call, as a dialog. "Back to Ratspeak" minimises it to the strip or the floating bar,
+// and a tap on either brings it back. Ringing always shows it.
+var VOICE_UNKNOWN_NOTE = 'Not in your contacts. Answer only if you expect this call.';
+var VOICE_SLOW_NOTE = 'The connection is slow, so one person talks at a time.';
+var VOICE_OUTCOMES = { ended: 'Call ended', no_answer: 'No answer', declined: 'Declined', busy: 'Busy', failed: 'Could not connect', missed: 'Missed call' };
+var VOICE_ENDED_HOLD_MS = 1500;
+var VOICE_HOST_GONE_MS = 2000;
+// A call no one is named for: Hide callers, before the host shows who.
+var VOICE_UNNAMED = 'Ratspeak call';
+var _voiceScreen = { minimised: false, ended: null, endTimer: null, localEnd: false, announced: '', opener: null };
+
+function _voiceIsPhone() {
+    return !!(RS.kit && typeof RS.kit.compact === 'function' && RS.kit.compact());
+}
+
+// How a call that just went away ended, from what it was: an answered call ended (either side); one
+// this person hung up or declined before it connected closes at once; otherwise the reason says.
+function _voiceCallOutcome(previousActive, previousIncoming, reason, local, connected) {
+    if (previousActive && (connected || previousActive.status === 'established')) return 'ended';
+    if (local) return null;
+    if (reason === 'host_gone') return 'failed';
+    if (previousActive && previousActive.role === 'outgoing') {
+        if (reason === 'rejected') return 'declined';
+        if (reason === 'busy') return 'busy';
+        return previousActive.status === 'connecting' ? 'failed' : 'no_answer';
     }
-    if (name) name.textContent = peerInfo.name;
-    if (address) {
-        address.textContent = peerInfo.address || incoming.remote_identity || '';
-        address.title = address.textContent;
+    if (previousIncoming) return previousIncoming.status === 'ringing' ? 'missed' : 'failed';
+    return null;
+}
+
+// A normal end shows Call ended for a moment, on the call screen or, while minimised, in the strip or
+// the bar; one that failed waits for Close, Message, or Call again. Desktop keeps no ended screen.
+function _voiceSetCallOutcome(outcome, call, duration) {
+    clearTimeout(_voiceScreen.endTimer);
+    _voiceScreen.ended = null;
+    _voiceScreen.localEnd = false;
+    if (!outcome || !call || !_voiceIsPhone()) return false;
+    // A normal end while minimised stays minimised: the strip or the bar says it.
+    if (outcome !== 'ended') _voiceScreen.minimised = false;
+    _voiceScreen.ended = { outcome: outcome, peer: _voiceCallPeer(call), duration: duration || '' };
+    if (outcome === 'ended') {
+        _voiceScreen.endTimer = setTimeout(function() {
+            _voiceScreen.ended = null;
+            renderVoiceUi();
+        }, VOICE_ENDED_HOLD_MS);
     }
-    if (sheet && typeof sheet.focus === 'function') {
-        sheet.setAttribute('tabindex', '-1');
+    return true;
+}
+
+function _voiceEndedStatus(ended) {
+    var word = VOICE_OUTCOMES[ended.outcome] || VOICE_OUTCOMES.ended;
+    return ended.outcome === 'ended' && ended.duration ? word + ' · ' + ended.duration : word;
+}
+
+function _voiceCallScreenModel() {
+    var active = lxstVoiceState.active;
+    var incoming = lxstVoiceState.incoming;
+    if (!active && !incoming) {
+        var ended = _voiceScreen.ended;
+        if (!ended) return null;
+        return {
+            phase: 'ended', outcome: ended.outcome, peer: ended.peer,
+            announce: VOICE_OUTCOMES[ended.outcome] || VOICE_OUTCOMES.ended, status: _voiceEndedStatus(ended)
+        };
     }
+    if (incoming && !active) {
+        var caller = _voiceCallPeer(incoming);
+        if (incoming.status === 'ringing') {
+            return { phase: 'ringing', peer: caller, status: 'Incoming call', announce: 'Incoming call', note: caller.named ? '' : VOICE_UNKNOWN_NOTE };
+        }
+        if (incoming.status === 'ending') return { phase: 'ending', peer: caller, status: 'Ending…', announce: 'Ending call' };
+        return { phase: 'connecting', peer: caller, status: 'Connecting…', announce: 'Connecting', spin: true };
+    }
+    var peer = _voiceCallPeer(active);
+    if (active.status === 'established') {
+        return { phase: 'call', peer: peer, status: _voiceCallStatusLine(active), announce: 'Connected', ptt: !!active.push_to_talk, note: active.push_to_talk ? VOICE_SLOW_NOTE : '' };
+    }
+    if (active.status === 'ending') return { phase: 'ending', peer: peer, status: 'Ending…', announce: 'Ending call' };
+    var step = _voiceStatusLabel(active.status);
+    return { phase: 'dialing', peer: peer, status: step, announce: step.replace('…', ''), spin: true };
+}
+
+// iOS: CallKit holds every call, but draws nothing over
+// an app in front, so while Ratspeak is in front this page rings the call on its own screen with Ratspeak's
+// ring. Behind or locked, CallKit rings it (the page too where CallKit cannot: China mainland, or a call it
+// turned away). The shell's word (`ios_call_ring`) still says when it was answered from CallKit or an alert,
+// and when Focus or Do Not Disturb filtered it, which rings silently. Everywhere else the page rings as before.
+var _voiceIosRing = null;
+
+function _voiceIsIos() {
+    return window.__RATSPEAK_IOS__ === true;
+}
+
+function _voiceRingIs(call) {
+    var ring = _voiceIosRing;
+    return !!(ring && call && call.link_id && ring.link_id === call.link_id) ? ring : null;
+}
+
+function _voiceInFront() {
+    return document.visibilityState === 'visible';
+}
+
+function _voicePageRings(call) {
+    if (!_voiceIsIos() || _voiceInFront()) return true;
+    var ring = _voiceRingIs(call);
+    return !!(ring && ring.by === 'page');
+}
+
+function _voiceRingAudible(call) {
+    if (!_voicePageRings(call)) return false;
+    var ring = _voiceIsIos() ? _voiceRingIs(call) : null;
+    return !(ring && ring.reason === 'filtered');
+}
+
+// iOS: a call link from Ratspeak Core's alert, before the host shows the call ({link_id, name, from,
+// answer}). A is the page's first paint for it: ringing and named, or Connecting… for Answer.
+function _voiceSeedLaunch(launch) {
+    if (!launch || typeof launch.link_id !== 'string' || !/^[0-9a-f]{32}$/.test(launch.link_id)) return false;
+    if (lxstVoiceState.active || lxstVoiceState.incoming) return false;
+    _voiceSetCallOutcome(null);
+    _voiceScreen.minimised = false;
+    lxstVoiceState.incoming = {
+        link_id: launch.link_id,
+        remote_identity: null,
+        remote_lxmf_destination: typeof launch.from === 'string' && /^[0-9a-f]{32}$/.test(launch.from) ? launch.from : null,
+        remote_name: typeof launch.name === 'string' ? launch.name : null,
+        status: launch.answer ? 'answering' : 'ringing',
+        seeded: true
+    };
+    renderVoiceUi();
+    return true;
+}
+
+// The seed ends where the host's call takes over, or when its link went without one.
+function _voiceDropSeed(linkId) {
+    var incoming = lxstVoiceState.incoming;
+    if (!incoming || !incoming.seeded || (linkId && incoming.link_id !== linkId)) return;
+    lxstVoiceState.incoming = null;
+    renderVoiceUi();
+}
+
+function _voiceReadIosLaunch() {
+    if (!_voiceIsIos()) return Promise.resolve(false);
+    return Promise.resolve(RS.invoke('ios_call_launch')).then(_voiceSeedLaunch).catch(function() { return false; });
+}
+
+// Answered from CallKit or from Ratspeak Core's alert: A opens on Connecting…, never on its ringing screen.
+function _voiceApplyIosRing() {
+    var incoming = lxstVoiceState.incoming;
+    var ring = _voiceRingIs(incoming);
+    if (ring && ring.answering && incoming.status === 'ringing') incoming.status = 'answering';
+}
+
+function _voiceReadIosRing() {
+    if (!_voiceIsIos()) return Promise.resolve();
+    return Promise.resolve(RS.invoke('ios_call_ring_state')).then(function(ring) {
+        _voiceIosRing = ring && typeof ring === 'object' && typeof ring.link_id === 'string' ? ring : null;
+        _voiceApplyIosRing();
+        renderVoiceUi();
+    }).catch(function() {});
+}
+
+function _voiceCallScreenShown(model) {
+    if (!model) return false;
+    if (model.phase === 'ringing') return _voicePageRings(lxstVoiceState.incoming);
+    return _voiceIsPhone() && !_voiceScreen.minimised;
+}
+
+// One control, as RS.kit.callBtn draws it: { act, kind, glyph, label, pressed, menu, aria, sub, disabled }.
+function _voiceControl(act, opts) {
+    opts = opts || {};
+    var live = !!(lxstVoiceState.active && lxstVoiceState.active.status === 'established');
+    var mic = _voiceHasMicrophone();
+    var call = !!_voiceCurrentCall();
+    switch (act) {
+        case 'answer': return { act: act, kind: 'answer', glyph: 'phone', label: 'Answer' };
+        case 'decline': return { act: act, kind: 'end', glyph: 'phone', label: 'Decline' };
+        case 'end': return { act: act, kind: 'end', glyph: 'phone', label: 'End', disabled: !!opts.ending };
+        case 'mute':
+            var muted = call && !!lxstVoiceState.microphoneMuted;
+            return { act: act, kind: 'toggle', glyph: 'mic-off', label: muted ? 'Muted' : 'Mute', pressed: muted, disabled: !call };
+        case 'talk':
+            var held = !!_voiceTalkHeld;
+            return { act: act, kind: 'hold', glyph: 'mic', label: held ? 'Talking' : 'Hold to talk', sub: held ? 'Release to stop' : 'Up to 10 seconds', pressed: held, disabled: !live || !mic };
+        case 'message': return { act: act, kind: 'toggle', glyph: 'message', label: 'Message' };
+        case 'close': return { act: act, kind: 'toggle', glyph: 'x', label: 'Close' };
+        case 'again': return { act: act, kind: 'answer', glyph: 'phone', label: 'Call again' };
+        case 'route':
+            // With nothing connected, a Speaker switch; with a headset, Bluetooth, or car, the output in
+            // use by name, which opens the Audio sheet. Only where the shell holds the call's route.
+            if (!_androidCallRouteBridge()) return null;
+            var current = _voiceExternalOutputs().length ? _voiceCurrentOutput() : null;
+            if (!current) {
+                return { act: 'speaker', kind: 'toggle', glyph: 'volume', label: 'Speaker', pressed: call && _voiceOnSpeaker(), disabled: !call };
+            }
+            return { act: 'route', kind: 'toggle', glyph: _voiceOutputGlyph(current.kind), label: current.name, menu: true, aria: 'Audio: ' + current.name, disabled: !call };
+    }
+    return null;
+}
+
+function _voiceCallScreenControls(model) {
+    if (model.phase === 'ringing') return { layout: 'pair', row: [_voiceControl('decline'), _voiceControl('answer')], end: null };
+    if (model.phase === 'ended') {
+        if (model.outcome === 'ended') return { layout: 'none', row: [], end: null };
+        var again = lxstVoiceState.available && model.peer.hash ? _voiceControl('again') : null;
+        return { layout: 'trio', row: [_voiceControl('close'), _voiceControl('message'), again], end: null };
+    }
+    var row = model.ptt
+        ? [_voiceControl('route'), _voiceControl('talk'), _voiceControl('message')]
+        : [_voiceControl('mute'), _voiceControl('route'), _voiceControl('message')];
+    return { layout: model.ptt ? 'trio is-ptt' : 'trio', row: row, end: _voiceControl('end', { ending: model.phase === 'ending' }) };
+}
+
+// Each slot keeps its button while its control is the same one, so focus and a held talk survive a
+// render; only its state, label, and name change in place.
+function _voiceSyncCallButtons(container, specs) {
+    specs = specs.filter(Boolean);
+    var buttons = Array.prototype.slice.call(container.children);
+    specs.forEach(function(spec, index) {
+        var key = spec.act + '|' + spec.kind + '|' + spec.glyph;
+        var btn = buttons[index];
+        if (!btn || btn.getAttribute('data-call-key') !== key) {
+            var holder = document.createElement('div');
+            holder.innerHTML = RS.kit.callBtn(spec.kind, spec.glyph, spec.label, {
+                pressed: spec.pressed, menu: spec.menu, aria: spec.aria, sub: spec.sub, disabled: spec.disabled,
+                data: { 'call-act': spec.act, 'call-key': key }
+            });
+            var next = holder.firstElementChild;
+            if (spec.act === 'talk') _voiceWireTalkButton(next);
+            var hadFocus = !!btn && document.activeElement === btn;
+            if (btn) container.insertBefore(next, btn);
+            else container.appendChild(next);
+            if (btn) btn.remove();
+            buttons[index] = next;
+            if (hadFocus) next.focus();
+            return;
+        }
+        if (spec.pressed != null) btn.setAttribute('aria-pressed', spec.pressed ? 'true' : 'false');
+        else btn.removeAttribute('aria-pressed');
+        if (spec.aria) btn.setAttribute('aria-label', spec.aria);
+        else btn.removeAttribute('aria-label');
+        btn.disabled = !!spec.disabled;
+        var lbl = btn.querySelector('.lbl');
+        var text = RS.kit.esc(spec.label) + (spec.sub ? '<small>' + RS.kit.esc(spec.sub) + '</small>' : '');
+        if (lbl && lbl.innerHTML !== text) lbl.innerHTML = text;
+    });
+    for (var i = specs.length; i < buttons.length; i++) {
+        if (buttons[i]) buttons[i].remove();
+    }
+}
+
+function _voiceRunCallAction(act, btn) {
+    switch (act) {
+        case 'answer': return _voiceAnswerCall();
+        case 'decline': return _voiceRejectCall();
+        case 'end': return _voiceHangupCall();
+        case 'mute': return _voiceToggleMute();
+        case 'speaker': return _voiceToggleSpeaker();
+        case 'route': return _voiceOpenRouteSheet(btn);
+        case 'message': return _voiceMessageCaller();
+        case 'close': return _voiceCloseCallScreen();
+        case 'again': return _voiceCallAgain();
+        case 'minimise': return _voiceMinimiseCallScreen();
+    }
+    return null;
+}
+
+function _voiceMinimiseCallScreen() {
+    _voiceScreen.minimised = true;
+    renderVoiceUi();
+}
+
+function _voiceRestoreCallScreen() {
+    if (!lxstVoiceState.active && !lxstVoiceState.incoming) return;
+    _voiceScreen.minimised = false;
+    renderVoiceUi();
+}
+
+function _voiceCloseCallScreen() {
+    clearTimeout(_voiceScreen.endTimer);
+    _voiceScreen.ended = null;
+    renderVoiceUi();
+}
+
+// Message opens the conversation, with a live call kept in its strip.
+function _voiceMessageCaller() {
+    var model = _voiceCallScreenModel();
+    var hash = model && model.peer.hash;
+    if (!hash) return;
+    if (model.phase === 'ended') {
+        clearTimeout(_voiceScreen.endTimer);
+        _voiceScreen.ended = null;
+    } else {
+        _voiceScreen.minimised = true;
+    }
+    renderVoiceUi();
+    openConversationWith(hash);
+}
+
+function _voiceCallAgain() {
+    var ended = _voiceScreen.ended;
+    if (!ended || !ended.peer.hash) return;
+    clearTimeout(_voiceScreen.endTimer);
+    _voiceScreen.ended = null;
+    _voiceStartCall(ended.peer.hash);
+}
+
+function _voiceCreateCallScreen() {
+    var screen = document.createElement('div');
+    screen.id = 'lxst-call-screen';
+    screen.className = 'call-screen';
+    screen.innerHTML =
+        '<div class="call-panel" role="dialog" aria-modal="true" aria-labelledby="lxst-call-name" tabindex="-1">' +
+            '<div class="call-top"></div>' +
+            '<div class="call-who"></div>' +
+            '<div class="call-foot"><div class="call-row"></div><div class="call-end"></div></div>' +
+            '<p class="ui-sr" role="status" aria-live="polite" id="lxst-call-announce"></p>' +
+        '</div>';
+    var panel = screen.firstElementChild;
+    panel.addEventListener('click', function(e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-call-act]') : null;
+        if (!btn || btn.disabled) return;
+        e.preventDefault();
+        _voiceBlockMobileNavigation(280);
+        _voiceRunCallAction(btn.getAttribute('data-call-act'), btn);
+    });
+    panel.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            // Escape declines a ringing call, as before; otherwise it minimises.
+            e.stopPropagation();
+            var phase = screen.getAttribute('data-call-phase');
+            if (phase === 'ringing') _voiceRejectCall();
+            else if (phase === 'ended') _voiceCloseCallScreen();
+            else if (screen.querySelector('[data-call-act="minimise"]')) _voiceMinimiseCallScreen();
+        } else if (e.key === 'Tab') {
+            var items = Array.prototype.filter.call(panel.querySelectorAll('button:not([disabled])'), function(el) { return el.offsetParent !== null; });
+            if (!items.length) return;
+            var first = items[0], last = items[items.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+    });
+    return screen;
+}
+
+// One polite region says each change of state (the screen's own while it shows, since it is modal);
+// the running timer is never live.
+function _voiceAnnounce(model) {
+    var text = model ? model.announce : '';
+    if (_voiceScreen.announced === text) return;
+    _voiceScreen.announced = text;
+    if (!text) return;
+    var region = document.getElementById('lxst-call-announce') || document.getElementById('lxst-call-status-live');
+    if (region) region.textContent = text;
+}
+
+// The face, status, and controls of a call: the call screen's, and desktop Calls' detail area.
+function _voiceFillCallPanel(panel, model, nameId) {
+    var peer = model.peer;
+    var who = panel.querySelector('.call-who');
+    var whoHtml = RS.kit.avatar(peer.avatar, 112) +
+        '<h1 class="call-name" id="' + nameId + '">' + RS.kit.esc(peer.name) + '</h1>' +
+        '<p class="call-status">' + (model.spin ? '<span class="ui-spin ui-spin--ring" aria-hidden="true"></span>' : '') +
+            '<span class="call-status-text">' + RS.kit.esc(model.status) + '</span></p>' +
+        (peer.address ? '<span class="ui-hash call-addr" dir="ltr">' + RS.kit.esc(peer.address) + '</span>' : '') +
+        (model.note ? '<p class="call-note">' + RS.kit.esc(model.note) + '</p>' : '');
+    if (who.getAttribute('data-html') !== whoHtml) {
+        who.setAttribute('data-html', whoHtml);
+        RS.kit.morph(who, whoHtml);
+    }
+    var controls = _voiceCallScreenControls(model);
+    var row = panel.querySelector('.call-row');
+    row.className = 'call-row call-' + controls.layout;
+    _voiceSyncCallButtons(row, controls.row);
+    _voiceSyncCallButtons(panel.querySelector('.call-end'), controls.end ? [controls.end] : []);
+}
+
+// Desktop Calls: its detail area is the call from dialling to how it ended (a ringing call is the
+// dialog's), and No active call (calls.js) otherwise.
+function _voiceRenderCallsLive() {
+    var live = document.getElementById('calls-live');
+    if (!live) return;
+    var idle = document.getElementById('calls-idle');
+    var model = _voiceIsPhone() ? null : _voiceCallScreenModel();
+    var shown = !!model && model.phase !== 'ringing';
+    live.hidden = !shown;
+    if (idle) idle.hidden = shown;
+    if (!shown) return;
+    if (!live.firstElementChild) {
+        live.innerHTML = '<div class="call-who"></div><div class="call-foot"><div class="call-row"></div><div class="call-end"></div></div>';
+        live.setAttribute('aria-labelledby', 'calls-live-name');
+    }
+    live.setAttribute('data-call-phase', model.phase);
+    _voiceFillCallPanel(live, model, 'calls-live-name');
+}
+
+// Desktop, away from Calls and any conversation (whose strip shows it): the call in the sidebar,
+// above you. It opens Calls.
+function _voiceSyncSidebarCall() {
+    var side = document.getElementById('lxst-call-side');
+    if (!side || side.hidden) return;
+    var view = typeof currentView !== 'undefined' ? currentView : '';
+    if (_voiceIsPhone() || view === 'calls' || (view === 'message' && lxmfActiveContact)) side.hidden = true;
+}
+
+function _voiceRenderCallScreen() {
+    var model = _voiceCallScreenModel();
+    var screen = document.getElementById('lxst-call-screen');
+    var shown = _voiceCallScreenShown(model);
+    document.body.classList.toggle('call-screen-open', shown);
+    if (!shown) {
+        if (screen) {
+            var inside = screen.contains(document.activeElement);
+            screen.remove();
+            var opener = _voiceScreen.opener;
+            _voiceScreen.opener = null;
+            if (inside && opener && opener.isConnected && typeof opener.focus === 'function') {
+                try { opener.focus({ preventScroll: true }); } catch (_) {}
+            }
+        }
+        _voiceAnnounce(model);
+        return;
+    }
+    var phone = _voiceIsPhone();
+    var created = !screen;
+    if (created) {
+        _voiceScreen.opener = document.activeElement;
+        screen = _voiceCreateCallScreen();
+        document.body.appendChild(screen);
+    }
+    var panel = screen.firstElementChild;
+    screen.classList.toggle('call-screen--dialog', !phone);
+    // iOS: a ringing call opened from an alert shows before the host attaches, so above its gate.
+    screen.classList.toggle('is-over-gate', _voiceIsIos() && !!lxstVoiceState.incoming && !lxstVoiceState.active);
+    screen.setAttribute('data-call-phase', model.phase);
+
+    var top = panel.querySelector('.call-top');
+    var minimise = phone && model.phase !== 'ringing' && model.phase !== 'ended';
+    var topHtml = minimise
+        ? '<button type="button" class="ui-icon-btn" data-call-act="minimise" aria-label="Back to Ratspeak" title="Back to Ratspeak">' + RS.kit.icon('chevron-down') + '</button>'
+        : '';
+    RS.kit.morph(top, topHtml);
+
+    _voiceFillCallPanel(panel, model, 'lxst-call-name');
+
+    _voiceAnnounce(model);
+    if (created) {
+        try { panel.focus({ preventScroll: true }); } catch (_) {}
+    }
+}
+
+if (window.matchMedia) {
+    var _voicePhoneQuery = window.matchMedia('(max-width: 768px)');
+    if (_voicePhoneQuery && typeof _voicePhoneQuery.addEventListener === 'function') {
+        _voicePhoneQuery.addEventListener('change', function() { renderVoiceUi(); });
+    }
+}
+
+// The call on screen is over at the host: its end, the call service stopping, or a hang-up that found
+// no call. Says how it ended and clears it; whether the no-answer cue plays.
+function _voiceCallGone(previousActive, previousIncoming, linkId, reason) {
+    var local = _voiceScreen.localEnd;
+    var connected = !!lxstVoiceState.establishedAtMs && !!previousActive &&
+        (!linkId || lxstVoiceState.establishedLinkId === linkId);
+    var outcome = _voiceCallOutcome(previousActive, previousIncoming, reason, local, connected);
+    // A call CallKit rang ends where it rang: Ratspeak Core's missed alert and Calls say it.
+    if (outcome === 'missed' && !_voicePageRings(previousIncoming)) outcome = null;
+    _voiceSetCallOutcome(
+        outcome,
+        previousActive || previousIncoming,
+        connected ? _voiceDurationLabel() : ''
+    );
+    _voiceAnswerToken++;
+    _voiceCancelPendingDial();
+    var cue = !!(previousActive
+        && previousActive.role === 'outgoing'
+        && previousActive.status !== 'established'
+        && !reason
+        && !local
+        && Date.now() > _voiceSuppressNoAnswerCueUntil);
+    lxstVoiceState.active = null;
+    lxstVoiceState.incoming = null;
+    lxstVoiceState.audioRunning = false;
+    lxstVoiceState.audioMicrophone = false;
+    lxstVoiceState.audioSpeaker = false;
+    _voiceReleaseNativeCallRoutePrime();
+    _voiceResetCallControls();
+    lxstVoiceState.lastAudioWarningKey = null;
+    lxstVoiceState.lastDialHash = null;
+    lxstVoiceState.establishedAtMs = null;
+    lxstVoiceState.establishedLinkId = null;
+    _voiceTrackEstablished(null);
+    return cue;
 }
 
 function _voiceHandleUpdate(data) {
     if (!data || typeof data !== 'object') return;
     var previousActive = lxstVoiceState.active;
+    var previousIncoming = lxstVoiceState.incoming;
     var shouldPlayNoAnswerCue = false;
     if (data.type === 'service') {
         lxstVoiceState.available = true;
         lxstVoiceState.running = !!data.running;
         if (!lxstVoiceState.running) {
+            // The call service's calls end with it.
+            if (previousActive || previousIncoming) shouldPlayNoAnswerCue = _voiceCallGone(previousActive, previousIncoming, null, null);
             lxstVoiceState.audioRunning = false;
             lxstVoiceState.audioMicrophone = false;
             lxstVoiceState.audioSpeaker = false;
@@ -1137,11 +2030,20 @@ function _voiceHandleUpdate(data) {
             _voiceResetCallControls();
         }
     } else if (data.type === 'incoming') {
-        if (!_voiceIncomingIsExact(data.link_id)) {
+        if (_voiceIncomingIsExact(data.link_id) && lxstVoiceState.incoming.seeded) {
+            var seeded = lxstVoiceState.incoming;
+            seeded.remote_identity = data.remote_identity;
+            seeded.remote_lxmf_destination = data.remote_lxmf_destination || seeded.remote_lxmf_destination;
+            seeded.remote_name = data.remote_name || seeded.remote_name;
+            delete seeded.seeded;
+        } else if (!_voiceIncomingIsExact(data.link_id)) {
+            _voiceSetCallOutcome(null);
+            _voiceScreen.minimised = false;
             lxstVoiceState.incoming = {
                 link_id: data.link_id,
                 remote_identity: data.remote_identity,
                 remote_lxmf_destination: data.remote_lxmf_destination || null,
+                remote_name: data.remote_name || null,
                 status: 'ringing'
             };
         }
@@ -1167,8 +2069,15 @@ function _voiceHandleUpdate(data) {
         _voiceTrackEstablished(lxstVoiceState.active);
     } else if (data.type === 'snapshot') {
         var snapshotCall = data.active_call || null;
+        // No call at the host while this person ends one here: it is over.
+        if (!snapshotCall && _voiceScreen.localEnd && (previousActive || previousIncoming)) {
+            shouldPlayNoAnswerCue = _voiceCallGone(previousActive, previousIncoming, null, null);
+        }
         if (snapshotCall && snapshotCall.role === 'incoming' && snapshotCall.status !== 'established') {
-            lxstVoiceState.incoming = snapshotCall;
+            // An answer already under way stays on Connecting… until the host says more.
+            var answering = previousIncoming && previousIncoming.link_id === snapshotCall.link_id &&
+                previousIncoming.status === 'answering' && snapshotCall.status === 'ringing';
+            lxstVoiceState.incoming = answering ? Object.assign({}, snapshotCall, { status: 'answering' }) : snapshotCall;
             lxstVoiceState.active = null;
             _voiceTrackEstablished(null);
         } else {
@@ -1185,10 +2094,15 @@ function _voiceHandleUpdate(data) {
         lxstVoiceState.audioMicrophone = !!(data.audio && data.audio.microphone);
         lxstVoiceState.audioSpeaker = !!(data.audio && data.audio.speaker);
         if (data.audio && typeof data.audio.microphone_muted === 'boolean') {
-            lxstVoiceState.microphoneMuted = data.audio.microphone_muted;
+            _voiceAdoptMuted(data.audio.microphone_muted);
         }
     } else if (data.type === 'outgoing_failed') {
         var failedMessage = data.message || 'Call could not be connected';
+        // A dial this page already ended (its deadline, or End) says nothing more.
+        if (!previousActive && failedMessage === 'cancelled') return;
+        var failedShown = failedMessage !== 'cancelled' &&
+            _voiceSetCallOutcome('failed', previousActive || { remote_lxmf_destination: data.remote_lxmf_destination, remote_identity: data.remote_identity, role: 'outgoing' }, '');
+        if (failedMessage === 'cancelled') _voiceSetCallOutcome(null);
         lxstVoiceState.active = null;
         lxstVoiceState.incoming = null;
         lxstVoiceState.audioRunning = false;
@@ -1203,14 +2117,15 @@ function _voiceHandleUpdate(data) {
         _voiceTrackEstablished(null);
         if (failedMessage !== 'cancelled') {
             lxstVoiceState.lastError = failedMessage;
-            _voiceNotify(failedMessage);
+            // A phone's call screen says it; elsewhere a toast does, never in the host's words.
+            if (!failedShown) _voiceNotify('Couldn’t start the call');
         }
     } else if (data.type === 'audio') {
         lxstVoiceState.audioRunning = !!data.running;
         lxstVoiceState.audioMicrophone = !!data.microphone;
         lxstVoiceState.audioSpeaker = !!data.speaker;
         if (typeof data.microphone_muted === 'boolean') {
-            lxstVoiceState.microphoneMuted = data.microphone_muted;
+            _voiceAdoptMuted(data.microphone_muted);
         }
         if (lxstVoiceState.audioMicrophone && lxstVoiceState.audioSpeaker) {
             lxstVoiceState.lastAudioWarningKey = null;
@@ -1231,35 +2146,20 @@ function _voiceHandleUpdate(data) {
         }
     } else if (data.type === 'audio_control') {
         if (typeof data.microphone_muted === 'boolean') {
-            lxstVoiceState.microphoneMuted = data.microphone_muted;
+            _voiceAdoptMuted(data.microphone_muted);
         }
     } else if (data.type === 'terminated') {
         var terminatedMatches = (!data.link_id) ||
             (lxstVoiceState.active && lxstVoiceState.active.link_id === data.link_id) ||
             (lxstVoiceState.incoming && lxstVoiceState.incoming.link_id === data.link_id);
         if (!terminatedMatches) return;
-        _voiceAnswerToken++;
-        shouldPlayNoAnswerCue = !!(previousActive
-            && previousActive.role === 'outgoing'
-            && previousActive.status !== 'established'
-            && !data.reason
-            && Date.now() > _voiceSuppressNoAnswerCueUntil);
-        lxstVoiceState.active = null;
-        lxstVoiceState.incoming = null;
-        lxstVoiceState.audioRunning = false;
-        lxstVoiceState.audioMicrophone = false;
-        lxstVoiceState.audioSpeaker = false;
-        _voiceReleaseNativeCallRoutePrime();
-        _voiceResetCallControls();
-        lxstVoiceState.lastAudioWarningKey = null;
-        lxstVoiceState.lastDialHash = null;
-        lxstVoiceState.establishedAtMs = null;
-        lxstVoiceState.establishedLinkId = null;
-        _voiceTrackEstablished(null);
+        shouldPlayNoAnswerCue = _voiceCallGone(previousActive, previousIncoming, data.link_id || null, data.reason || null);
     } else if (data.type === 'error') {
+        // Kept for diagnostics only: a call's trouble shows on its status line, never as a toast.
         lxstVoiceState.lastError = data.message || 'Voice call error';
-        _voiceNotify(lxstVoiceState.lastError);
+        window.RS.diag('warn', '[lxst] call error:', lxstVoiceState.lastError);
     }
+    _voiceApplyIosRing();
     renderVoiceUi();
     if (shouldPlayNoAnswerCue) _voicePlayNoAnswerCue();
 }
@@ -1395,6 +2295,14 @@ function _hashFallbackName(hash) {
 }
 
 function _conversationNameInfo(hash, payloadName, isContact) {
+    // Callers without the row (the chat header, intro, calls) get the name the list shows.
+    if (payloadName == null) {
+        var payload = _conversationPayloadForHash(hash);
+        if (payload) {
+            payloadName = payload.display_name;
+            isContact = isContact || !!payload.is_contact;
+        }
+    }
     var name = typeof payloadName === 'string' ? payloadName.trim() : '';
     if (name) return { name: name, isHash: false };
 
@@ -1591,8 +2499,6 @@ var MSG_MARKS = {
     paper: ['Paper message', '<rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><path d="M9 9h2v2H9zM13 9v1M9 14h5v-2"/>']
 };
 
-var MSG_WAITING_TITLE = 'Waiting to send. Ratspeak keeps trying for up to 24 hours.';
-
 function _messageMarkSvg(kind) {
     return '<svg class="msg-mark-ico" viewBox="0 0 16 16" aria-hidden="true">' + MSG_MARKS[kind][1] + '</svg>';
 }
@@ -1609,16 +2515,18 @@ function _messageMarkKind(msg) {
     return msg && msg.copy_sent ? 'sent' : 'sending';
 }
 
-// Not delivered and Waiting are buttons: they open the message menu (Retry, Try now, Activity).
+// Not delivered and Waiting are buttons: they open Delivery details, which holds their actions.
 function _messageStateIconHtml(msg) {
     var kind = _messageMarkKind(msg);
-    var label = MSG_MARKS[kind][0];
+    var label = kind === 'waiting' && typeof RS !== 'undefined' && RS.coreOff && RS.coreOff.active() ? RS.coreOff.waitingLabel : MSG_MARKS[kind][0];
     if (kind === 'failed' || kind === 'waiting') {
-        var title = kind === 'waiting' ? MSG_WAITING_TITLE : label;
+        var named = label + '. Delivery details';
         return '<button type="button" class="msg-mark msg-mark--' + kind + '" data-msg-id="' + escapeHtml(msg.id || '') + '" ' +
-            'aria-haspopup="dialog" aria-expanded="false" aria-label="' + label + '. Options" title="' + title + '">' + _messageMarkSvg(kind) + '</button>';
+            'aria-haspopup="dialog" aria-expanded="false" aria-label="' + named + '" title="' + named + '">' + _messageMarkSvg(kind) + '</button>';
     }
-    if (kind === 'sending') {
+    if (kind === 'sending' && msg.delivery_stamping) {
+        label = msg.delivery_stamping === 'propagation' ? 'Sending, preparing a stamp for the Offline Inbox' : 'Sending, preparing a stamp';
+    } else if (kind === 'sending') {
         var progressPercent = _messageProgressPercent(msg);
         if (progressPercent !== null) label += ' ' + progressPercent + '%';
     }
@@ -1668,11 +2576,15 @@ function _messageCanRetry(msg) {
         _isCanonicalLxmfMsgId(msg.id) && !_messageIsPaper(msg);
 }
 
-// Activity explains a send that waits or ended undelivered; cancelling explains itself.
-function _messageCanShowInActivity(msg) {
-    return !!msg && msg.direction === 'outbound' &&
-        ['waiting', 'failed', 'timeout', 'rejected'].indexOf(msg.state) !== -1 &&
-        _isCanonicalLxmfMsgId(msg.id) && !_messageIsPaper(msg);
+// Every message you sent has Delivery details once the host names it; paper never touched the network.
+function _messageHasDeliveryDetails(msg) {
+    return !!msg && msg.direction === 'outbound' && _isCanonicalLxmfMsgId(msg.id) &&
+        !_messageIsPaper(msg) && !_messageIsNote(msg);
+}
+
+function _openDeliveryDetails(msg, returnFocus) {
+    if (!RS.deliveryDetails || !_messageHasDeliveryDetails(msg)) return null;
+    return RS.deliveryDetails.open(msg, { returnFocus: returnFocus || null });
 }
 
 // Try now and Stop trying act on the stored message, which only its final id names.
@@ -1725,7 +2637,7 @@ function _openRetryMethodPopover(msg, anchor) {
         { label: 'Opportunistic', icon: 'opportunistic', hint: 'Single packets. Best for short text.', onSelect: function() { _retryLxmfMessage(msg, 'opportunistic'); } },
         { label: 'Direct', icon: 'direct', hint: 'Opens a link first. Best for long text and files.', onSelect: function() { _retryLxmfMessage(msg, 'direct'); } },
         { label: 'Offline Inbox', icon: 'envelope', disabled: !_offlineInboxAvailable(),
-            hint: _offlineInboxAvailable() ? 'Held by an Offline Inbox node until they collect it.' : 'Turn on Offline Inbox in Settings to use it.',
+            hint: _offlineInboxAvailable() ? 'Held in an Offline Inbox until they collect it.' : 'Turn on Offline Inbox in Settings to use it.',
             onSelect: function() { _retryLxmfMessage(msg, 'propagated'); } },
     ], keepFocus: atMessage, around: atMessage ? {
         el: row,
@@ -1945,13 +2857,10 @@ function _handleLxmfSendAccepted(resp, clientMsgId, targetHash) {
         return;
     }
     var target = _conversationMessagesFor(targetHash || lxmfActiveContact, owner ? owner.thread : undefined);
-    for (var i = 0; i < target.messages.length; i++) {
-        if (target.messages[i].id === clientMsgId) {
-            target.messages[i].id = serverMsgId;
-            break;
-        }
-    }
+    _adoptCanonicalMessageId(target.messages, clientMsgId, serverMsgId);
+    var stored = _adoptStoredFile(target.messages, serverMsgId, resp.file);
     _commitConversationMessages(targetHash || lxmfActiveContact, target);
+    if (stored && target.active) renderConversation();
     if (resp && resp.cancelled) {
         delete _pendingLxmfCancelByClientId[clientMsgId];
     } else {
@@ -2019,6 +2928,8 @@ function _mergeConversationMessages(hash, serverMessages) {
     var seen = {};
     merged.forEach(function(msg) {
         if (msg && msg.id) seen[msg.id] = msg;
+        // The host's copy of a send replaces the optimistic row it came from.
+        if (msg && msg.client_msg_id) seen[msg.client_msg_id] = msg;
     });
 
     var now = Date.now() / 1000;
@@ -2209,19 +3120,44 @@ function _drainImageHydrationQueue() {
                     if (file.mime) btn.setAttribute('data-mime', file.mime);
                 }
                 img.src = file.url;
+                _dropImagePreview(activeTask.name);
             }).catch(function(err) {
                 var img = activeTask.img;
                 if (!img || !img.isConnected || (err && err.code === 'inline_image_stale')) return;
-                img.classList.add('is-error');
-                img.setAttribute('alt', (err && err.code === 'inline_image_unsafe')
-                    ? 'Image available as a file'
-                    : 'Image not loaded');
+                _showImageLoadFailed(img, activeTask.name, err);
             }).finally(function() {
                 _imageHydrationActive = Math.max(0, _imageHydrationActive - 1);
                 _drainImageHydrationQueue();
             });
         })(task);
     }
+}
+
+// In place of the photo: what happened, with Try again, or Save for one only a file can show.
+function _showImageLoadFailed(img, name, err) {
+    var frame = img.closest('.msg-image');
+    if (!frame || frame.querySelector('.msg-image-failed')) return;
+    var asFile = !!(err && err.code === 'inline_image_unsafe');
+    frame.classList.add('is-failed');
+    img.removeAttribute('src');
+    img.setAttribute('alt', '');
+    frame.insertAdjacentHTML('beforeend', '<div class="msg-image-failed" role="status">' +
+        '<span>' + (asFile ? 'This photo can only be saved as a file' : 'Photo didn’t load') + '</span>' +
+        (asFile
+            ? '<button type="button" class="ui-btn ui-btn--sm msg-file-save" data-stored-name="' + escapeHtml(name) + '">' + RS.kit.icon('download') + 'Save</button>'
+            : '<button type="button" class="ui-btn ui-btn--sm" data-image-retry>' + RS.kit.icon('refresh') + 'Try again</button>') +
+        '</div>');
+}
+
+function _retryImageLoad(frame) {
+    var img = frame && frame.querySelector('img.msg-img[data-stored-name]');
+    if (!img) return;
+    var failed = frame.querySelector('.msg-image-failed');
+    if (failed) failed.remove();
+    frame.classList.remove('is-failed');
+    img.setAttribute('alt', 'Photo');
+    img.removeAttribute('data-hydration-queued');
+    _queueImageHydration(img, img.getAttribute('data-stored-name'));
 }
 
 function _queueImageHydration(img, name) {
@@ -2471,6 +3407,44 @@ function _loadConversation(hash) {
 }
 
 
+// The open conversation's rows from the host, merged as a load merges them (its
+// copy of a send replaces the optimistic row), keeping the scroll, the unread
+// line and the selection; it draws again only when a row changed. A resume runs
+// it, since events sent while the window was away never reached it.
+function reconcileActiveConversation() {
+    if (!lxmfActiveContact) return Promise.resolve(false);
+    var hash = _canonicalConversationHash(lxmfActiveContact);
+    var thread = lxmfActiveThread;
+    var key = _activeConversationKey();
+    var owner = _conversationOwnerSnapshot();
+    var clears = _messagesClearedCount;
+    var asked = {};
+    lxmfConversation.forEach(function(msg) { if (msg && msg.id) asked[msg.id] = true; });
+    return RS.invoke('get_conversation', { hash: hash, thread: thread || null }).then(function(result) {
+        if (!_conversationOwnerIsCurrent(owner) || clears !== _messagesClearedCount || key !== _activeConversationKey()) return false;
+        _cacheActiveConversation();
+        var messages = _mergeConversationMessages(key, (result && result.messages) || []);
+        // Rows that arrived while the host answered stay until the next read has them.
+        var merged = {};
+        messages.forEach(function(msg) {
+            if (msg && msg.id) merged[msg.id] = true;
+            if (msg && msg.client_msg_id) merged[msg.client_msg_id] = true;
+        });
+        var late = lxmfConversation.filter(function(msg) { return msg && msg.id && !asked[msg.id] && !merged[msg.id]; });
+        if (late.length) {
+            messages = messages.concat(late).sort(function(a, b) {
+                return (Number(a && a.timestamp) || 0) - (Number(b && b.timestamp) || 0);
+            });
+        }
+        if (result && result.threads) lxmfActiveThreads = result.threads;
+        if (JSON.stringify(messages) === JSON.stringify(lxmfConversation)) return false;
+        lxmfConversation = messages;
+        _cacheActiveConversation();
+        renderConversation();
+        return true;
+    }).catch(function() { return false; });
+}
+
 // The list the rows live in; the empty, loading, and error states replace it.
 function _conversationListEl(container) {
     var list = container.querySelector('ul.msg-conv-list');
@@ -2533,18 +3507,32 @@ function _conversationPreviewForMessage(message) {
     if (title) return _messagePlainContent(message, !!message.audio).trim();
     if (message.audio && (Number(message.audio.mode) === 0x10 || Number(message.audio.mode) === 0x03)) return 'Voice message';
     if (message.audio) return 'Unsupported audio';
-    var content = (_messageIsMarkdown(message) ? _stripMessageMarkdown(message.content) : (message.content || '')).trim();
+    var raw = (_messageIsMarkdown(message) ? _stripMessageMarkdown(message.content) : (message.content || '')).trim();
+    var content = raw.replace(/\n?\[File:[^\]]*\]\s*$/, '').trim();
     if (content) return content;
     if (message.image) return 'Photo';
+    if (raw) return _attachmentFallbackPreview(raw);
     if (Array.isArray(message.attachments) && message.attachments.length > 0) {
         return message.attachments[0].filename || 'Attachment';
     }
     return '';
 }
 
+// A message's "[File: name]" line is the fallback other apps read; a preview says Photo or the file's name.
+function _attachmentFallbackPreview(text) {
+    var trimmed = String(text || '').trim();
+    var file = /(?:^|\n)\[File:\s*([^\]]*)\]\s*$/.exec(trimmed);
+    if (!file) return trimmed;
+    var before = trimmed.slice(0, file.index).trim();
+    if (before) return before;
+    var name = file[1].trim();
+    if (/\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i.test(name)) return 'Photo';
+    return name || 'Attachment';
+}
+
 function _conversationListPreview(c) {
     var text = c.last_message || '';
-    return Number(c.preview_renderer) === 2 ? _stripMessageMarkdown(text) : text;
+    return _attachmentFallbackPreview(Number(c.preview_renderer) === 2 ? _stripMessageMarkdown(text) : text);
 }
 
 function _lastVisibleConversationMessage() {
@@ -2614,7 +3602,7 @@ function _conversationRowHtml(c, opts) {
     var time = c.timestamp
         ? '<span class="ui-time" title="' + escapeHtml(RS.kit.time.full(c.timestamp)) + '">' + escapeHtml(RS.kit.time.row(c.timestamp)) + '</span>'
         : '';
-    return '<li><button type="button" class="ui-row msg-conv-row' + (unread > 0 ? ' is-unread' : '') + '" data-hash="' + escapeHtml(hash) + '" data-presence="' + (presence.tier || '') + '"' +
+    return '<li data-key="' + escapeHtml(hash) + '"><button type="button" class="ui-row msg-conv-row' + (unread > 0 ? ' is-unread' : '') + '" data-hash="' + escapeHtml(hash) + '" data-presence="' + (presence.tier || '') + '"' +
         (opts.current ? ' aria-current="true"' : '') + (opts.ghost ? ' data-ghost="true"' : '') + '>' +
         RS.kit.avatar(hash, 'row', presence.tier, presence.heard) +
         '<span class="ui-row-main"><span class="ui-row-top' + (muted ? ' ui-row-top--hug' : '') + '"><span class="ui-row-title">' + title + '</span>' + muted + time + '</span>' +
@@ -2648,12 +3636,12 @@ function _conversationListStateHtml(state) {
         return '<div class="ui-empty ui-empty--inline" role="status"><span class="ui-spin ui-spin--ring" aria-hidden="true"></span><span>Loading conversations</span></div>';
     }
     if (state === 'error') {
-        return '<div class="ui-empty" data-list-state="error"><span class="ui-tile ui-tile--lg ui-tile--error">' + RS.kit.icon('alert') + '</span>' +
+        return '<div class="ui-empty ui-empty--center" data-list-state="error"><span class="ui-tile ui-tile--lg ui-tile--error">' + RS.kit.icon('alert') + '</span>' +
             '<h3 class="ui-empty-title">Couldn’t load your conversations</h3>' +
             '<p class="ui-empty-body">Ratspeak couldn’t read them from this device.</p>' +
             '<div class="ui-empty-actions"><button type="button" class="ui-btn" data-list-action="retry">' + RS.kit.icon('refresh') + 'Try again</button></div></div>';
     }
-    return '<div class="ui-empty" data-list-state="empty"><span class="ui-tile ui-tile--lg">' + RS.kit.icon('message') + '</span>' +
+    return '<div class="ui-empty ui-empty--center" data-list-state="empty"><span class="ui-tile ui-tile--lg">' + RS.kit.icon('message') + '</span>' +
         '<h3 class="ui-empty-title">No conversations yet</h3>' +
         '<p class="ui-empty-body">Message a contact, someone you found in Peers, or any LXMF address.</p>' +
         '<div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn--primary" data-list-action="new">' + RS.kit.icon('compose') + 'New message</button>' +
@@ -2672,27 +3660,29 @@ function renderDashboardRecentMessages() {
     var convos = lxmfConversations;
     var viewAll = document.getElementById('dash-view-all-messages');
     if (viewAll) viewAll.hidden = !convos || convos.length === 0;
-    if (!convos || convos.length === 0) {
-        container.innerHTML = '<div class="ui-empty">' +
-            '<span class="ui-tile ui-tile--lg">' + RS.kit.icon('message') + '</span>' +
-            '<h3 class="ui-empty-title">No messages yet</h3>' +
-            '<p class="ui-empty-body">Write to someone nearby, or to anyone by their LXMF address. Every message is end-to-end encrypted.</p>' +
-            '<div class="ui-empty-actions"><button type="button" class="ui-btn" data-home-new-message>' + RS.kit.icon('compose') + 'New message</button></div>' +
-        '</div>';
-        return;
-    }
-
-    container.innerHTML = '<ul class="ui-list" aria-label="Recent messages">' +
-        convos.slice(0, 5).map(function(c) { return _conversationRowHtml(c); }).join('') + '</ul>';
-    container.querySelectorAll('.msg-conv-row').forEach(function(el) {
-        el.addEventListener('click', function() {
-            var hash = this.dataset.hash;
-            hash = _activateConversation(hash, 'navigation', _latestConversationThread(hash)).hash;
+    if (!container._recentBound) {
+        container._recentBound = true;
+        container.addEventListener('click', function(e) {
+            var row = e.target.closest && e.target.closest('.msg-conv-row');
+            if (!row) return;
+            var hash = _activateConversation(row.dataset.hash, 'navigation', _latestConversationThread(row.dataset.hash)).hash;
             switchView('message');
             _loadConversation(hash);
             loadConversations();
         });
-    });
+    }
+    if (!convos || convos.length === 0) {
+        RS.kit.morph(container, '<div class="ui-empty">' +
+            '<span class="ui-tile ui-tile--lg">' + RS.kit.icon('message') + '</span>' +
+            '<h3 class="ui-empty-title">No messages yet</h3>' +
+            '<p class="ui-empty-body">Write to someone nearby, or to anyone by their LXMF address. Every message is end-to-end encrypted.</p>' +
+            '<div class="ui-empty-actions"><button type="button" class="ui-btn" data-home-new-message>' + RS.kit.icon('compose') + 'New message</button></div>' +
+        '</div>');
+        return;
+    }
+
+    RS.kit.morph(container, '<ul class="ui-list" aria-label="Recent messages">' +
+        convos.slice(0, 5).map(function(c) { return _conversationRowHtml(c); }).join('') + '</ul>');
 }
 
 var _loadConversationsTimer = null;
@@ -2731,6 +3721,7 @@ function _acceptConversations(convos) {
     _cancelConversationsTimers();
     _renderConversationsFromCache(lxmfConversations);
     renderDashboardRecentMessages();
+    if (typeof RS !== 'undefined' && RS.textShares) RS.textShares.recipientsChanged();
 }
 
 function loadConversationsForce() {
@@ -2823,15 +3814,15 @@ function _renderConversationsFromCache(convos) {
             container.innerHTML = '';
             _ensureGhostRow(_ghostConversationHash);
         } else {
-            container.innerHTML = _conversationListStateHtml(_conversationsFirstLoadDone ? 'empty' : 'loading');
+            RS.kit.morph(container, _conversationListStateHtml(_conversationsFirstLoadDone ? 'empty' : 'loading'));
         }
         _renderFirstRunDetail();
         return;
     }
 
-    container.innerHTML = '<ul class="ui-list msg-conv-list" aria-label="Conversations">' + convos.map(function(c) {
+    RS.kit.morph(container, '<ul class="ui-list msg-conv-list" aria-label="Conversations">' + convos.map(function(c) {
         return _conversationRowHtml(c, { current: lxmfActiveContact === c.hash });
-    }).join('') + '</ul>';
+    }).join('') + '</ul>');
 
     // Re-inject ghost row if the server list doesn't yet include the conversation.
     if (_ghostConversationHash && _ghostConversationHash === lxmfActiveContact) {
@@ -2867,7 +3858,6 @@ function _bindConversationList(container) {
     // Hold a conversation (touch) or right-click it (pointer) for Mute and Delete….
     RS.gestures.attachLongPress(container, {
         duration: 500,
-        moveCancelPx: 12,
         excludeZone: function(touch) { return !(touch.target && touch.target.closest && touch.target.closest('.msg-conv-row')); },
         hapticStages: [{ at: 0.55, level: 'light' }],
         onFire: function(touch) {
@@ -2925,9 +3915,8 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if (target.id === 'dash-new-message' || target.hasAttribute('data-home-new-message') ||
                 target.id === 'dash-view-all-messages') {
             switchView('message');
-        } else if (target.id === 'dash-add-connection' || target.hasAttribute('data-home-add-connection') ||
-                target.hasAttribute('data-home-open-network')) {
-            switchView('network');
+        } else if (target.hasAttribute('data-home-open-network')) {
+            if (RS.netShell) RS.netShell.open();
         } else if (target.id === 'dash-view-network') {
             switchView('peers');
         } else if (target.closest('#dashboard-peers-list') && target.dataset.hash) {
@@ -3231,6 +4220,12 @@ function _wireTranscript(container) {
             });
             return;
         }
+        var retry = t.closest('[data-image-retry]');
+        if (retry) {
+            e.stopPropagation();
+            _retryImageLoad(retry.closest('.msg-image'));
+            return;
+        }
         var image = t.closest('.msg-image-btn');
         if (image) {
             var img = image.querySelector('img.msg-img');
@@ -3404,12 +4399,13 @@ function _messageImageHtml(msg, overlay, mediaMeta) {
     var data = 'data-filename="' + escapeHtml(filename) + '" data-mime="' + escapeHtml(mime) + '"';
     var img;
     var stored = '';
-    // stored_name -> async fetch; object_url/data_url -> local optimistic preview.
+    // The host's stored copy loads after render; a send shows the host's small preview until then.
+    var preview = image.preview_url ? ' src="' + escapeHtml(image.preview_url) + '"' : '';
     if (image.stored_name) {
         stored = ' data-stored-name="' + escapeHtml(image.stored_name) + '"';
-        img = '<img' + stored + ' alt="Photo" ' + data + ' class="msg-img rs-lazy-image">';
-    } else if (image.object_url || image.data_url) {
-        img = '<img src="' + escapeHtml(image.object_url || image.data_url) + '" alt="Photo" class="msg-img" ' + data + '>';
+        img = '<img' + stored + preview + ' alt="Photo" ' + data + ' class="msg-img rs-lazy-image">';
+    } else if (preview) {
+        img = '<img' + preview + ' alt="Photo" class="msg-img" ' + data + '>';
     } else {
         return '';
     }
@@ -3488,55 +4484,6 @@ function _messageRowHtml(msg, prev, next, ctx) {
         '<div class="msg-col"><div class="' + bubbleClass + '" data-msg-id="' + id + '"' + (ctx.pointer ? ' tabindex="0"' : '') + '>' +
             parts + '</div>' +
             _messageReactionsHtml(msg, ctx.ourHash) + '</div></div>';
-}
-
-// A time that drops below its text leaves the bubble as wide as the column, since CSS sizes a
-// wrapped box to its container. Fit those bubbles to their widest line; line breaks don't change.
-function _fitMessageBubbles(container) {
-    if (!container || typeof document.createRange !== 'function') return;
-    _watchMessageBubbleFit(container);
-    var texts = Array.prototype.filter.call(container.querySelectorAll('.msg-text'), function(text) {
-        return text.lastElementChild && text.lastElementChild.classList.contains('msg-meta');
-    });
-    if (!texts.length) return;
-    texts.forEach(function(text) { text.style.width = ''; });
-    var gap = parseFloat(getComputedStyle(texts[0].lastElementChild).marginLeft) || 0;
-    var widths = texts.map(function(text) {
-        var meta = text.lastElementChild, range = document.createRange();
-        range.setStart(text, 0);
-        range.setEndBefore(meta);
-        var lines = range.getClientRects();
-        if (!lines.length) return 0;
-        var box = text.getBoundingClientRect(), time = meta.getBoundingClientRect();
-        if (time.top < lines[lines.length - 1].bottom) return 0;
-        var widest = time.width + gap;
-        for (var i = 0; i < lines.length; i++) widest = Math.max(widest, lines[i].right - box.left);
-        widest = Math.ceil(widest);
-        return widest < box.width - 1 ? widest : 0;
-    });
-    texts.forEach(function(text, i) { if (widths[i]) text.style.width = widths[i] + 'px'; });
-}
-
-// Refit when the column's width, the text size, the theme, or the loaded fonts change.
-function _watchMessageBubbleFit(container) {
-    if (container._rsBubbleFit) return;
-    var lastWidth = container.clientWidth, queued = false;
-    function refit() {
-        if (queued) return;
-        queued = true;
-        requestAnimationFrame(function() { queued = false; _fitMessageBubbles(container); });
-    }
-    container._rsBubbleFit = refit;
-    if (typeof ResizeObserver === 'function') {
-        new ResizeObserver(function() {
-            if (container.clientWidth === lastWidth) return;
-            lastWidth = container.clientWidth;
-            refit();
-        }).observe(container);
-    }
-    window.addEventListener('ratspeak-text-scale-changed', refit);
-    window.addEventListener('ratspeak-theme-changed', refit);
-    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refit);
 }
 
 function renderConversation(options) {
@@ -3618,7 +4565,7 @@ function renderConversation(options) {
         htmlParts.push(_messageRowHtml(msg, msgs[mi - 1], msgs[mi + 1], ctx));
     }
     container.innerHTML = htmlParts.join('');
-    _fitMessageBubbles(container);
+    RS.bubbleFit.fit(container);
     // Preserve decoded images before restoring scroll. Replacing them with
     // empty placeholders temporarily shrinks the transcript on every progress
     // event and can clamp its scroll offset to a much earlier message.
@@ -3732,6 +4679,10 @@ function renderConversation(options) {
                 _dismissContextMenu();
                 return;
             }
+            if (_openDeliveryDetails(msgData, markBtn)) {
+                markBtn.setAttribute('aria-expanded', 'true');
+                return;
+            }
             var bubble = markBtn.closest('.msg-bubble');
             var rect = markBtn.getBoundingClientRect();
             _showMsgContextMenu(msgData, rect.left + (rect.width / 2), rect.bottom, bubble, markBtn, {
@@ -3749,7 +4700,6 @@ function renderConversation(options) {
         if (window.RS && RS.gestures && typeof RS.gestures.attachLongPress === 'function') {
             var detachLongPress = RS.gestures.attachLongPress(bubble, {
                 duration: 500,
-                moveCancelPx: 12,
                 excludeZone: function(touch) {
                     return _messageElevatedTextStartsNativeSelection(touch, bubble) ||
                         _messageTouchStartsDirectControl(touch, bubble);
@@ -3906,6 +4856,98 @@ function _finishLxmfComposerSend(input, shouldRestoreFocus, targetHash) {
     if (window.RS && RS.voiceMemos) RS.voiceMemos.syncComposer();
 }
 
+// A send outlives Ratspeak Core going away: once it is back, the same
+// client id finds the message the first attempt made, or sends it now, and a
+// first attempt still running is asked again. The identity hash keeps the
+// host from sending it from any other identity.
+var SEND_RETRY_WINDOW_MS = 120000;
+var SEND_RETRY_PAUSE_MS = 1000;
+
+function _sendIdentityHash() {
+    if (lxmfIdentity && lxmfIdentity.identity_hash) return lxmfIdentity.identity_hash;
+    var active = typeof activeIdentity === 'function' ? activeIdentity() : null;
+    return (active && active.hash) || null;
+}
+
+function _untilHostReady(ms, error) {
+    var ready = RS.hostState && RS.hostState.whenReady ? RS.hostState.whenReady() : Promise.resolve();
+    return new Promise(function(resolve, reject) {
+        var timer = setTimeout(function() { reject(error); }, Math.max(0, ms));
+        ready.then(function() {
+            clearTimeout(timer);
+            resolve();
+        });
+    });
+}
+
+function _invokeSend(command, args, owner) {
+    var started = Date.now();
+    var payload = Object.assign({ identity_hash: _sendIdentityHash() }, args);
+    function attempt() {
+        return RS.invoke(command, { args: payload }).catch(function(error) {
+            var remaining = SEND_RETRY_WINDOW_MS - (Date.now() - started);
+            var retryable = error && (error.code === 'host_unavailable' || error.code === 'send_in_progress');
+            if (!retryable || !payload.client_msg_id ||
+                    remaining <= 0 || (owner && !_conversationOwnerIdentityIsCurrent(owner))) {
+                throw error;
+            }
+            return new Promise(function(resolve) { setTimeout(resolve, SEND_RETRY_PAUSE_MS); })
+                .then(function() { return _untilHostReady(remaining - SEND_RETRY_PAUSE_MS, error); })
+                .then(function() {
+                    if (owner && !_conversationOwnerIdentityIsCurrent(owner)) throw error;
+                    return attempt();
+                });
+        });
+    }
+    return attempt();
+}
+
+// The optimistic row becomes the host's message; if a reload already brought
+// that message in, the optimistic copy goes.
+function _adoptCanonicalMessageId(messages, clientMsgId, serverMsgId) {
+    var optimistic = -1;
+    var canonical = false;
+    for (var i = 0; i < messages.length; i++) {
+        if (!messages[i]) continue;
+        if (messages[i].id === clientMsgId) optimistic = i;
+        else if (messages[i].id === serverMsgId) canonical = true;
+    }
+    if (optimistic === -1) return false;
+    if (canonical) messages.splice(optimistic, 1);
+    else messages[optimistic].id = serverMsgId;
+    return true;
+}
+
+// A send's row takes the file the host stored, so it shows and saves the host's copy.
+function _adoptStoredFile(messages, msgId, file) {
+    if (!file || !file.stored_name) return false;
+    for (var i = 0; i < messages.length; i++) {
+        var msg = messages[i];
+        if (!msg || msg.id !== msgId) continue;
+        if (msg.image) {
+            if (msg.image.stored_name === file.stored_name) return false;
+            msg.image.stored_name = file.stored_name;
+            if (file.filename) msg.image.filename = file.filename;
+        } else {
+            var size = msg.attachments && msg.attachments[0] && msg.attachments[0].size;
+            msg.attachments = [{ filename: file.filename, stored_name: file.stored_name, size: size }];
+        }
+        return true;
+    }
+    return false;
+}
+
+// Once the stored copy shows, its row lets go of the send's preview.
+function _dropImagePreview(name) {
+    var lists = [lxmfConversation];
+    Object.keys(_conversationCache).forEach(function(key) { lists.push(_conversationCache[key]); });
+    lists.forEach(function(list) {
+        (list || []).forEach(function(msg) {
+            if (msg && msg.image && msg.image.stored_name === name) delete msg.image.preview_url;
+        });
+    });
+}
+
 function _markOptimisticMessageFailed(clientMsgId, error, targetHash, thread) {
     targetHash = _canonicalConversationHash(targetHash || lxmfActiveContact);
     var target = _conversationMessagesFor(targetHash, thread);
@@ -3920,6 +4962,14 @@ function _markOptimisticMessageFailed(clientMsgId, error, targetHash, thread) {
     if (target.active) renderConversation();
     if (typeof showToast === 'function') {
         showToast((error && error.message) || 'Attachment could not be sent', 'toast-error', 4500);
+    }
+}
+
+// The host answers every send it ran with a step event; one it never ran
+// (it stayed away past the retry window) fails here.
+function _markUnreachedSendFailed(clientMsgId, error, targetHash, owner) {
+    if (error && error.code === 'host_unavailable' && _conversationOwnerIdentityIsCurrent(owner)) {
+        _markOptimisticMessageFailed(clientMsgId, error, targetHash, owner && owner.thread);
     }
 }
 
@@ -3997,7 +5047,6 @@ function sendLxmfMessage(deliveryMethod, shareContext) {
         }
         var attachMsgId = generateMsgId();
         var isImage = pendingAttachment.inline_image === true;
-        var optimisticImageUrl = isImage ? pendingAttachment.preview_url : null;
         pendingAttachment.stage_promise.then(function(stageToken) {
             if (!stageToken) throw pendingAttachment.stage_error || new Error('Attachment staging failed');
             if (!_conversationOwnerIsCurrent(sendOwner)) {
@@ -4006,17 +5055,22 @@ function sendLxmfMessage(deliveryMethod, shareContext) {
                 });
             }
             pendingAttachment.staging_token = null;
-            return RS.invoke('send_lxmf_with_staged_attachment', {
-                args: {
+            function sendStaged(token) {
+                return _invokeSend('send_lxmf_with_staged_attachment', {
                     dest_hash: targetHash,
                     content: text,
                     title: title,
                     delivery_method: chosenDelivery,
                     client_msg_id: attachMsgId,
-                    staging_token: stageToken,
                     renderer: renderer,
+                    staging_token: token,
                     thread: sendOwner.thread || null,
-                }
+                }, sendOwner);
+            }
+            var restage = pendingAttachment.restage;
+            pendingAttachment.restage = null;
+            return _sendStagedOnce(stageToken, restage, sendStaged, function() {
+                return _conversationOwnerIsCurrent(sendOwner);
             });
         }).then(function(resp) {
             _handleLxmfSendAccepted(resp, attachMsgId, targetHash, sendOwner);
@@ -4028,12 +5082,6 @@ function sendLxmfMessage(deliveryMethod, shareContext) {
             if (shareContext && RS.textShares) RS.textShares.failed(shareContext);
             if (_conversationOwnerIdentityIsCurrent(sendOwner)) {
                 _markOptimisticMessageFailed(attachMsgId, error, targetHash, sendOwner.thread);
-            }
-        }).finally(function() {
-            if (optimisticImageUrl) {
-                setTimeout(function() {
-                    try { URL.revokeObjectURL(optimisticImageUrl); } catch (_) {}
-                }, 60000);
             }
         });
 
@@ -4052,7 +5100,7 @@ function sendLxmfMessage(deliveryMethod, shareContext) {
                 mime_type: pendingAttachment.mime,
                 size: pendingAttachment.size,
                 filename: pendingAttachment.name,
-                object_url: pendingAttachment.preview_url,
+                preview_url: pendingAttachment.preview_url,
             } : null,
         });
 
@@ -4074,21 +5122,21 @@ function sendLxmfMessage(deliveryMethod, shareContext) {
     var msgId = generateMsgId();
 
     if (_replyTarget) {
-        RS.invoke('send_lxmf_reply', {
-            args: {
-                dest_hash: targetHash,
-                content: text,
-                title: title,
-                delivery_method: chosenDelivery,
-                reply_to_id: _replyTarget.id,
-                reply_to_preview: _replyTarget.content,
-                client_msg_id: msgId,
-                renderer: renderer,
-                thread: sendOwner.thread || null,
-            }
-        }).then(function(resp) {
+        _invokeSend('send_lxmf_reply', {
+            dest_hash: targetHash,
+            content: text,
+            title: title,
+            delivery_method: chosenDelivery,
+            reply_to_id: _replyTarget.id,
+            reply_to_preview: _replyTarget.content,
+            client_msg_id: msgId,
+            renderer: renderer,
+            thread: sendOwner.thread || null,
+        }, sendOwner).then(function(resp) {
             _handleLxmfSendAccepted(resp, msgId, targetHash, sendOwner);
-        }).catch(function() {});
+        }).catch(function(error) {
+            _markUnreachedSendFailed(msgId, error, targetHash, sendOwner);
+        });
         var replyWasActive = _appendConversationMessage(targetHash, {
             id: msgId,
             thread: sendOwner.thread,
@@ -4110,24 +5158,23 @@ function sendLxmfMessage(deliveryMethod, shareContext) {
         return;
     }
 
-    RS.invoke('send_lxmf_message', {
-        args: {
-            dest_hash: targetHash,
-            content: text,
-            title: title,
-            delivery_method: chosenDelivery,
-            client_msg_id: msgId,
-            renderer: renderer,
-            thread: sendOwner.thread || null,
-        }
-    }).then(function(resp) {
+    _invokeSend('send_lxmf_message', {
+        dest_hash: targetHash,
+        content: text,
+        title: title,
+        delivery_method: chosenDelivery,
+        client_msg_id: msgId,
+        renderer: renderer,
+        thread: sendOwner.thread || null,
+    }, sendOwner).then(function(resp) {
         _handleLxmfSendAccepted(resp, msgId, targetHash, sendOwner);
         if (shareContext && RS.textShares) {
             if (resp && resp.msg_id && !resp.cancelled) RS.textShares.accepted(shareContext);
             else RS.textShares.failed(shareContext);
         }
-    }).catch(function() {
+    }).catch(function(error) {
         if (shareContext && RS.textShares) RS.textShares.failed(shareContext);
+        _markUnreachedSendFailed(msgId, error, targetHash, sendOwner);
     });
     if (shareContext && RS.textShares) RS.textShares.dispatched(shareContext);
 
@@ -4151,7 +5198,7 @@ function sendLxmfMessage(deliveryMethod, shareContext) {
 function _paperUriForMessage(msg) {
     if (msg && msg.paper_uri) return Promise.resolve(msg.paper_uri);
     if (!msg || !msg.id) return Promise.reject(new Error('Paper link unavailable'));
-    return RS.invoke('get_paper_uri', { message_id: msg.id }).then(function(resp) {
+    return RS.invoke('get_paper_uri', { messageId: msg.id }).then(function(resp) {
         var uri = resp && resp.paper_uri;
         if (!uri) throw new Error('Paper link unavailable');
         msg.paper_uri = uri;
@@ -4186,12 +5233,7 @@ function sendLxmfPaperMessage() {
         return;
     }
     _paperSendInFlight = true;
-    RS.invoke('create_paper_message', {
-        dest_hash: targetHash,
-        content: text,
-        title: '',
-        thread: sendOwner.thread || null,
-    }).then(function(resp) {
+    RS.invoke('create_paper_message', { destHash: targetHash, content: text, title: '', thread: sendOwner.thread || null }).then(function(resp) {
         if (!_conversationOwnerIdentityIsCurrent(sendOwner)) return;
         var uri = resp && resp.paper_uri;
         if (!uri) throw new Error('Paper link unavailable');
@@ -4272,15 +5314,13 @@ function sendLxmfVoiceMemo(voiceDraft, targetHash, options) {
         });
     }
     if (typeof options.onAdmissionStart === 'function') options.onAdmissionStart();
-    return RS.invoke('send_lxmf_voice_message', {
-        args: {
-            dest_hash: targetHash,
-            delivery_method: chosenDelivery,
-            client_msg_id: msgId,
-            staging_token: stageToken,
-            thread: sendOwner.thread || null,
-        }
-    }).catch(function(error) {
+    return _invokeSend('send_lxmf_voice_message', {
+        dest_hash: targetHash,
+        delivery_method: chosenDelivery,
+        client_msg_id: msgId,
+        staging_token: stageToken,
+        thread: sendOwner.thread || null,
+    }, sendOwner).catch(function(error) {
         // Only native confirmation of no admission and successful restoration
         // allows reuse. A stale conversation still owns no retained recording.
         if (error && error.code === 'voice_retryable' && _conversationOwnerIsCurrent(sendOwner) &&
@@ -4381,7 +5421,46 @@ function _readBlobBase64(blob) {
     });
 }
 
+// An append the link dropped (a restarted Ratspeak Core, a paused window) is sent again at its offset once
+// the host is back; the host takes a repeated last chunk as written.
+function _appendStageChunk(args) {
+    var started = Date.now();
+    function attempt() {
+        return RS.invoke('append_attachment_stage', { args: args }).catch(function(error) {
+            var remaining = SEND_RETRY_WINDOW_MS - (Date.now() - started);
+            if (!error || error.code !== 'host_unavailable' || remaining <= 0) throw error;
+            return new Promise(function(resolve) { setTimeout(resolve, SEND_RETRY_PAUSE_MS); })
+                .then(function() { return _untilHostReady(remaining - SEND_RETRY_PAUSE_MS, error); })
+                .then(attempt);
+        });
+    }
+    return attempt();
+}
+
+// Keeps the link while staging, so a phone's paused window does not drop what the host holds in memory.
+function _holdHostLink() {
+    return RS.invoke('hold_host_link').then(function(hold) {
+        return function() { RS.invoke('release_host_link', { hold: hold }).catch(function() {}); };
+    }, function() { return function() {}; });
+}
+
+// A staging the host lost to a restart begins again once, from the first byte.
 function _stageAttachmentBlob(blob, name, mime, isImage, destinationHash, pending) {
+    var held = _holdHostLink();
+    function stage() { return _stageAttachmentBlobHeld(blob, name, mime, isImage, destinationHash, pending); }
+    return stage().catch(function(error) {
+        if (!_attachmentStagingExpired(error) || (pending && pending.cancelled)) throw error;
+        return stage();
+    }).then(function(token) {
+        held.then(function(release) { release(); });
+        return token;
+    }, function(error) {
+        held.then(function(release) { release(); });
+        throw error;
+    });
+}
+
+function _stageAttachmentBlobHeld(blob, name, mime, isImage, destinationHash, pending) {
     var stageToken = null;
     function checkCancelled() {
         if (pending && pending.cancelled) throw _attachmentCancelledError();
@@ -4409,12 +5488,10 @@ function _stageAttachmentBlob(blob, name, mime, isImage, destinationHash, pendin
             var chunk = blob.slice(offset, Math.min(offset + chunkBytes, blob.size));
             return _readBlobBase64(chunk).then(function(base64) {
                 checkCancelled();
-                return RS.invoke('append_attachment_stage', {
-                    args: {
-                        token: stageToken,
-                        offset: offset,
-                        data_base64: base64,
-                    }
+                return _appendStageChunk({
+                    token: stageToken,
+                    offset: offset,
+                    data_base64: base64,
                 });
             }).then(function(result) {
                 var written = Number(result && result.written);
@@ -4455,12 +5532,10 @@ function _isCurrentPendingAttachment(pendingFile, token) {
         !pendingFile.cancelled;
 }
 
+// The host's preview (192 px at most): a data URL, so it stays valid as long as a row holds it.
 function _imagePreviewUrl(base64, mime) {
     if (!base64) return null;
-    var raw = atob(base64);
-    var bytes = new Uint8Array(raw.length);
-    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    return URL.createObjectURL(new Blob([bytes], { type: mime || 'image/jpeg' }));
+    return 'data:' + (mime || 'image/jpeg') + ';base64,' + base64;
 }
 
 function _imageProfileHint(profile) {
@@ -4585,6 +5660,7 @@ function _stageSelectedImage(file, pendingFile, selectionToken, nativeStage) {
         });
     }).then(function(choice) {
         if (!_isCurrentPendingAttachment(pendingFile, selectionToken)) throw _attachmentCancelledError();
+        pendingFile.restage = _restageImage(pendingFile.native_restage || file, pendingFile, choice);
         if (choice.as_file) return _finishPendingImageAsFile(pendingFile, stageToken);
         pendingFile.status_text = 'Preparing ' + _imageProfileLabel(choice.profile).toLowerCase() + '…';
         renderPendingFile();
@@ -4629,6 +5705,174 @@ function _stageSelectedImage(file, pendingFile, selectionToken, nativeStage) {
     });
 }
 
+// What a send stages again, once, when the host lost the first staging to a restart: the same source
+// (the picked file, or a share's sealed copy) prepared as the person chose, with no question asked again.
+function _restageImage(source, pendingFile, choice) {
+    var share = typeof source === 'function';
+    if (!share && !(source && typeof source.slice === 'function')) return null;
+    var destination = pendingFile.destination;
+    return function() {
+        var staged = share
+            ? Promise.resolve(source())
+            : _stageAttachmentBlob(source, _pendingAttachmentName(source), source.type || 'application/octet-stream', true, destination, null);
+        return staged.then(function(token) {
+            var done = choice.as_file
+                ? RS.invoke('mark_image_attachment_stage_as_file', { args: { token: token } })
+                : RS.invoke('prepare_image_attachment_stage', {
+                    args: { token: token, profile: choice.profile, automatic: !!choice.automatic }
+                });
+            return done.then(function() { return token; }, function(error) {
+                RS.invoke('cancel_attachment_stage', { token: token }).catch(function() {});
+                throw error;
+            });
+        });
+    };
+}
+
+function _restagePreparedHere(file, pendingFile, choice) {
+    var destination = pendingFile.destination;
+    var maxSize = lxmfLimits.max_attachment_bytes || 1000000;
+    return function() {
+        if (choice.as_file) {
+            return _stageAttachmentBlob(file, pendingFile.name, pendingFile.mime, false, destination, null);
+        }
+        return Promise.resolve(file.arrayBuffer()).then(function(buffer) {
+            return RS.invoke('inspect_image_locally', new Uint8Array(buffer));
+        }).then(function(reply) {
+            return RS.invoke('prepare_image_locally', { args: {
+                token: reply.token,
+                profile: choice.profile,
+                automatic: !!choice.automatic,
+                file_name: _pendingAttachmentName(file),
+                dest_hash: destination || null,
+                limit: maxSize
+            } });
+        }).then(function(prepared) { return prepared.token; });
+    };
+}
+
+// A send whose staging the host no longer has.
+function _attachmentStagingExpired(error) {
+    return !!error && (error.code === 'bad_request' || error.code === 'not_found') &&
+        /staging (is incomplete or )?expired/i.test(String(error.message || ''));
+}
+
+// Sends `token` with `send`; if the host lost the staging (a restart), stages the same source once more and
+// sends again, `send` keeping the first attempt's client_msg_id, so the host answers only one message.
+function _sendStagedOnce(token, restage, send, current) {
+    return send(token).catch(function(error) {
+        if (!restage || !_attachmentStagingExpired(error) || !current()) throw error;
+        return restage().then(send);
+    });
+}
+
+// Ratspeak Core's iPhone tunnel resizes no photo (`prepares_images` false), so this window prepares it in
+// its own process, metadata gone, and stages the result for the host to check at send. The 1 MB cap
+// applies to the resized photo, never to the one picked.
+function _imagesPreparedHere() {
+    return window.__RATSPEAK_IOS__ === true && lxmfLimits.prepares_images === false;
+}
+
+function _stageImagePreparedHere(file, pendingFile, selectionToken) {
+    var localToken = null;
+    var maxSize = lxmfLimits.max_attachment_bytes || 1000000;
+    function discard() {
+        if (localToken) RS.invoke('discard_image_locally', { token: localToken }).catch(function() {});
+        localToken = null;
+    }
+    pendingFile.status_text = 'Checking photo…';
+    renderPendingFile();
+    return Promise.resolve(file.arrayBuffer()).then(function(buffer) {
+        if (!_isCurrentPendingAttachment(pendingFile, selectionToken)) throw _attachmentCancelledError();
+        return RS.invoke('inspect_image_locally', new Uint8Array(buffer));
+    }).then(function(reply) {
+        localToken = reply.token;
+        var inspection = reply.inspection;
+        if (!_isCurrentPendingAttachment(pendingFile, selectionToken)) throw _attachmentCancelledError();
+        if (inspection.disposition === 'still' && !inspection.should_prompt) return { profile: 'actual', automatic: true };
+        return RS.composer.dismissForReplacement(document.activeElement).then(function() {
+            if (!_isCurrentPendingAttachment(pendingFile, selectionToken)) throw _attachmentCancelledError();
+            if (inspection.disposition !== 'still') {
+                pendingFile.status_text = 'Choose how to attach';
+                renderPendingFile();
+                return _chooseImageFileFallback(file, inspection.disposition).then(function(choice) {
+                    if (choice !== 'file') throw _attachmentCancelledError();
+                    return { as_file: true };
+                });
+            }
+            pendingFile.status_text = 'Choose an image size';
+            renderPendingFile();
+            return _chooseImageSize(file, inspection).then(function(profile) {
+                if (!profile) throw _attachmentCancelledError();
+                return { profile: profile };
+            });
+        });
+    }).then(function(choice) {
+        if (!_isCurrentPendingAttachment(pendingFile, selectionToken)) throw _attachmentCancelledError();
+        pendingFile.restage = _restagePreparedHere(file, pendingFile, choice);
+        if (choice.as_file) {
+            discard();
+            if (file.size > maxSize) {
+                var tooLarge = new Error('File is too large for this network (' + prettySize(file.size) + ' > ' + prettySize(maxSize) + '). Choose a smaller file.');
+                tooLarge.code = 'attachment_too_large';
+                throw tooLarge;
+            }
+            pendingFile.status_text = 'Staging file…';
+            renderPendingFile();
+            return _stageAttachmentBlob(file, pendingFile.name, pendingFile.mime, false,
+                pendingFile.destination, pendingFile).then(function(token) {
+                pendingFile.staging_token = token;
+                pendingFile.inline_image = false;
+                pendingFile.preparing = false;
+                pendingFile.status_text = '';
+                renderPendingFile();
+                return token;
+            });
+        }
+        pendingFile.status_text = 'Preparing ' + _imageProfileLabel(choice.profile).toLowerCase() + '…';
+        renderPendingFile();
+        var args = {
+            token: localToken,
+            profile: choice.profile,
+            automatic: !!choice.automatic,
+            file_name: pendingFile.name,
+            dest_hash: pendingFile.destination || null,
+            limit: maxSize
+        };
+        localToken = null;
+        return RS.invoke('prepare_image_locally', { args: args }).then(function(prepared) {
+            pendingFile.staging_token = prepared.token;
+            if (!_isCurrentPendingAttachment(pendingFile, selectionToken)) {
+                RS.invoke('cancel_attachment_stage', { token: prepared.token }).catch(function() {});
+                throw _attachmentCancelledError();
+            }
+            pendingFile.name = prepared.file_name;
+            pendingFile.mime = prepared.mime;
+            pendingFile.size = Number(prepared.size) || 0;
+            pendingFile.inline_image = true;
+            pendingFile.profile_label = _imageProfileLabel(prepared.profile);
+            pendingFile.preview_url = _imagePreviewUrl(prepared.preview_base64, prepared.preview_mime);
+            pendingFile.preparing = false;
+            pendingFile.status_text = '';
+            renderPendingFile();
+            return prepared.token;
+        });
+    }).catch(function(error) {
+        discard();
+        if (error && error.cancelled) {
+            if (selectionToken === _pendingAttachmentToken && lxmfPendingFile === pendingFile) clearPendingFile();
+            return null;
+        }
+        pendingFile.stage_error = error;
+        pendingFile.preparing = false;
+        if (selectionToken === _pendingAttachmentToken && lxmfPendingFile === pendingFile) {
+            showToast((error && error.message) || 'Could not prepare photo', 'toast-error', 4500);
+            clearPendingFile();
+        }
+        return null;
+    });
+}
+
 // System shares enter the exact same inspection/size-choice/preparation flow
 // as a photo picked in the app. Only metadata and an opaque staging token cross
 // IPC; source bytes never become a WebView File/base64/decoded image.
@@ -4641,6 +5885,8 @@ function attachSharedImage(image, nativeStage) {
         preview_url: null, destination: lxmfActiveContact};
     lxmfPendingFile = pending;
     renderPendingFile();
+    // A share's sealed copy stages again as often as it is asked.
+    if (typeof nativeStage === 'function') pending.native_restage = nativeStage;
     pending.source_stage_promise = Promise.resolve(ready).then(function() {
         if (pending.cancelled) throw _attachmentCancelledError();
         return typeof nativeStage === 'function' ? nativeStage() : nativeStage;
@@ -4658,13 +5904,14 @@ function handleFileSelected(inputEl) {
     }
 
     var maxSize = lxmfLimits.max_attachment_bytes || 128000000;
-    if (file.size > maxSize) {
+    var imageCandidate = _looksLikeImageAttachment(file);
+    var prepareHere = imageCandidate && _imagesPreparedHere();
+    if (file.size > maxSize && !prepareHere) {
         showToast('File is too large for this network (' + prettySize(file.size) + ' > ' + prettySize(maxSize) + '). Choose a smaller file.', 'toast-warning', 5000);
         inputEl.value = '';
         clearPendingFile();
         return;
     }
-    var imageCandidate = _looksLikeImageAttachment(file);
     if (!imageCandidate && file.size > (lxmfLimits.efficient_resource_bytes || 1048575)) {
         showToast('Large attachment — transfer may take a while on slow links', 'toast-info', 3500);
     }
@@ -4684,6 +5931,15 @@ function handleFileSelected(inputEl) {
     lxmfPendingFile = pendingFile;
     renderPendingFile();
 
+    if (prepareHere) {
+        pendingFile.source_stage_promise = Promise.resolve(ready).then(function() {
+            if (pendingFile.cancelled) throw _attachmentCancelledError();
+            return _stageImagePreparedHere(file, pendingFile, token);
+        });
+        pendingFile.stage_promise = pendingFile.source_stage_promise.catch(function() { return null; });
+        inputEl.value = '';
+        return;
+    }
     pendingFile.source_stage_promise = Promise.resolve(ready).then(function() {
         if (pendingFile.cancelled) throw _attachmentCancelledError();
         return _stageAttachmentBlob(file, pendingFile.name, pendingFile.mime,
@@ -4692,6 +5948,9 @@ function handleFileSelected(inputEl) {
     if (imageCandidate) {
         pendingFile.stage_promise = _stageSelectedImage(file, pendingFile, token, pendingFile.source_stage_promise);
     } else {
+        pendingFile.restage = function() {
+            return _stageAttachmentBlob(file, pendingFile.name, pendingFile.mime, false, pendingFile.destination, null);
+        };
         pendingFile.stage_promise = pendingFile.source_stage_promise.then(function(stageToken) {
             if (pendingFile.cancelled) {
                 return RS.invoke('cancel_attachment_stage', { token: stageToken }).then(function() { return null; });
@@ -4763,9 +6022,6 @@ function clearPendingFile() {
             // Event handlers may ignore the return value. The next selection
             // still observes cleanup failure and must not race a live lease.
             _attachmentRetirement.catch(function() {});
-        }
-        if (pending.preview_url) {
-            try { URL.revokeObjectURL(pending.preview_url); } catch (_) {}
         }
     }
     var container = document.getElementById('lxmf-pending-file');
@@ -5630,8 +6886,6 @@ function _copyToClipboard(text) {
 function _resolveMessageImageFile(msgData) {
     if (!msgData || !msgData.image) return Promise.reject(new Error('No image selected'));
     var image = msgData.image || {};
-    var filename = image.filename || 'image';
-    var mime = image.mime_type || image.mime || '';
     if (image.stored_name) {
         var cached = _getImageDownloadFile(image.stored_name);
         if (cached) return Promise.resolve(cached);
@@ -5640,11 +6894,7 @@ function _resolveMessageImageFile(msgData) {
             return file;
         });
     }
-    if (image.data_url) {
-        var file = _fileFromDataUrl(image.data_url, filename, mime);
-        if (file) return Promise.resolve(file);
-    }
-    return Promise.reject(new Error('Image data is not ready yet'));
+    return Promise.reject(new Error('The photo is not ready yet'));
 }
 
 function _messageFirstAttachment(msgData) {
@@ -5843,10 +7093,10 @@ function _messageMenuButton(cls, action, glyph, label) {
 
 // Row order by presentation; '|' is a rule between groups that both have rows. Desktop leads with
 // what the message's state allows; a phone leads with Reply, Select, and Copy, Stop trying last.
-var MSG_MENU_ORDER = ['try-now', 'stop-trying', 'retry', 'show-activity', '|',
+var MSG_MENU_ORDER = ['try-now', 'stop-trying', 'retry', 'delivery-details', '|',
     'reply', 'copy-message', 'select', 'paper-qr', 'copy-paper-link', 'copy-link', 'media'];
 var MSG_AT_ORDER = ['reply', 'select', 'copy-message', 'paper-qr', 'copy-paper-link', 'copy-link', 'media', '|',
-    'try-now', 'retry', 'show-activity', 'stop-trying'];
+    'try-now', 'retry', 'delivery-details', 'stop-trying'];
 
 // The message menu. Desktop: one kit menu, the reactions row on top. Phone: the reactions in a
 // capsule above the message and the actions in a card below it. opts: { focusDialog, linkUrl,
@@ -5974,14 +7224,11 @@ function _showMsgContextMenu(msgData, x, y, bubble, trigger, opts) {
         });
     }
 
-    if (_messageCanShowInActivity(msgData) && typeof showMessageInActivity === 'function') {
-        add(_messageMenuButton(itemClass + ' msg-ctx-activity', 'show-activity', 'activity', 'Show in Activity'), function(e) {
-            var focusChip = _messageActivationExpectsFocus(e);
+    if (_messageHasDeliveryDetails(msgData) && RS.deliveryDetails) {
+        add(_messageMenuButton(itemClass + ' msg-ctx-delivery', 'delivery-details', 'info', 'Delivery details'), function() {
+            var anchorBubble = state.bubble;
             _dismissContextMenu({ restoreFocus: false });
-            showMessageInActivity(msgData.id, {
-                retryable: _messageCanRetry(msgData),
-                focusChip: focusChip
-            });
+            _openDeliveryDetails(msgData, anchorBubble);
         });
     }
 
@@ -6333,8 +7580,23 @@ RS.listen('contacts_update', function(data) {
     renderVoiceUi();
 });
 
+// The one toast a block or unblock shows, wherever it was asked for, naming the person.
+function _blockedPersonName(hash, entry) {
+    if (entry && entry.display_name) return entry.display_name;
+    var info = hash ? _conversationNameInfo(hash, null, false) : null;
+    return info && !info.isHash ? info.name : '';
+}
+
 RS.listen('contact_blocked', function(data) {
-    if (typeof showToast === 'function') showToast('User blocked', 'toast-success', 2000);
+    if (data && data.hash && typeof blockedPeople !== 'undefined') {
+        blockedPeople.add({ hash: data.hash, display_name: data.display_name || '',
+            is_network_blocked: !!data.blackholed, is_blackhole_pending: !!data.blackhole_pending });
+    }
+    var blockedName = _blockedPersonName(data && data.hash, data);
+    if (typeof showToast === 'function') {
+        if (data && data.blackhole_pending) showToast('Blocked. Network filtering starts after their next announce.', 'toast-warning', 5000);
+        else showToast(blockedName ? 'Blocked ' + blockedName : 'Blocked', 'toast-success', 2000);
+    }
     // Optimistic removal; idempotent peer_removed event will follow.
     if (data && data.hash && typeof PeersCache !== 'undefined' && PeersCache) {
         PeersCache.applyRemoved(data.hash);
@@ -6343,19 +7605,10 @@ RS.listen('contact_blocked', function(data) {
 });
 
 RS.listen('contact_unblocked', function(data) {
-    if (typeof showToast === 'function') showToast('User unblocked', 'toast-success', 2000);
+    var hash = data && data.hash;
+    var unblockedName = _blockedPersonName(hash, hash && typeof blockedPeople !== 'undefined' ? blockedPeople.remove(hash) : null);
+    if (typeof showToast === 'function') showToast(unblockedName ? 'Unblocked ' + unblockedName : 'Unblocked', 'toast-success', 2500);
     if (typeof refreshPeersList === 'function') refreshPeersList();
-});
-
-RS.listen('conversation_update', function(data) {
-    if (!data) return;
-    var hash = _canonicalConversationHash(data.hash);
-    var messages = _mergeConversationMessages(hash, data.messages || []);
-    cacheSet(hash, messages);
-    if (hash === _canonicalConversationHash(lxmfActiveContact)) {
-        lxmfConversation = messages;
-        renderConversation({ stickToBottom: true });
-    }
 });
 
 RS.listen('lxmf_message', function(msg) {
@@ -6401,16 +7654,21 @@ RS.listen('lxmf_message', function(msg) {
             openConversationWith(sourceHash, { thread: sourceThread });
         });
     }
-    // Tauri notifications are emitted by the runtime. This fallback is only
+    // In Tauri the app's native side posts alerts (alerts.rs). This fallback is only
     // for a background browser, where the last selected chat is not visible.
+    // It shows what Previews allows, as every platform does (Neither when unread).
     if (!window.__TAURI_INTERNALS__ && !appForeground && typeof rsNotify !== 'undefined') {
         var notifFrom = _messageSourceName(msg);
-        var notifBody = _messagePlainContent(msg, !!msg.audio).substring(0, 120) || 'New message';
-        rsNotify.send({
-            title: 'Message from ' + notifFrom,
-            body: notifBody,
-            tag: 'lxmf-' + msg.source,
-            onClick: function() { openConversationWith(msg.source, { thread: msg.thread }); }
+        var notifBody = _messagePlainContent(msg, !!msg.audio).substring(0, 120) || 'New message received.';
+        Promise.resolve(RS.invoke('api_notification_settings')).catch(function() { return null; }).then(function(settings) {
+            var level = (settings && settings.preview) || 'neither';
+            var named = level === 'name_only' || level === 'name_and_message';
+            rsNotify.send({
+                title: named ? 'Message from ' + notifFrom + '.' : 'Ratspeak',
+                body: level === 'name_and_message' ? notifBody : 'New message received.',
+                tag: named ? 'lxmf-' + msg.source : 'lxmf-messages',
+                onClick: function() { openConversationWith(msg.source, { thread: msg.thread }); }
+            });
         });
     }
 });
@@ -6471,17 +7729,24 @@ function _moveMessageOnItsWay(msg, step) {
 RS.listen('lxmf_step', function(data) {
     // Remap optimistic client_msg_id to canonical server msg_id.
     if (data.client_msg_id && data.msg_id) {
-        for (var ri = 0; ri < lxmfConversation.length; ri++) {
-            if (lxmfConversation[ri].id === data.client_msg_id) {
-                lxmfConversation[ri].id = data.msg_id;
-                break;
-            }
-        }
+        _adoptCanonicalMessageId(lxmfConversation, data.client_msg_id, data.msg_id);
         if (data.step === 'cancelled') {
             delete _pendingLxmfCancelByClientId[data.client_msg_id];
         } else {
             _flushPendingLxmfCancel(data.client_msg_id, data.msg_id);
         }
+    }
+    // A stamp is made while a message is sending; any later step ends it.
+    var stampingEnded = false;
+    lxmfConversation.forEach(function(msg) {
+        if (data.step !== 'sending' && data.msg_id && msg.id === data.msg_id && msg.delivery_stamping) {
+            delete msg.delivery_stamping;
+            stampingEnded = true;
+        }
+    });
+    if (stampingEnded) {
+        _cacheActiveConversation();
+        renderConversation();
     }
     if (data.step === 'delivered' || data.step === 'propagated' || data.step === 'failed' || data.step === 'cancelled' || data.step === 'timeout' || data.step === 'error' || data.step === 'rejected') {
         var resolvedState = (data.step === 'error') ? 'failed' : data.step;
@@ -6555,22 +7820,18 @@ RS.listen('lxmf_step', function(data) {
 RS.listen('lxmf_delivery_progress', function(data) {
     var changed = false;
     if (data.client_msg_id && data.msg_id) {
-        for (var ri = 0; ri < lxmfConversation.length; ri++) {
-            if (lxmfConversation[ri].id === data.client_msg_id) {
-                lxmfConversation[ri].id = data.msg_id;
-                changed = true;
-                break;
-            }
-        }
+        if (_adoptCanonicalMessageId(lxmfConversation, data.client_msg_id, data.msg_id)) changed = true;
         _flushPendingLxmfCancel(data.client_msg_id, data.msg_id);
     }
     lxmfConversation.forEach(function(msg) {
         if (data.msg_id && msg.id === data.msg_id) {
             var shown = function() {
                 return [msg.delivery_progress, msg.delivery_link_id, msg.delivery_representation,
-                    msg.delivery_method, msg.state, msg.copy_sent].join('|');
+                    msg.delivery_method, msg.state, msg.copy_sent, msg.delivery_stamping].join('|');
             };
             var before = shown();
+            if (data.stamping === 'direct' || data.stamping === 'propagation') msg.delivery_stamping = data.stamping;
+            else delete msg.delivery_stamping;
             if (typeof data.progress === 'number') msg.delivery_progress = data.progress;
             if (data.link_id) msg.delivery_link_id = data.link_id;
             if (data.representation) msg.delivery_representation = data.representation;
@@ -6599,14 +7860,9 @@ document.addEventListener('visibilitychange', function() {
 });
 
 RS.listen('contact_added', function(data) {
-    var addedName = data && data.display_name;
-    showToast(addedName ? 'Contact added: ' + addedName : 'Contact added', 'toast-success', 3000);
+    showToast(_contactAddedToast(data), 'toast-success', 3000);
     if (typeof renderStandaloneContactList === 'function') renderStandaloneContactList();
     if (typeof refreshPeersList === 'function') refreshPeersList();
-});
-
-RS.listen('contact_error', function(data) {
-    showToast(data.error || 'Could not update contact', 'toast-error', 4000);
 });
 
 function showContactAbout(hash) {
@@ -6619,9 +7875,8 @@ function showContactAbout(hash) {
         : (reach && ratspeakSupportsFeatures(reach) && reach.profile_status ? reach.profile_status : '');
     var msgCount = lxmfConversation ? lxmfConversation.length : 0;
 
-    var modal = document.getElementById('node-modal');
+    var modal = document.getElementById('contact-about-sheet');
     if (!modal) return;
-    document.getElementById('modal-title').textContent = 'About';
     var body = modal.querySelector('.bottom-sheet-body');
 
     var html = '<div class="about-hero">' +
@@ -6646,13 +7901,11 @@ function showContactAbout(hash) {
     html += '</div>';
 
     html += peerDetailsHtml('about-detail-rows', reach, { trust: contact ? contact.trust : '' });
-    html += peerActionRowsHtml(!!contact);
+    html += peerActionRowsHtml(!!contact || !!(reach && reach.is_contact), typeof blockedPeople !== 'undefined' && blockedPeople.has(hash));
 
     body.innerHTML = html;
     syncPeerDetails(body);
-    var overlay = document.getElementById('node-modal-overlay');
-    modal.classList.add('open');
-    if (overlay) overlay.classList.add('active');
+    RS.ui.openExistingSheet(modal, document.getElementById('contact-about-overlay'));
 
     // CSP blocks inline onclick — wire here.
     var msgLink = body.querySelector('.about-messages-link');
@@ -6660,13 +7913,25 @@ function showContactAbout(hash) {
         msgLink.addEventListener('click', function(ev) {
             ev.preventDefault();
             ev.stopPropagation();
-            if (typeof closeNodeModal === 'function') closeNodeModal();
+            closeContactAbout();
             var msgs = document.getElementById('lxmf-messages');
             if (msgs) msgs.scrollTop = 0;
         });
     }
-    wirePeerActionRows(body, hash, { name: name, before: closeNodeModal });
+    wirePeerActionRows(body, hash, { name: name, before: closeContactAbout });
 }
+
+function closeContactAbout() {
+    RS.ui.closeExistingSheet('contact-about-sheet', 'contact-about-overlay');
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    var close = document.getElementById('contact-about-close');
+    if (close) close.addEventListener('click', closeContactAbout);
+    if (typeof initSheetSwipeDismiss === 'function') {
+        initSheetSwipeDismiss('contact-about-sheet', 'contact-about-overlay', closeContactAbout);
+    }
+});
 
 function openConversationWith(hash, options) {
     hash = _canonicalConversationHash(hash);
@@ -6744,14 +8009,16 @@ function _personRowSub(hash, unnamed, heard, sub) {
     return '<span class="ui-row-sub"><span class="t' + (sub || unnamed ? '' : ' ui-hash') + '">' + escapeHtml(text) + '</span></span>';
 }
 
-function _newMessageListHtml(query) {
+// `opts.recent`: [{ hash, name }] in place of recent conversations; `opts.scan: false` drops Scan a contact card.
+function _newMessageListHtml(query, opts) {
+    opts = opts || {};
     var q = String(query || '').trim().toLowerCase();
     var address = _newMessageAddress(query);
     var matches = function(hash, name) {
         return !q || String(name || '').toLowerCase().indexOf(q) !== -1 || String(hash || '').indexOf(q.replace(/\s+/g, '')) !== -1;
     };
     var html = '';
-    if (!q) {
+    if (!q && opts.scan !== false) {
         html += '<ul class="ui-list ui-phone-only"><li><button type="button" class="ui-row ui-row--one" data-new-action="scan">' +
             '<span class="ui-tile">' + RS.kit.icon('qr') + '</span><span class="ui-row-main"><span class="ui-row-top"><span class="ui-row-title">Scan a contact card</span></span></span>' +
             RS.kit.icon('chevron-right') + '</button></li></ul>';
@@ -6763,15 +8030,17 @@ function _newMessageListHtml(query) {
             ? '<ul class="ui-list" aria-label="LXMF address">' + _newMessagePersonRow(resolved.address, '', 'Their LXMF address, from the identity hash') + '</ul>'
             : '<ul class="ui-list" aria-label="LXMF address">' + _newMessagePersonRow(address, '', 'LXMF address') + '</ul>';
     }
-    var recent = (lxmfConversations || []).slice().sort(function(a, b) {
+    var recent = (opts.recent || (lxmfConversations || []).slice().sort(function(a, b) {
         return (b.timestamp || 0) - (a.timestamp || 0);
-    }).filter(function(c) {
-        return matches(c.hash, _conversationNameInfo(c.hash, c.display_name, c.is_contact).name);
+    }).map(function(c) {
+        var info = _conversationNameInfo(c.hash, c.display_name, c.is_contact);
+        return { hash: c.hash, name: info.isHash ? '' : info.name };
+    })).filter(function(c) {
+        return matches(c.hash, c.name || _conversationNameInfo(c.hash, null, false).name);
     }).slice(0, 3);
     if (recent.length) {
         html += '<ul class="ui-list" aria-label="Recent"><li class="ui-caption">Recent</li>' + recent.map(function(c) {
-            var info = _conversationNameInfo(c.hash, c.display_name, c.is_contact);
-            return _newMessagePersonRow(c.hash, info.isHash ? '' : info.name);
+            return _newMessagePersonRow(c.hash, c.name || '');
         }).join('') + '</ul>';
     }
     var contacts = (lxmfContacts || []).filter(function(c) {
@@ -6789,20 +8058,27 @@ function _newMessageListHtml(query) {
         html += '<div class="ui-empty"><h3 class="ui-empty-title">No contacts match “' + escapeHtml(query.trim()) + '”</h3>' +
             '<p class="ui-empty-body">' + (partial ? 'An LXMF address has 32 characters.' : 'Search checks names and addresses, or paste an LXMF address.') + '</p></div>';
     } else if (!q && !recent.length && !contacts.length) {
-        html += '<div class="ui-empty"><p class="ui-empty-body">Paste an LXMF address to message anyone.</p></div>';
+        html += '<div class="ui-empty"><p class="ui-empty-body">' + escapeHtml(opts.emptyHint || 'Paste an LXMF address to message anyone.') + '</p></div>';
     }
     return html;
 }
 
 function openNewMessageSheet() {
+    openPersonPicker({ title: 'New message', onPick: function(hash) { openConversationWith(hash); } });
+}
+
+// One picker for starting anything with someone: a contact, someone recent, or a pasted LXMF address.
+// `opts`: title, onPick(hash), and _newMessageListHtml's recent, scan, and emptyHint.
+function openPersonPicker(opts) {
     if (_newMessageSheet) return;
+    var listHtml = function(query) { return _newMessageListHtml(query, opts); };
     var built = RS.kit.dialog({
-        title: 'New message',
+        title: opts.title,
         className: 'msg-picker',
         focus: false,
         sheet: '<div class="msg-picker-search"><div class="ui-search" role="search">' + RS.kit.icon('search') +
             '<input type="search" placeholder="Name or LXMF address" aria-label="Search contacts, or paste an LXMF address" autocorrect="off" autocapitalize="none" spellcheck="false"></div></div>' +
-            '<div class="msg-picker-list ui-scroll">' + _newMessageListHtml('') + '</div>',
+            '<div class="msg-picker-list ui-scroll">' + listHtml('') + '</div>',
         onClose: function() { _newMessageSheet = null; }
     });
     _newMessageSheet = built;
@@ -6810,11 +8086,11 @@ function openNewMessageSheet() {
     var list = built.dialog.querySelector('.msg-picker-list');
     if (RS.composer && RS.composer.bindTypingPolicy) RS.composer.applyTypingPolicy(input);
     input.addEventListener('input', function() {
-        list.innerHTML = _newMessageListHtml(input.value);
+        list.innerHTML = listHtml(input.value);
         var typed = _newMessageAddress(input.value);
         if (typed && typeof resolvedLxmfAddress === 'function' && !resolvedLxmfAddress(typed)) {
             resolveLxmfAddress(typed).then(function(answer) {
-                if (answer.fromIdentity && _newMessageAddress(input.value) === typed) list.innerHTML = _newMessageListHtml(input.value);
+                if (answer.fromIdentity && _newMessageAddress(input.value) === typed) list.innerHTML = listHtml(input.value);
             });
         }
     });
@@ -6832,7 +8108,7 @@ function openNewMessageSheet() {
             if (typeof openContactQrScanner === 'function') openContactQrScanner();
             return;
         }
-        openConversationWith(row.getAttribute('data-hash'));
+        opts.onPick(row.getAttribute('data-hash'));
     });
     // A phone opens on the list; the keyboard comes with the first tap in the field.
     if (!isCompactLayout()) _focusMessageControl(input);
@@ -6967,18 +8243,19 @@ function initComposeFab() {
     });
 })();
 
-// Add or rename a contact from the conversation.
+// The host names an unnamed contact by its address's first 12 characters; the toast names who people see.
+function _contactAddedToast(data) {
+    var hash = data && typeof data.hash === 'string' ? data.hash : '';
+    var given = data && typeof data.display_name === 'string' ? data.display_name.trim() : '';
+    if (given && given !== hash.substring(0, 12)) return 'Contact added: ' + given;
+    var info = hash ? _conversationNameInfo(hash, null, true) : null;
+    return info && !info.isHash && info.name !== 'Anonymous' ? 'Contact added: ' + info.name : 'Contact added';
+}
+
+// Add or rename a contact from the conversation, with the same dialogs as Contacts and Peers.
 function _promptContactName(hash, contact) {
-    rsPrompt({
-        message: contact ? 'New name:' : 'Contact name:',
-        defaultValue: contact ? contact.display_name || '' : '',
-        placeholder: 'Display name',
-        inputClass: 'rs-dialog-input--text'
-    }).then(function(newName) {
-        if (newName !== null) {
-            RS.invokeOrToast('add_contact', { args: { hash: hash, display_name: newName.trim() || null } }, contact ? 'Could not rename contact' : 'Could not add contact');
-        }
-    });
+    if (contact) openRenameContactDialog(hash, contact.display_name || '');
+    else openAddContactDialog({ hash: hash });
 }
 
 function _startGameWith(hash) {
@@ -7024,12 +8301,17 @@ function openChatHeaderDropdown(triggerEl) {
     RS.kit.menu(triggerEl || document.getElementById('chat-header-menu-btn'), { title: info.name, label: 'Conversation options', items: items });
 }
 
-document.addEventListener('DOMContentLoaded', function() {
-    RS.invoke('api_lxmf_limits').then(function(limits) {
+// Each host has its own limits.
+function _loadLxmfLimits() {
+    return RS.invoke('api_lxmf_limits').then(function(limits) {
         if (limits && typeof limits === 'object') {
             Object.assign(lxmfLimits, limits);
         }
     }).catch(function() {});
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    RS.eachHostReady(_loadLxmfLimits);
 
     // CSP blocks inline onchange.
     var fileInput = document.getElementById('lxmf-file-input');
@@ -7050,43 +8332,72 @@ document.addEventListener('DOMContentLoaded', function() {
             if (lxmfActiveContact) _voiceRunPrimaryAction(lxmfActiveContact);
         });
     }
-    ['lxst-call-answer-btn', 'lxst-call-global-answer-btn'].forEach(function(id) {
-        var btn = document.getElementById(id);
-        if (btn) btn.addEventListener('click', _voiceAnswerCall);
+    ['lxst-call-strip', 'lxst-call-global', 'lxst-call-side', 'calls-live'].forEach(function(id) {
+        var surface = document.getElementById(id);
+        if (!surface) return;
+        surface.addEventListener('click', function(e) {
+            var btn = e.target && e.target.closest ? e.target.closest('[data-call-act]') : null;
+            if (!btn && id === 'lxst-call-side' && e.target.closest && e.target.closest('.lxst-call-strip-main')) {
+                if (typeof switchView === 'function') switchView('calls');
+                return;
+            }
+            if (!btn || btn.disabled) return;
+            e.preventDefault();
+            e.stopPropagation();
+            _voiceBlockMobileNavigation(280);
+            _voiceRunCallAction(btn.getAttribute('data-call-act'), btn);
+        });
+        surface.addEventListener('keydown', function(e) {
+            if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('lxst-call-strip-main') && _voiceIsPhone()) {
+                e.preventDefault();
+                _voiceRestoreCallScreen();
+            }
+        });
+        // A tap near End ends the call only on the narrow strips.
+        if (id === 'lxst-call-strip' || id === 'lxst-call-global') _voiceWireHangupProximity(id);
     });
-    ['lxst-call-reject-btn', 'lxst-call-global-reject-btn'].forEach(function(id) {
-        var btn = document.getElementById(id);
-        if (btn) btn.addEventListener('click', _voiceRejectCall);
-    });
-    ['lxst-call-hangup-btn', 'lxst-call-global-hangup-btn'].forEach(function(id) {
-        var btn = document.getElementById(id);
-        if (btn) btn.addEventListener('click', _voiceHangupCall);
-    });
-    ['lxst-call-mute-btn', 'lxst-call-global-mute-btn'].forEach(function(id) {
-        var btn = document.getElementById(id);
-        if (btn) btn.addEventListener('click', _voiceToggleMute);
-    });
-    ['lxst-call-speaker-btn', 'lxst-call-global-speaker-btn'].forEach(function(id) {
-        var btn = document.getElementById(id);
-        if (btn) btn.addEventListener('click', _voiceToggleSpeaker);
-    });
-    _voiceWireHangupProximity('lxst-call-strip', 'lxst-call-hangup-btn');
-    _voiceWireHangupProximity('lxst-call-global', 'lxst-call-global-hangup-btn');
-    RS.invoke('voice_status').then(function(status) {
-        lxstVoiceState.available = true;
-        lxstVoiceState.running = !!(status && status.running);
-        if (status && typeof status.microphone_muted === 'boolean') {
-            lxstVoiceState.microphoneMuted = status.microphone_muted;
-        }
-        if (status && status.snapshot) {
-            _voiceHandleUpdate(status.snapshot);
-        } else {
+    // iOS: the system call screen answered or ended; the host acts on it and the page follows.
+    RS.listen('ios_call_action', function(data) {
+        if (!data || typeof data !== 'object') return;
+        if (data.action === 'answer' || data.action === 'end') _voiceStopRingtone();
+        if (data.action === 'end') _voiceScreen.localEnd = true;
+        if (data.action === 'answer' && _voiceIncomingIsExact(data.link_id) && lxstVoiceState.incoming.status === 'ringing') {
+            lxstVoiceState.incoming.status = 'answering';
             renderVoiceUi();
         }
-    }).catch(function() {
-        lxstVoiceState.available = false;
+        _voiceRefreshStatus();
+    });
+    // iOS: who rings a call, CallKit or this page, and whether it was answered from CallKit or an alert.
+    RS.listen('ios_call_ring', function(data) {
+        if (!data || typeof data !== 'object' || typeof data.link_id !== 'string') return;
+        _voiceIosRing = data;
+        _voiceApplyIosRing();
         renderVoiceUi();
     });
+    // iOS: an alert's call link, before the host shows the call: A first, ringing and named; null when it went.
+    RS.listen('ios_call_launch', function(data) {
+        if (data && typeof data === 'object') _voiceSeedLaunch(data);
+        else _voiceDropSeed(null);
+    });
+    // iOS: in front the page rings; behind, CallKit does.
+    document.addEventListener('visibilitychange', function() { if (_voiceIsIos()) renderVoiceUi(); });
+    // iOS holds the first paint (the shell's start script) until it knows whether a call link opened it.
+    var releaseBootHold = function() { document.documentElement.classList.remove('rs-boot-hold'); };
+    _voiceReadIosLaunch().then(releaseBootHold, releaseBootHold);
+    // iOS: a headset or Bluetooth device came or went, the route moved (CallKit's speaker button, a
+    // choice here) or its volume did, as the route's owner says; a payload without outputs is read again.
+    RS.listen('call_audio_route_changed', function(data) {
+        if (!data || !Array.isArray(data.outputs) || !_voiceCurrentCall()) return _voiceRefreshOutputs();
+        _voiceOutputsSeq++;
+        _voiceApplyOutputs(_voiceNormalizeOutputs(data));
+    });
+    // iOS: whether the call records; the device tries again while it does not, and says so after.
+    RS.listen('call_microphone_changed', function(data) {
+        var active = lxstVoiceState.active;
+        lxstVoiceState.deviceMicrophone = { link: active ? active.link_id : null, available: !(data && data.available === false) };
+        renderVoiceUi();
+    });
+    _voiceWatchHost();
 
     var msgContainer = document.getElementById('lxmf-messages');
     if (msgContainer) RS.chatScroll.wire(msgContainer);
@@ -7142,7 +8453,7 @@ document.addEventListener('DOMContentLoaded', function() {
             { label: 'Opportunistic', icon: 'opportunistic', hint: 'Single packets. Best for short text.', onSelect: function() { sendLxmfMessage('opportunistic'); } },
             { label: 'Direct', icon: 'direct', hint: 'Opens a link first. Best for long text and files.', onSelect: function() { sendLxmfMessage('direct'); } },
             { label: 'Offline Inbox', icon: 'envelope', disabled: !hasRelay,
-                hint: hasRelay ? 'Held by an Offline Inbox node until they collect it.' : 'Turn on Offline Inbox in Settings to use it.',
+                hint: hasRelay ? 'Held in an Offline Inbox until they collect it.' : 'Turn on Offline Inbox in Settings to use it.',
                 onSelect: function() { sendLxmfMessage('propagated'); } },
             { separator: true },
             { label: 'Paper', icon: 'qr', hint: 'A QR code or link you hand over yourself.', disabled: !hasText, onSelect: sendLxmfPaperMessage },
@@ -7167,8 +8478,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var didDrift = false;
         var startX = 0, startY = 0;
         var suppressClick = false;
-        var moveCancelPx = (RS.gestures && RS.gestures.LONG_PRESS_MOVE_CANCEL_PX) || 20;
-        var moveCancelSq = moveCancelPx * moveCancelPx;
+        var moveCancelSq = RS.gestures.TAP_SLOP_PX * RS.gestures.TAP_SLOP_PX;
         var holdMs = (RS.gestures && RS.gestures.LONG_PRESS_SEND_MS) || 500;
 
         function _startHold() {
@@ -7370,7 +8680,7 @@ document.addEventListener('DOMContentLoaded', function() {
         lxmfBackBtn.addEventListener('click', function(e) {
             e.stopPropagation();
             if (_clearMessageSelection()) return;
-            RS.viewStack.pop();
+            RS.viewStack.back();
         });
     }
 
@@ -7378,40 +8688,6 @@ document.addEventListener('DOMContentLoaded', function() {
     if (selectDeleteBtn) selectDeleteBtn.addEventListener('click', _deleteSelectedMessages);
     var selectCancelBtn = document.getElementById('lxmf-select-cancel-btn');
     if (selectCancelBtn) selectCancelBtn.addEventListener('click', _clearMessageSelection);
-
-    (function initChatSwipeBack() {
-        var chatArea = document.getElementById('lxmf-chat-area');
-        if (!chatArea) return;
-        RS.gestures.attachSwipe(chatArea, {
-            direction: 'right',
-            edgeZone: RS.gestures.EDGE_ZONE_PX,
-            distanceThreshold: RS.gestures.SWIPE_DISTANCE_DRILLBACK_PX,
-            hapticAt: { commit: 'selection' },
-            onProgress: function(dx) {
-                if (dx <= 0) return;
-                chatArea.style.transition = 'none';
-                chatArea.style.transform = 'translateX(' + dx + 'px)';
-                chatArea.style.opacity = Math.max(0.3, 1 - dx / chatArea.offsetWidth);
-            },
-            onCommit: function() {
-                _clearMessageSelection();
-                chatArea.style.transition = 'transform 0.25s ease, opacity 0.25s ease';
-                chatArea.style.transform = 'translateX(100%)';
-                chatArea.style.opacity = '0';
-                setTimeout(function() {
-                    chatArea.style.transition = '';
-                    chatArea.style.transform = '';
-                    chatArea.style.opacity = '';
-                    RS.viewStack.pop();
-                }, 250);
-            },
-            onCancel: function() {
-                chatArea.style.transition = 'transform 0.25s ease, opacity 0.25s ease';
-                chatArea.style.transform = '';
-                chatArea.style.opacity = '';
-            }
-        });
-    })();
 });
 
 RS.listen('conversation_muted', function(data) {
@@ -7495,58 +8771,23 @@ setInterval(function() {
 }, 30000);
 
 
-function _filenameWithImageExtension(filename, mime) {
-    var name = (filename || 'image').trim() || 'image';
-    if (/\.[A-Za-z0-9]{1,8}$/.test(name)) return name;
-    var ext = ({
-        'image/jpeg': 'jpg',
-        'image/jpg': 'jpg',
-        'image/png': 'png',
-        'image/gif': 'gif',
-        'image/webp': 'webp',
-        'image/heic': 'heic',
-        'image/heif': 'heif',
-        'image/bmp': 'bmp'
-    })[(mime || '').toLowerCase()] || 'png';
-    return name + '.' + ext;
+function _imageStoredName(img) {
+    if (!img) return null;
+    var btn = img.closest && img.closest('.msg-image-btn');
+    return img.getAttribute('data-stored-name') || (btn && btn.getAttribute('data-stored-name')) || null;
 }
 
-function _fileFromDataUrl(src, filename, mime) {
-    var match = /^data:([^;,]+);base64,(.*)$/i.exec(src || '');
-    if (!match) return null;
-    var resolvedMime = mime || match[1] || 'image/png';
-    var resolvedName = _filenameWithImageExtension(filename, resolvedMime);
-    var raw = atob(match[2]);
-    var bytes = new Uint8Array(raw.length);
-    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    var blob = new Blob([bytes], { type: resolvedMime });
-    return {
-        url: URL.createObjectURL(blob),
-        blob: blob,
-        size: blob.size,
-        filename: resolvedName,
-        mime: resolvedMime,
-        data_base64: match[2]
-    };
-}
-
+// The host's stored photo, never the preview a send shows until the host has it.
 function _fileFromImageElement(img) {
     if (!img) return Promise.reject(new Error('No image selected'));
-    var stored = img.getAttribute('data-stored-name') ||
-        (img.closest('.msg-image-btn') && img.closest('.msg-image-btn').getAttribute('data-stored-name'));
-    if (stored) {
-        var cached = _getImageDownloadFile(stored);
-        if (cached) return Promise.resolve(cached);
-        return RS.fileDownload(stored).then(function(file) {
-            _rememberImageBlobUrl(stored, file.url, file);
-            return file;
-        });
-    }
-    var filename = img.getAttribute('data-filename') || 'image';
-    var mime = img.getAttribute('data-mime') || '';
-    var file = _fileFromDataUrl(img.src, filename, mime);
-    if (file) return Promise.resolve(file);
-    return Promise.reject(new Error('Image data is not ready yet'));
+    var stored = _imageStoredName(img);
+    if (!stored) return Promise.reject(new Error('The photo is not ready yet'));
+    var cached = _getImageDownloadFile(stored);
+    if (cached) return Promise.resolve(cached);
+    return RS.fileDownload(stored).then(function(file) {
+        _rememberImageBlobUrl(stored, file.url, file);
+        return _getImageDownloadFile(stored) || file;
+    });
 }
 
 function _blobFromDownloadedFile(file) {
@@ -7599,6 +8840,9 @@ function _ensureImageViewer() {
         '</div>' +
         '<div class="image-viewer-stage">' +
             '<img id="image-viewer-img" class="image-viewer-img" alt="">' +
+            '<span class="ui-spin image-viewer-spin" aria-hidden="true"></span>' +
+            '<div class="image-viewer-failed" role="status" hidden><p>Photo didn’t load</p>' +
+                '<button type="button" class="ui-btn" data-image-viewer-retry>' + RS.kit.icon('refresh') + 'Try again</button></div>' +
         '</div>';
     document.body.appendChild(viewer);
 
@@ -7606,6 +8850,15 @@ function _ensureImageViewer() {
     var stage = viewer.querySelector('.image-viewer-stage');
     var viewerImg = viewer.querySelector('#image-viewer-img');
     viewer.querySelector('[data-image-viewer-close]').addEventListener('click', close);
+    viewer.querySelector('[data-image-viewer-retry]').addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (viewer._sourceImage) _showImageViewerPhoto(viewer, viewer._sourceImage);
+    });
+    viewerImg.addEventListener('error', function() {
+        if (viewer.classList.contains('open') && viewerImg.getAttribute('src') && !viewer.classList.contains('is-loading')) {
+            _showImageViewerFailed(viewer);
+        }
+    });
     viewer.querySelector('#image-viewer-close').addEventListener('click', close);
     stage.addEventListener('click', function(e) {
         if (e.target === stage) closeImageViewer();
@@ -7632,8 +8885,7 @@ function _ensureImageViewer() {
     viewer.querySelector('#image-viewer-save').addEventListener('click', function(e) {
         e.stopPropagation();
         var source = viewer._sourceImage;
-        var stored = source && (source.getAttribute('data-stored-name') ||
-            (source.closest('.msg-image-btn') && source.closest('.msg-image-btn').getAttribute('data-stored-name')));
+        var stored = _imageStoredName(source);
         if (stored) {
             RS.saveFile(stored, { preferPhotos: true }).then(function(saved) {
                 if (saved !== false) showToast('Saved', 'toast-success', 2500);
@@ -7760,15 +9012,54 @@ function _setPageZoomAllowed(allowed) {
     meta.setAttribute('content', content.replace(/maximum-scale=[^,]*,\s*user-scalable=[^,]*/, zoom));
 }
 
+// The viewer shows the host's stored photo, read through its cache or the host,
+// never a URL the bubble happens to hold; a failure says so with Try again.
+function _showImageViewerPhoto(viewer, img) {
+    var viewerImg = viewer.querySelector('#image-viewer-img');
+    var token = viewer._photoToken = (viewer._photoToken || 0) + 1;
+    var stored = _imageStoredName(img);
+    viewer.classList.remove('is-failed');
+    viewer.querySelector('.image-viewer-failed').hidden = true;
+    viewerImg.alt = img.getAttribute('data-filename') || 'Photo';
+    var cached = stored && _getImageBlobUrl(stored);
+    if (!stored || cached) {
+        viewer.classList.remove('is-loading');
+        viewerImg.src = cached || img.getAttribute('src');
+        return;
+    }
+    // The send's preview holds the place while the photo loads.
+    viewer.classList.add('is-loading');
+    var preview = img.getAttribute('src') || '';
+    if (/^data:/.test(preview)) viewerImg.src = preview;
+    else viewerImg.removeAttribute('src');
+    // The bubble's own load path: the same safety checks, cache and single request.
+    _imageHydrationPromise(stored).then(function(file) {
+        if (viewer._photoToken !== token) return;
+        viewer.classList.remove('is-loading');
+        viewerImg.src = file.url;
+    }).catch(function() {
+        if (viewer._photoToken !== token) return;
+        _showImageViewerFailed(viewer);
+    });
+}
+
+function _showImageViewerFailed(viewer) {
+    var viewerImg = viewer.querySelector('#image-viewer-img');
+    viewer.classList.remove('is-loading');
+    viewer.classList.add('is-failed');
+    viewerImg.removeAttribute('src');
+    viewer.querySelector('.image-viewer-failed').hidden = false;
+}
+
 function openImageViewer(img) {
-    if (!img || !img.src) return;
+    if (!img || img.closest('.msg-image.is-failed')) return;
+    if (!_imageStoredName(img) && !img.getAttribute('src')) return;
     var viewer = _ensureImageViewer();
     _syncImageViewerActions(viewer);
     var viewerImg = viewer.querySelector('#image-viewer-img');
     var stage = viewer.querySelector('.image-viewer-stage');
     viewer._sourceImage = img;
-    viewerImg.src = img.src;
-    viewerImg.alt = img.getAttribute('data-filename') || 'Image';
+    _showImageViewerPhoto(viewer, img);
     viewer.classList.remove('is-zoomed');
     viewerImg.classList.remove('is-zoomed');
     viewerImg.classList.remove('is-dragging', 'is-settling');
@@ -7794,6 +9085,8 @@ function closeImageViewer() {
     setTimeout(function() {
         if (!viewer.classList.contains('open')) {
             viewer.setAttribute('hidden', '');
+            viewer._photoToken = (viewer._photoToken || 0) + 1;
+            viewer.classList.remove('is-loading', 'is-failed');
             var img = viewer.querySelector('#image-viewer-img');
             if (img) {
                 img.removeAttribute('src');

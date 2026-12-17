@@ -18,6 +18,8 @@ import { fileURLToPath } from "node:url";
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = resolve(scriptDir, "../..");
 export const dependencySetPath = join(repoRoot, "release/dependency-set.json");
+// The app, the messenger crate and the Android alerts library each build from their own lockfile.
+export const releaseLockfiles = ["src-tauri/Cargo.lock", "crates/ratspeak-messenger/Cargo.lock", "android/alerts/Cargo.lock"];
 
 function fail(message) {
   throw new Error(message);
@@ -138,6 +140,13 @@ function componentManifestVersion(componentRoot) {
   return manifestValue(source, "package", "version");
 }
 
+export const networkComponentId = "ratspeak-core";
+const siblingComponentIds = ["rsreticulum", "rslxmf", "rslxst", "lrgp"];
+
+export function networkComponent(set) {
+  return set.components.find((component) => component.id === networkComponentId);
+}
+
 export function loadDependencySet() {
   const parsed = JSON.parse(readUtf8(dependencySetPath));
   validateDependencySet(parsed);
@@ -230,18 +239,18 @@ export function validateDependencySet(set) {
     ["rslxmf", ["rsLXMF", "https://github.com/ratspeak/rsLXMF.git", "../rsLXMF"]],
     ["rslxst", ["rsLXST", "https://github.com/ratspeak/rsLXST.git", "../rsLXST"]],
     ["lrgp", ["lrgp-rs", "https://github.com/ratspeak/lrgp-rs.git", "../lrgp-rs"]],
+    [networkComponentId, ["ratspeak-core", "https://github.com/ratspeak/ratspeak-core.git", "../ratspeak-core"]],
   ]);
   const expectedIds = [...expectedComponents.keys()];
   const ids = set.components.map((component) => component.id);
   if (new Set(ids).size !== ids.length || expectedIds.some((id) => !ids.includes(id))) {
     fail(`components must contain each unique required id: ${expectedIds.join(", ")}`);
   }
-  const expectedIntegrationTag = `ratspeak-v${set.product.displayVersion}`;
-  const integrationTagsRequired = compareNumericVersions(
-    currentDisplay.marketing,
-    "1.0.29",
-  ) >= 0;
+  // Exact commits are the only component identity; a release tags no other repo.
+  const componentFields = ["id", "name", "repository", "path", "commit", "version"];
   for (const component of set.components) {
+    const extra = Object.keys(component).filter((key) => !componentFields.includes(key));
+    if (extra.length > 0) fail(`${component.id}: unexpected component field ${extra.join(", ")}`);
     requireString(component.id, "component.id");
     requireString(component.name, `${component.id}.name`);
     requireString(component.repository, `${component.id}.repository`);
@@ -257,18 +266,6 @@ export function validateDependencySet(set) {
     }
     requireCommit(component.commit, `${component.id}.commit`);
     requireVersion(component.version, `${component.id}.version`);
-    if (component.integrationTag === null) {
-      if (integrationTagsRequired) {
-        fail(
-          `${component.id}.integrationTag must be ${expectedIntegrationTag} for Ratspeak v1.0.29 and later`,
-        );
-      }
-    } else {
-      requireString(component.integrationTag, `${component.id}.integrationTag`);
-      if (component.integrationTag !== expectedIntegrationTag) {
-        fail(`${component.id}.integrationTag must be exactly ${expectedIntegrationTag}`);
-      }
-    }
   }
 }
 
@@ -276,6 +273,19 @@ function expectEqual(actual, expected, label) {
   if (`${actual}` !== `${expected}`) {
     fail(`${label}: expected ${expected}, found ${actual}`);
   }
+}
+
+function plistString(source, key, label) {
+  const match = new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(source);
+  if (!match) fail(`${label}: missing ${key}`);
+  return match[1];
+}
+
+// Every target in project.yml carries the same version; one stale target fails App Store upload.
+function expectEveryYamlValue(source, key, expected, label) {
+  const values = [...source.matchAll(new RegExp(`^\\s*${key}:\\s*"?([^"\\n]*?)"?\\s*$`, "gm"))].map((m) => m[1]);
+  if (values.length === 0) fail(`${label}: missing ${key}`);
+  for (const value of values) expectEqual(value, expected, label);
 }
 
 function expectContains(source, fragment, label) {
@@ -291,7 +301,12 @@ export function releaseNotesFromChangelog(changelog, displayVersion) {
   const body = lines.slice(start + 1, next < 0 ? undefined : next).join("\n").trim();
   const sections = [...body.matchAll(/^### (.+)$/gm)].map((match) => match[1]);
   const order = ["Added", "Fixed and improved", "Build and compatibility", "Known issue", "Known issues"];
-  if (!body.startsWith("### ") || sections.length === 0) fail("release notes require grouped sections");
+  // One plain paragraph may open the notes, above the sections.
+  const firstSection = body.startsWith("### ") ? 0 : body.indexOf("\n### ") + 1;
+  const lead = body.slice(0, firstSection).trim();
+  if (sections.length === 0 || (firstSection === 0 && !body.startsWith("### ")) || /^[-*#]/m.test(lead) || lead.includes("\n\n")) {
+    fail("release notes require grouped sections");
+  }
   let previous = -1;
   for (const section of sections) {
     const position = order.indexOf(section);
@@ -356,20 +371,11 @@ export function verifyProductSurfaces(set) {
   const releaseNotes = readUtf8(join(repoRoot, "release/release-notes.md"));
   const expectedReleaseNotes = releaseNotesFromChangelog(changelog, display);
   expectEqual(releaseNotes, expectedReleaseNotes, "shared release notes must match the current changelog section");
-  for (const lockfile of ["Cargo.lock", "src-tauri/Cargo.lock"]) {
+  for (const lockfile of releaseLockfiles) {
     if (!existsSync(join(repoRoot, lockfile))) fail(`missing committed release lockfile ${lockfile}`);
   }
-  execFileSync("python3", ["tools/check-api-baseline.py", "--metadata-only"], {
-    cwd: repoRoot,
-    stdio: "inherit",
-  });
 
   expectEqual(readUtf8(join(repoRoot, "VERSION")).trim(), display, "VERSION");
-  expectEqual(
-    manifestValue(readUtf8(join(repoRoot, "Cargo.toml")), "workspace.package", "version"),
-    marketing,
-    "workspace Cargo version",
-  );
   expectEqual(
     manifestValue(readUtf8(join(repoRoot, "src-tauri/Cargo.toml")), "package", "version"),
     marketing,
@@ -380,65 +386,30 @@ export function verifyProductSurfaces(set) {
   expectEqual(tauri.version, marketing, "Tauri marketing version");
   expectEqual(tauri.bundle?.android?.versionCode, androidBuild, "Android versionCode");
   expectEqual(tauri.bundle?.iOS?.bundleVersion, iosBuild, "Tauri iOS bundle version");
-  expectEqual(
-    tauri.bundle?.resources?.["../third_party/opus-rs-0.1.42-COPYING"],
-    "third-party/opus-rs-0.1.42-COPYING.txt",
-    "Tauri bundled opus-rs notice path",
-  );
-  expectEqual(
-    sha256(join(repoRoot, "third_party/opus-rs-0.1.42-COPYING")),
-    "67c6f0a4bac3019fb08948838d7203bf661a629416f69057081c6f39db5e96a5",
-    "preserved opus-rs 0.1.42 notice",
-  );
 
   const project = readUtf8(join(repoRoot, "src-tauri/gen/apple/project.yml"));
-  expectContains(project, `CFBundleShortVersionString: ${marketing}`, "iOS project marketing version");
-  expectContains(project, `CFBundleVersion: "${iosBuild}"`, "iOS project build number");
+  expectEveryYamlValue(project, "CFBundleShortVersionString", marketing, "iOS project marketing version");
+  expectEveryYamlValue(project, "CFBundleVersion", iosBuild, "iOS project build number");
   const plist = readUtf8(join(repoRoot, "src-tauri/gen/apple/ratspeak_iOS/Info.plist"));
-  expectContains(plist, `<string>${marketing}</string>`, "iOS Info.plist marketing version");
-  expectContains(plist, `<string>${iosBuild}</string>`, "iOS Info.plist build number");
-
-  const rootManifest = readUtf8(join(repoRoot, "Cargo.toml"));
-  const workspacePackage = manifestSection(rootManifest, "workspace.package");
-  expectContains(workspacePackage, "rust-version = \"1.90\"", "workspace MSRV");
-  expectContains(workspacePackage, "publish = false", "workspace publish policy");
-
-  for (const manifest of [
-    "crates/ratspeak-core/Cargo.toml",
-    "crates/ratspeak-db/Cargo.toml",
-    "crates/ratspeak-runtime/Cargo.toml",
-    "crates/ratspeak-tauri/Cargo.toml",
-  ]) {
-    const packageSource = readUtf8(join(repoRoot, manifest));
-    const packageSection = manifestSection(packageSource, "package");
-    expectContains(packageSection, "rust-version.workspace = true", `${manifest} MSRV inheritance`);
-    expectContains(packageSection, "publish.workspace = true", `${manifest} publish inheritance`);
-  }
+  expectEqual(plistString(plist, "CFBundleShortVersionString", "iOS Info.plist"), marketing, "iOS Info.plist marketing version");
+  expectEqual(plistString(plist, "CFBundleVersion", "iOS Info.plist"), iosBuild, "iOS Info.plist build number");
 
   const standaloneManifest = readUtf8(join(repoRoot, "src-tauri/Cargo.toml"));
   const standalonePackage = manifestSection(standaloneManifest, "package");
   expectContains(standalonePackage, "rust-version = \"1.90\"", "standalone Tauri MSRV");
   expectContains(standalonePackage, "publish = false", "standalone Tauri publish policy");
 
-  const expectedRequirements = new Map([
-    ["rsreticulum", ["rns-crypto", "rns-wire", "rns-identity", "rns-transport", "rns-link", "rns-protocol", "rns-interface", "rns-runtime", "rns-ratkey"]],
-    ["rslxmf", ["lxmf-core"]],
-    ["rslxst", ["lxst-core", "lxst-rns", "lxst-telephony"]],
-    ["lrgp", ["lrgp"]],
-  ]);
-  for (const component of set.components) {
-    for (const dependency of expectedRequirements.get(component.id) ?? []) {
-      const requirement = componentCargoRequirement(component);
-      const pattern = new RegExp(`^${dependency}\\s*=\\s*\\{[^\\n]*version\\s*=\\s*"${requirement.replaceAll(".", "\\.")}"[^\\n]*\\}`, "m");
-      if (!pattern.test(rootManifest)) {
-        fail(`Cargo.toml: ${dependency} must declare compatible version ${requirement}`);
-      }
-    }
+  // Path dependencies pin reviewed versions. Ratspeak Core's crates share
+  // its version, which is independent of the messenger's.
+  const networkVersion = /^ratspeak-shell\s*=\s*\{[^\n]*version\s*=\s*"([^"]+)"[^\n]*\}/m.exec(standaloneManifest)?.[1];
+  if (!networkVersion) {
+    fail("src-tauri/Cargo.toml: ratspeak-shell must declare Ratspeak Core's version");
   }
-
+  expectEqual(networkVersion, networkComponent(set).version, "Ratspeak Core version in src-tauri/Cargo.toml");
   for (const [dependency, version] of [
-    ["ratspeak-tauri", marketing],
-    ["rns-interface", componentCargoRequirement(set.components.find((component) => component.id === "rsreticulum"))],
+    ["ratspeak-diagnostics", networkVersion],
+    ["ratspeak-ipc-client", networkVersion],
+    ["ratspeak-messenger", marketing],
   ]) {
     const pattern = new RegExp(`^${dependency}\\s*=\\s*\\{[^\\n]*version\\s*=\\s*"${version.replaceAll(".", "\\.")}"[^\\n]*\\}`, "m");
     if (!pattern.test(standaloneManifest)) {
@@ -446,10 +417,22 @@ export function verifyProductSurfaces(set) {
     }
   }
 
+  // The trusted crates reach the messenger only through Ratspeak Core's host.
+  const trustedCrate = /^(rns-[a-z-]+|lxmf-[a-z-]+|lxst-[a-z-]+|lrgp)\s*=/m.exec(standaloneManifest)?.[1];
+  if (trustedCrate) {
+    fail(`src-tauri/Cargo.toml: ${trustedCrate} belongs to Ratspeak Core's host, not the messenger`);
+  }
+
   const workflowDirectory = join(repoRoot, ".github/workflows");
   for (const workflowName of readdirSync(workflowDirectory).filter((name) => name.endsWith(".yml"))) {
     const workflow = readUtf8(join(workflowDirectory, workflowName));
     verifyImmutableActions(workflowName, workflow);
+    if (/verify-tags|integration_tag|verify-integration-tags/.test(workflow)) {
+      fail(`${workflowName}: releases build from pinned commits; sibling integration tags are retired`);
+    }
+  }
+  if (existsSync(join(workflowDirectory, "verify-integration-tags.yml"))) {
+    fail("verify-integration-tags.yml: sibling integration tags are retired");
   }
 
   const ciWorkflow = readUtf8(join(workflowDirectory, "ci.yml"));
@@ -484,13 +467,26 @@ export function verifyProductSurfaces(set) {
       "source-integrity.mjs verify-release-source",
       `${workflowName} reviewed source verification`,
     );
-    expectContains(workflow, "-- --locked", `${workflowName} locked Tauri build`);
-    if (workflowName !== "release-ios.yml") {
+    if (workflowName === "release-macos.yml") {
+      // The DMG script's Tauri build carries the lock.
+      expectContains(workflow, "bash scripts/release/build-macos-dmg.sh", `${workflowName} DMG build`);
       expectContains(
-        workflow,
-        "source-integrity.mjs verify-tags",
-        `${workflowName} integration tag verification`,
+        readUtf8(join(repoRoot, "scripts/release/build-macos-dmg.sh")),
+        "-- --locked",
+        "build-macos-dmg.sh locked Tauri build",
       );
+    } else if (workflowName === "release-ios.yml") {
+      // xcodebuild runs ios/build-rust.sh, whose cargo build carries the lock.
+      expectContains(workflow, "xcodebuild -project src-tauri/gen/apple/ratspeak.xcodeproj", `${workflowName} Xcode build`);
+      expectContains(
+        readUtf8(join(repoRoot, "ios/build-rust.sh")),
+        "cargo build --locked",
+        "build-rust.sh locked build",
+      );
+    } else {
+      expectContains(workflow, "-- --locked", `${workflowName} locked Tauri build`);
+    }
+    if (workflowName !== "release-ios.yml") {
       expectContains(
         workflow,
         "source-integrity.mjs verify-release-ref",
@@ -507,13 +503,8 @@ export function verifyProductSurfaces(set) {
   const iosWorkflow = readUtf8(join(workflowDirectory, "release-ios.yml"));
   expectContains(
     iosWorkflow,
-    'qualification_run_id:\n        description: "Successful final pre-tag qualification run required for TestFlight."',
+    'qualification_run_id:\n        description: "Successful qualification run of source_ref, required for TestFlight."',
     "TestFlight qualification input",
-  );
-  expectContains(
-    iosWorkflow,
-    'integration_tag_run_id:\n        description: "Successful sibling-tag verification run required for TestFlight."',
-    "TestFlight sibling-tag verification input",
   );
   expectContains(
     iosWorkflow,
@@ -530,27 +521,12 @@ export function verifyProductSurfaces(set) {
     'test "$head_sha" = "$source_sha"',
     "TestFlight exact qualification source",
   );
-  expectContains(
-    iosWorkflow,
-    "source-integrity.mjs verify-tags",
-    "TestFlight coordinated sibling tag proof",
-  );
-  expectContains(
-    iosWorkflow,
-    "actions/workflows/verify-integration-tags.yml",
-    "TestFlight pre-product-tag verification run",
-  );
 
   const releaseWorkflow = readUtf8(join(workflowDirectory, "release.yml"));
   expectContains(
     releaseWorkflow,
     'qualification_run_id:\n        description: "Successful final pre-tag qualification run to promote."',
     "release orchestrator qualification promotion input",
-  );
-  expectContains(
-    releaseWorkflow,
-    'integration_tag_run_id:\n        description: "Successful post-qualification sibling-tag verification run."',
-    "release orchestrator sibling-tag verification input",
   );
   expectContains(
     releaseWorkflow,
@@ -569,19 +545,10 @@ export function verifyProductSurfaces(set) {
   );
   expectContains(
     releaseWorkflow,
-    "source-integrity.mjs verify-tags",
-    "release orchestrator sibling tag gate",
+    'build-source-archive.mjs --output ../source-assets --label "$RELEASE_TAG"',
+    "release orchestrator source archive",
   );
-  expectContains(
-    releaseWorkflow,
-    "name: Require successful pre-product-tag sibling verification",
-    "release orchestrator pre-product-tag run gate",
-  );
-  expectContains(
-    releaseWorkflow,
-    "actions/workflows/verify-integration-tags.yml",
-    "release orchestrator exact sibling-tag workflow",
-  );
+  expectContains(releaseWorkflow, "> checksums-source.txt", "release orchestrator source archive checksum");
   expectContains(
     releaseWorkflow,
     'test "$head_sha" = "$SOURCE_SHA"',
@@ -652,24 +619,6 @@ export function verifyProductSurfaces(set) {
     fail("qualify-release.yml must not publish a GitHub Release");
   }
 
-  const tagWorkflow = readUtf8(join(workflowDirectory, "verify-integration-tags.yml"));
-  for (const required of [
-    'description: "Exact qualified untagged candidate commit."',
-    'description: "Successful final pre-tag qualification run for this candidate."',
-    "source-integrity.mjs github-outputs",
-    "source-integrity.mjs verify-release-source",
-    "source-integrity.mjs verify-tags",
-    "actions/workflows/qualify-release.yml",
-    'WORKFLOW_SHA: ${{ github.sha }}',
-    'git ls-remote --exit-code --tags origin "refs/tags/$release_tag"',
-    'test "$head_sha" = "$source_sha"',
-  ]) {
-    expectContains(tagWorkflow, required, "pre-product-tag integration verification");
-  }
-  if (tagWorkflow.includes("contents: write") || tagWorkflow.includes("softprops/action-gh-release")) {
-    fail("verify-integration-tags.yml must remain a read-only pre-product-tag gate");
-  }
-
   const androidWorkflow = readUtf8(join(workflowDirectory, "release-android.yml"));
   expectContains(
     androidWorkflow,
@@ -701,24 +650,38 @@ export function verifyLocalComponents(set) {
     expectEqual(git(["rev-parse", "HEAD"], componentRoot), component.commit, `${component.name} HEAD`);
     expectEqual(componentManifestVersion(componentRoot), component.version, `${component.name} Cargo version`);
   }
+  const networkRoot = resolve(repoRoot, networkComponent(set).path);
+  verifyNetworkSiblingPins(set, JSON.parse(readUtf8(join(networkRoot, "release/dependency-set.json"))));
 }
 
-export function verifyComponentIntegrationTag(component, componentRoot) {
-  if (component.integrationTag === null) return;
-  let tagType;
-  try {
-    tagType = git(["cat-file", "-t", component.integrationTag], componentRoot);
-  } catch {
-    fail(`${component.name} integration tag type: ${component.integrationTag} does not resolve`);
+// One set of sibling checkouts builds both apps, so both must pin the same commits.
+export function verifyNetworkSiblingPins(set, networkSet) {
+  for (const id of siblingComponentIds) {
+    const ours = set.components.find((component) => component.id === id);
+    const theirs = networkSet.components?.find((component) => component.id === id);
+    if (!theirs) fail(`Ratspeak Core's dependency set is missing ${id}`);
+    expectEqual(theirs.commit, ours.commit, `${ours.name} pin in Ratspeak Core's dependency set`);
   }
-  expectEqual(tagType, "tag", `${component.name} integration tag type`);
-  const tagCommit = git(["rev-parse", `${component.integrationTag}^{commit}`], componentRoot);
-  expectEqual(tagCommit, component.commit, `${component.name} integration tag`);
 }
 
-export function verifyIntegrationTags(set) {
-  for (const component of set.components) {
-    verifyComponentIntegrationTag(component, resolve(repoRoot, component.path));
+// A release builds on published siblings: each pin is its repo's annotated v<version> tag.
+// Ratspeak Core is tagged only after qualification, so its pin is held by the sibling-pin match instead.
+export function verifyPublishedComponents(set) {
+  for (const component of set.components.filter((c) => siblingComponentIds.includes(c.id))) {
+    const root = resolve(repoRoot, component.path);
+    const tag = `v${component.version}`;
+    let type;
+    let commit;
+    try {
+      type = git(["cat-file", "-t", `refs/tags/${tag}`], root);
+      commit = git(["rev-parse", `refs/tags/${tag}^{commit}`], root);
+    } catch {
+      fail(`${component.name} ${tag} is not published; release ${component.name} first, then pin its tag`);
+    }
+    if (type !== "tag") fail(`${component.name} ${tag} must be an annotated tag`);
+    if (commit !== component.commit) {
+      fail(`${component.name} pin ${component.commit} is not its ${tag} release (${commit}); pin the published tag`);
+    }
   }
 }
 
@@ -739,7 +702,8 @@ export function verifyCleanWorktrees(set, { includeUntracked = false } = {}) {
 }
 
 export function githubOutputs(set) {
-  const lines = set.components.map((component) => `${component.id}_ref=${component.commit}`);
+  const lines = set.components.map((component) => `${component.id.replaceAll("-", "_")}_ref=${component.commit}`);
+  lines.push(`ratspeak_core_version=${networkComponent(set).version}`);
   lines.push(`rust_toolchain=${set.toolchains.rustRelease}`);
   lines.push(`rust_msrv=${set.toolchains.rustMsrv}`);
   lines.push(`node_version=${set.toolchains.node}`);
@@ -801,12 +765,8 @@ export function generateBom(set, releaseRef = null, { requireClean = true } = {}
       repository: component.repository,
       commit: component.commit,
       version: component.version,
-      integrationTag: component.integrationTag,
     })),
-    lockfiles: {
-      "Cargo.lock": sha256(join(repoRoot, "Cargo.lock")),
-      "src-tauri/Cargo.lock": sha256(join(repoRoot, "src-tauri/Cargo.lock")),
-    },
+    lockfiles: Object.fromEntries(releaseLockfiles.map((path) => [path, sha256(join(repoRoot, path))])),
     toolchains: {
       declared: set.toolchains,
       observed: observedToolchains(),
@@ -816,7 +776,7 @@ export function generateBom(set, releaseRef = null, { requireClean = true } = {}
 }
 
 function usage() {
-  console.error("Usage: source-integrity.mjs <verify|verify-local|verify-release-source|verify-release-ref|verify-tags|github-outputs|bom> [options]");
+  console.error("Usage: source-integrity.mjs <verify|verify-local|verify-release-source|verify-release-ref|github-outputs|bom> [options]");
 }
 
 function main(argv) {
@@ -836,6 +796,7 @@ function main(argv) {
   if (command === "verify-release-source") {
     verifyProductSurfaces(set);
     verifyLocalComponents(set);
+    verifyPublishedComponents(set);
     verifyCleanWorktrees(set, { includeUntracked: true });
     console.log("source integrity: clean exact release source verified");
     return;
@@ -844,13 +805,6 @@ function main(argv) {
     if (args.length !== 1) fail("verify-release-ref requires exactly one ref");
     verifyReleaseRef(set, args[0]);
     console.log(`source integrity: annotated release ref ${args[0]} verified`);
-    return;
-  }
-  if (command === "verify-tags") {
-    verifyProductSurfaces(set);
-    verifyLocalComponents(set);
-    verifyIntegrationTags(set);
-    console.log("source integrity: exact local dependency tags verified");
     return;
   }
   if (command === "github-outputs") {

@@ -102,7 +102,7 @@
                 messages.map(function(m) { return messageRow(m, query); }).join('') + '</ul>';
         }
         if (!html) {
-            html = '<div class="ui-empty"><h3 class="ui-empty-title">No messages match “' + escapeHtml(query) + '”</h3>' +
+            html = '<div class="ui-empty ui-empty--center"><h3 class="ui-empty-title">No messages match “' + escapeHtml(query) + '”</h3>' +
                 '<p class="ui-empty-body">Search checks names and message text.</p>' +
                 '<div class="ui-empty-actions"><button type="button" class="ui-link" data-search-action="clear">Clear search</button></div></div>';
         }
@@ -136,7 +136,7 @@
             }).catch(function(error) {
                 if (!current()) return;
                 RS.diag('error', 'Message search failed:', error);
-                showStatus('<div class="ui-empty"><h3 class="ui-empty-title">Couldn’t search your messages</h3>' +
+                showStatus('<div class="ui-empty ui-empty--center"><h3 class="ui-empty-title">Couldn’t search your messages</h3>' +
                     '<p class="ui-empty-body">Try again in a moment.</p></div>');
             });
         }, RS.config.DEBOUNCE_MESSAGE_SEARCH);

@@ -4,6 +4,7 @@ set -euo pipefail
 mode="${1:-}"
 artifact="${2:-}"
 expected_bundle_id="${EXPECTED_IOS_BUNDLE_ID:-org.ratspeak.apple}"
+expected_group="${EXPECTED_IOS_APP_GROUP:-group.org.ratspeak.core}"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 dependency_set="$repo_root/release/dependency-set.json"
 expected_version="${EXPECTED_IOS_VERSION:-$(node -p "require(process.argv[1]).product.marketingVersion" "$dependency_set")}"
@@ -83,21 +84,21 @@ expect_json() {
 }
 
 expect_raw CFBundleIdentifier "$expected_bundle_id"
+# Without Ratspeak Core's App Group, Ratspeak never finds Ratspeak Core.
+expect_raw RatspeakAppGroup "$expected_group"
 expect_raw CFBundleName Ratspeak
 expect_raw CFBundleShortVersionString "$expected_version"
 expect_raw LSRequiresIPhoneOS true
 expect_raw MinimumOSVersion 15.0
 expect_raw UILaunchStoryboardName LaunchScreen
 expect_json UIDeviceFamily '[1,2]'
-expect_json CFBundleURLTypes '[{"CFBundleURLName":"ratspeak","CFBundleURLSchemes":["ratspeak","lxm"]}]'
-expect_json UIBackgroundModes '["audio","bluetooth-central","bluetooth-peripheral"]'
+expect_json CFBundleURLTypes '[{"CFBundleURLName":"ratspeak","CFBundleURLSchemes":["ratspeak","lxm","ratspeak-2"]}]'
+expect_json UIBackgroundModes '["audio","voip"]'
 expect_json UIRequiredDeviceCapabilities '["arm64","metal"]'
 expect_json UISupportedInterfaceOrientations '["UIInterfaceOrientationPortrait"]'
 expect_json 'UISupportedInterfaceOrientations~ipad' '["UIInterfaceOrientationPortrait","UIInterfaceOrientationPortraitUpsideDown","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]'
 
 for permission_key in \
-  NSBluetoothAlwaysUsageDescription \
-  NSBluetoothPeripheralUsageDescription \
   NSCameraUsageDescription \
   NSLocalNetworkUsageDescription \
   NSMicrophoneUsageDescription \
@@ -105,6 +106,14 @@ for permission_key in \
   NSPhotoLibraryUsageDescription; do
   if [[ -z "$(plist_raw "$info" "$permission_key" || true)" ]]; then
     echo "$info: missing or empty $permission_key" >&2
+    exit 1
+  fi
+done
+
+# Bluetooth is Ratspeak Core's, and standalone Ratspeak's host has none: no purpose strings.
+for absent_key in NSBluetoothAlwaysUsageDescription NSBluetoothPeripheralUsageDescription; do
+  if plutil -extract "$absent_key" raw -o - "$info" >/dev/null 2>&1; then
+    echo "$info: $absent_key must not be declared" >&2
     exit 1
   fi
 done
@@ -154,6 +163,15 @@ if ((icon_count < 2)); then
   exit 1
 fi
 
+# The embedded host links Opus and Codec2: their notices ship with Ratspeak's own.
+for notice in LICENSE NOTICE third-party/opus-rs-0.1.42-COPYING.txt third-party/lxst-codec2/NOTICE \
+  third-party/lxst-codec2/licenses/LGPL-2.1.txt third-party/lxst-codec2/licenses/KISS-FFT-BSD-3-Clause.txt; do
+  if [[ ! -s "$app/assets/$notice" ]]; then
+    echo "$app: bundled notice is missing: assets/$notice" >&2
+    exit 1
+  fi
+done
+
 assets_car="$app/Assets.car"
 if [[ ! -f "$assets_car" ]]; then
   echo "$app: compiled asset catalog is missing" >&2
@@ -200,9 +218,15 @@ if [[ "$mode" == "testflight" ]]; then
     echo "$app: TestFlight signature enables get-task-allow" >&2
     exit 1
   fi
-  multicast_enabled="$(plist_raw "$signature_entitlements" 'com\.apple\.developer\.networking\.multicast' || true)"
-  if [[ "$multicast_enabled" != "true" ]]; then
-    echo "$app: TestFlight signature does not include com.apple.developer.networking.multicast=true" >&2
+  # Multicast is Ratspeak Core's tunnel's; the App Store profile may still grant it.
+  if [[ -n "$(plist_raw "$signature_entitlements" 'com\.apple\.developer\.networking\.multicast' || true)" ]]; then
+    echo "$app: TestFlight signature must not request com.apple.developer.networking.multicast" >&2
+    exit 1
+  fi
+
+  signed_groups="$(plist_json "$signature_entitlements" 'com\.apple\.security\.application-groups' || true)"
+  if [[ "$signed_groups" != "[\"$expected_group\"]" ]]; then
+    echo "$app: TestFlight signature is not in the App Group $expected_group: ${signed_groups:-<missing>}" >&2
     exit 1
   fi
 
@@ -212,7 +236,7 @@ if [[ "$mode" == "testflight" ]]; then
     exit 1
   fi
   bash "$script_dir/assert-ios-signing-profile.sh" \
-    "$embedded_profile" "$APPLE_TEAM_ID" "$expected_bundle_id" >/dev/null
+    "$embedded_profile" "$APPLE_TEAM_ID" "$expected_bundle_id" "$expected_group" >/dev/null
   rm -f "$signature_entitlements" "$signature_errors"
   signature_entitlements=""
   signature_errors=""

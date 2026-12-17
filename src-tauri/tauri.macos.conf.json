@@ -8,5 +8,12 @@
         ]
       }
     }
+  },
+  "bundle": {
+    "macOS": {
+      "files": {
+        "Library/LaunchAgents/org.ratspeak.desktop.app.plist": "macos/org.ratspeak.desktop.app.plist"
+      }
+    }
   }
 }

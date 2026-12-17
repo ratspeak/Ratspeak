@@ -286,25 +286,29 @@
 .ttt-cell.marker-o { color: var(--ble-accent-fg); }
 .ttt-cell.marker-o .ttt-marker-svg { color: var(--ble-accent-fg); }
 .ttt-cell.clickable { cursor: pointer; }
-.ttt-cell.clickable:hover {
-    background: color-mix(in oklab, var(--accent) 10%, var(--bg-secondary));
-    box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.20);
-}
-.ttt-grid.my-marker-x .ttt-cell.clickable:hover::after {
-    content: '\00D7';
-    font-size: 28px;
-    font-weight: 700;
-    color: var(--accent);
-    opacity: 0.2;
-    line-height: 1;
-}
-.ttt-grid.my-marker-o .ttt-cell.clickable:hover::after {
-    content: '\25CB';
-    font-size: 28px;
-    font-weight: 700;
-    color: var(--ble-accent-fg);
-    opacity: 0.2;
-    line-height: 1;
+/* The mark previews on hover only where there is hover: on a touch screen WebKit would take the first tap
+   that shows it as the hover and play no move. */
+@media (hover: hover) {
+    .ttt-cell.clickable:hover {
+        background: color-mix(in oklab, var(--accent) 10%, var(--bg-secondary));
+        box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.20);
+    }
+    .ttt-grid.my-marker-x .ttt-cell.clickable:hover::after {
+        content: '\00D7';
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--accent);
+        opacity: 0.2;
+        line-height: 1;
+    }
+    .ttt-grid.my-marker-o .ttt-cell.clickable:hover::after {
+        content: '\25CB';
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--ble-accent-fg);
+        opacity: 0.2;
+        line-height: 1;
+    }
 }
 .ttt-cell.clickable:active { transform: scale(0.95); }
 .ttt-win-line {

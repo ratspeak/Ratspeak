@@ -1,110 +1,109 @@
 # Packaging an exact Ratspeak release
 
-Ratspeak releases use a coordinated set of five repositories. The
-`release/dependency-set.json` committed at the **product release tag** is the
-authority for all four sibling sources. Read it from the version being packaged,
-not from a moving branch.
+Ratspeak builds from six repositories side by side: Ratspeak, Ratspeak Core
+(`ratspeak-core`, whose app and host every installer carries), and the four
+protocol siblings rsReticulum, rsLXMF, rsLXST, and lrgp-rs. The
+`release/dependency-set.json` committed at the **product release tag** (`v2.0.0`)
+names the exact commit of every other repository. Those repositories carry no
+release tags for Ratspeak; the commits in that file are their only identity.
 
 | Manifest field | Packaging meaning |
 | --- | --- |
 | `components[].commit` | Exact, lowercase, 40-character Git commit to fetch. |
-| `components[].integrationTag` | Permanent annotated alias, such as `ratspeak-v1.0.31`, which must resolve to that exact commit. |
-| `components[].version` | Cargo package version metadata; it is **not** a source revision or a standalone tag selector. |
+| `components[].version` | Cargo package version metadata; it is **not** a source revision or a tag selector. |
 | `components[].repository` and `path` | Reviewed upstream repository and required sibling location. |
 | `toolchains` | Toolchain versions used to qualify the release. |
 
-For example, rsReticulum and rsLXMF both reported package version `1.2.0` in
-Ratspeak v1.0.31, but their standalone `v1.2.0` tags predated APIs used by that
-Ratspeak release. Their `ratspeak-v1.0.31` tags identify the correct later commits.
-Do not choose a sibling's latest tag, branch tip, or nearest commit by date.
-Coordinated aliases are immutable: a new source set requires a new release,
-even when the component package version is unchanged.
+A component's package version can match one of its own standalone tags while the
+release needs a later commit with newer APIs. Never choose a component's latest
+tag, branch tip, or nearest commit by date: use the pinned commit.
 
-## Reconstructing the source tree
+## The source archive
 
-The Node.js helper in this source tree fetches an annotated Ratspeak release tag,
-reads its dependency set, fetches the four exact component commits, and verifies
-that all annotated aliases and component versions agree. It supports coordinated
-releases starting at v1.0.29; the helper itself ships with newer releases and can
-also be run from a current tools checkout to reconstruct older ones.
+Every GitHub release carries one source archive and its pin file next to the
+installers, with their hashes in `checksums-source.txt`:
 
-```sh
-# Run using this tools checkout; the source inputs come from the requested tag.
-node scripts/release/checkout-release-source.mjs \
-  --tag v1.0.31 --destination ../ratspeak-v1.0.31-source --plan
+- `Ratspeak-v2.0.0-source.tar.gz`
+- `Ratspeak-v2.0.0-dependency-set.json`
 
-node scripts/release/checkout-release-source.mjs \
-  --tag v1.0.31 --destination ../ratspeak-v1.0.31-source
-```
-
-The destination's parent directory must already exist. The resulting layout is:
+The archive holds everything a build needs, without Git or network access:
 
 ```text
-ratspeak-v1.0.31-source/
-  Ratspeak/
+Ratspeak-v2.0.0-source/
+  .cargo/config.toml      source replacement: crates.io comes from vendor/
+  dependency-set.json     the pin file the archive was made from
+  Ratspeak/               the product at the release tag
+  ratspeak-core/          each component at its pinned commit
   rsReticulum/
   rsLXMF/
   rsLXST/
   lrgp-rs/
+  vendor/                 cargo vendor output for every workspace below
 ```
 
-The JSON result uses the explicit name `fetchCommit`. Plan mode fetches only the
-product release and predecessor tags, reports the component pins, and leaves the
-destination unchanged. `componentTagsVerified` stays `false` until a full checkout
-verifies the sibling aliases. A plan is not a completed source verification.
+`vendor/` covers every Cargo workspace a release builds, each with its own
+committed lockfile: Ratspeak's `src-tauri` (the app), `crates/ratspeak-messenger`,
+and `android/alerts`; Ratspeak Core's root (`ratspeakd`, `ratspeakctl`), its
+`src-tauri`, and `crates/ratspeak-shell`. Entries are sorted and owned by 0:0 with
+fixed modes and one timestamp (the product commit's), so the same inputs give the
+same bytes.
 
-Use `--checkout /path/to/Ratspeak` instead of `--tag` to infer the release from a
-clean product checkout already at its exact annotated release tag. A downloaded
-GitHub source archive has no Git metadata: run explicit `--tag` mode from an
-archive that includes this helper, or use the manifest directly in a packager.
-The tool does not turn an archive into a verified existing checkout.
-
-For offline verification or local repository caches, `--local-sources DIR`
-fetches from five local Git repositories named as above. The same tag and commit
-checks apply. This checks consistency, not a cryptographic signature or the
-provenance of a supplied mirror; consumers still select trusted sources and
-record source hashes.
-
-The helper does not build, install dependencies, change global Git settings, or
-push. It stages and verifies new sources before installing them. Existing
-destination checkouts are reused only when their commits, tags, and worktrees
-already match. Modified, untracked, or ignored files, unrelated entries, wrong
-revisions, and symlinked targets are refused. Use another dedicated destination
-for an existing build tree; nothing is reset or cleaned automatically. Git
-commands have a two-minute timeout with noninteractive authentication.
-
-## Locked builds and release verification
-
-Install the platform prerequisites described in the
-[build guide](https://docs.ratspeak.org/docs/reference/building-from-source).
-The source helper preserves the product's full release-tag history for the API
-baseline ancestry checks, plus its predecessor tag. Component fetches remain
-shallow and pinned to exact commits. Local product mirrors must contain complete
-history. The completed tree can use the normal check:
+To build:
 
 ```sh
-cd ../ratspeak-v1.0.31-source
-node Ratspeak/scripts/release/source-integrity.mjs verify-tags
-cd Ratspeak/src-tauri
+sha256sum --strict -c checksums-source.txt
+tar -xzf Ratspeak-v2.0.0-source.tar.gz
+cd Ratspeak-v2.0.0-source/Ratspeak/src-tauri
 cargo tauri build -- --locked
 ```
 
-Both `Ratspeak/Cargo.lock` and `Ratspeak/src-tauri/Cargo.lock` are committed release
-inputs. The application is a separate Cargo workspace rooted at `src-tauri` and
-uses the **src-tauri lockfile**. Root workspace checks use the root lockfile. Do
-not substitute one for the other or regenerate them while packaging a release.
-For a compile-only application check, run `cargo check --locked` from `src-tauri`.
+Build each part from its own workspace with `--locked`; do not substitute one
+lockfile for another or regenerate them while packaging. Platform prerequisites are
+in the [build guide](https://docs.ratspeak.org/docs/reference/building-from-source).
+The archive establishes the release's sources; it does not replace platform
+libraries, a platform build, device tests, or distribution packaging checks.
 
-Source verification establishes the selected release graph. It does not replace
-platform library dependencies, an actual platform build, device tests, or
-distribution-specific packaging validation.
+The release workflow makes the archive with
+`node scripts/release/build-source-archive.mjs --output DIR [--ref REF] [--label vX.Y.Z]`,
+from the product at `REF` and checkouts beside it at their pinned commits
+(`git archive` of each; the script refuses a missing commit or a version that does
+not match the pin file). `cargo vendor` downloads the locked crates.
+
+## Reconstructing Git checkouts
+
+To work from Git instead, the Node.js helper fetches an annotated Ratspeak release
+tag, reads its dependency set, and fetches each component by its pinned commit:
+
+```sh
+node scripts/release/checkout-release-source.mjs \
+  --tag v2.0.0 --destination ../ratspeak-v2.0.0-source --plan
+
+node scripts/release/checkout-release-source.mjs \
+  --tag v2.0.0 --destination ../ratspeak-v2.0.0-source
+```
+
+The destination's parent directory must already exist; the layout matches the
+archive without `vendor/`. The JSON result names each pin `fetchCommit`. Plan mode
+fetches only the product release and predecessor tags, reports the pins, and
+leaves the destination unchanged; `componentCommitsVerified` stays `false` until a
+full checkout. Use `--checkout /path/to/Ratspeak` instead of `--tag` to start from
+a clean product checkout at its exact release tag, and `--local-sources DIR` to
+fetch from local repositories named as above. These checks establish consistency,
+not a signature or a mirror's provenance.
+
+The helper never builds, resets, cleans, or pushes. Existing destination checkouts
+are reused only when their commits and worktrees already match; modified,
+untracked, or ignored files, unrelated entries, wrong revisions, and symlinked
+targets are refused. The product keeps its full history for the product-surface
+ancestry checks; component fetches are shallow. In the completed tree,
+`node Ratspeak/scripts/release/source-integrity.mjs verify-local` checks the
+components against the pins.
 
 ## Nix packaging
 
-Keep the selected product source immutable, load its dependency-set JSON, and
-derive each sibling fetch from `commit`. Each fetch also needs the corresponding
-Nix fixed-output hash. The following is a fragment to integrate into a complete
-derivation, not a standalone package definition:
+Either fetch the source archive with its published hash and build offline from
+it, or keep the product source immutable and derive each component fetch from the
+pin file's `commit`, each with its Nix fixed-output hash:
 
 ```nix
 let
@@ -120,23 +119,12 @@ let
     };
   }) dependencySet.components);
 in
-  # Assemble the sibling layout above and build from Ratspeak/src-tauri.
-  # cargoLock.lockFile = "${ratspeakSrc}/src-tauri/Cargo.lock";
-  # componentSources.rsreticulum, .rslxmf, .rslxst, and .lrgp supply the siblings.
+  # Assemble the sibling layout above and build from Ratspeak/src-tauri
+  # (cargoLock.lockFile = "${ratspeakSrc}/src-tauri/Cargo.lock").
   ...
 ```
 
-The updater must read the manifest from each new Ratspeak release and update
-the exact component commits and their source hashes together. If the derivation
-uses `tag` attributes elsewhere, its updater must not assume every fetch has a
-`rev` field. Do not derive `rev = "v${component.version}"` or select revisions
-by a release date.
-
-Verify annotated aliases when updating the package, using the source helper or
-the existing release verifier with Git checkouts. Nix fetches that remove `.git`
-still use the exact commits and fixed-output hashes during the build. GitHub's
-automatic Ratspeak source archive contains only Ratspeak, so it cannot replace
-the four sibling fetches.
-
-This source layout supports Nix without publishing the application or protocol
-crates to crates.io or removing Cargo's workspace dependency declarations.
+An updater reads the pin file of each new release and updates the commits and
+their hashes together. Do not derive `rev = "v${component.version}"` or select
+revisions by date. GitHub's automatic source archive contains only Ratspeak; use
+the release's source archive or the five component fetches.

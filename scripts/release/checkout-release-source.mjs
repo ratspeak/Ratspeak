@@ -76,7 +76,7 @@ function verifyCheckout(directory, entry) {
   if (actual !== entry.fetchCommit) {
     throw new Error(`${directory}: expected commit ${entry.fetchCommit}, found ${actual}; refusing to change it`);
   }
-  annotatedCommit(directory, entry.tag, entry.fetchCommit);
+  if (entry.tag) annotatedCommit(directory, entry.tag, entry.fetchCommit);
   if (entry.predecessorTag) annotatedCommit(directory, entry.predecessorTag, entry.predecessorCommit);
   if (entry.componentVersion && componentVersion(directory) !== entry.componentVersion) {
     throw new Error(`${directory}: component version does not match dependency-set.json`);
@@ -139,7 +139,7 @@ export function checkoutReleaseSource({ destination, tag, productCheckout, local
     const productDirectory = join(temporary, "Ratspeak");
     const productFetch = productCheckout ?? (localSources ? join(localSources, "Ratspeak") : productRepository);
     initialize(productDirectory, productFetch);
-    // Product API-baseline checks require ancestry, not only release-tip objects.
+    // Product-surface checks need tag ancestry, not only release-tip objects.
     fetchTag(productDirectory, tag, false);
     const productCommit = annotatedCommit(productDirectory, tag);
     checkout(productDirectory, productCommit);
@@ -150,8 +150,8 @@ export function checkoutReleaseSource({ destination, tag, productCheckout, local
     if (readFileSync(join(productDirectory, "VERSION"), "utf8").trim() !== set.product.displayVersion) {
       throw new Error(`${tag}: VERSION does not match dependency-set.json`);
     }
-    for (const lockfile of ["Cargo.lock", "src-tauri/Cargo.lock"]) {
-      if (!existsSync(join(productDirectory, lockfile))) throw new Error(`${tag}: missing committed ${lockfile}`);
+    if (!existsSync(join(productDirectory, "src-tauri/Cargo.lock"))) {
+      throw new Error(`${tag}: missing committed src-tauri/Cargo.lock`);
     }
     // Retain the release predecessor required by the existing product-surface verifier.
     fetchTag(productDirectory, set.product.predecessor.tag, false);
@@ -160,18 +160,15 @@ export function checkoutReleaseSource({ destination, tag, productCheckout, local
       id: "ratspeak", directory: "Ratspeak", repository: productRepository,
       fetchRepository: productFetch, fetchCommit: productCommit, tag,
       predecessorTag: set.product.predecessor.tag, predecessorCommit: set.product.predecessor.commit,
-    }, ...set.components.map((component) => {
-      if (!component.integrationTag) throw new Error("source checkout requires coordinated integration tags (v1.0.29 or later)");
-      return {
-        id: component.id, directory: component.name, repository: component.repository,
-        fetchRepository: localSources ? join(localSources, component.name) : component.repository,
-        fetchCommit: component.commit, tag: component.integrationTag, componentVersion: component.version,
-      };
-    })];
+    }, ...set.components.map((component) => ({
+      id: component.id, directory: component.name, repository: component.repository,
+      fetchRepository: localSources ? join(localSources, component.name) : component.repository,
+      fetchCommit: component.commit, componentVersion: component.version,
+    }))];
     let present = destinationContents(destination, entries);
     const result = {
       schemaVersion: 1, releaseTag: tag, destination, mode: plan ? "plan" : "checkout",
-      productTagVerified: true, componentTagsVerified: false,
+      productTagVerified: true, componentCommitsVerified: false,
       repositories: entries,
     };
     if (plan) return result;
@@ -180,10 +177,8 @@ export function checkoutReleaseSource({ destination, tag, productCheckout, local
       if (present.has(entry.directory)) continue;
       const directory = join(temporary, entry.directory);
       initialize(directory, entry.fetchRepository);
-      // The SHA is the fetch input. The readable tag must independently agree.
+      // Components are fetched by their pinned commit; releases tag no other repo.
       git(directory, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", entry.fetchCommit]);
-      fetchTag(directory, entry.tag);
-      annotatedCommit(directory, entry.tag, entry.fetchCommit);
       checkout(directory, entry.fetchCommit);
       verifyCheckout(directory, entry);
     }
@@ -193,7 +188,7 @@ export function checkoutReleaseSource({ destination, tag, productCheckout, local
     for (const entry of entries) {
       if (!present.has(entry.directory)) renameSync(join(temporary, entry.directory), join(destination, entry.directory));
     }
-    result.componentTagsVerified = true;
+    result.componentCommitsVerified = true;
     return result;
   } finally {
     rmSync(temporary, { recursive: true, force: true });
@@ -206,7 +201,7 @@ const usage = `Usage: node scripts/release/checkout-release-source.mjs --tag vX.
 --tag TAG           Fetch an exact annotated product release tag from published sources.
 --checkout DIR      Use a clean product checkout already at its exact annotated release tag.
 --destination DIR   Dedicated parent of Ratspeak, rsReticulum, rsLXMF, rsLXST, and lrgp-rs.
---plan              Print pins; fetch product and predecessor tags, leaving destination unchanged.
+--plan              Print pinned commits; fetch product and predecessor tags, leaving destination unchanged.
 --local-sources DIR Fetch from local Git mirrors named like the five repositories (offline verification).
 
 Requires Node.js and Git. Never builds, installs, resets, cleans, or pushes.

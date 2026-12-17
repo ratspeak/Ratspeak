@@ -107,23 +107,6 @@
 .detail-value.green { color: var(--accent); }
 .detail-value.muted { color: var(--text-muted); }
 
-.contact-hop-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: var(--chip-height);
-    font-size: var(--type-badge-size);
-    font-weight: var(--type-badge-weight);
-    color: var(--chip-color);
-    background: var(--chip-bg);
-    padding: var(--chip-padding-y) var(--space-2);
-    border: 1px solid var(--chip-border);
-    border-radius: var(--chip-radius);
-    margin-left: var(--space-2);
-    font-family: var(--font-mono);
-    vertical-align: middle;
-}
-
 .toolbar-btn {
     display: inline-flex;
     align-items: center;
@@ -242,8 +225,10 @@
     transition: opacity var(--transition-fast);
 }
 
-.toolbar-dropdown-btn:hover .dropdown-caret {
-    opacity: 1;
+@media (hover: hover) {
+    .toolbar-dropdown-btn:hover .dropdown-caret {
+        opacity: 1;
+    }
 }
 
 .toolbar-dropdown-menu {

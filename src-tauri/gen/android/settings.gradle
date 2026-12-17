@@ -1,3 +1,9 @@
 include ':app'
 
 apply from: 'tauri.settings.gradle'
+
+// Ratspeak Core's client library (its binder AIDL and RatspeakHostClient),
+// from the pinned checkout beside this repo. Ratspeak Core itself is its
+// own app.
+include ':network-client'
+project(':network-client').projectDir = new File(settingsDir, '../../../../ratspeak-core/android/network-client')

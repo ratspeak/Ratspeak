@@ -48,6 +48,8 @@
     --ui-count: 18px;
     --ui-prop-h: 52px;
     --ui-gutter: 12px;
+    --ui-slider-thumb: 20px;
+    --ui-slider-hit: 24px;
 }
 
 /* Touch: phone width or a coarse pointer. */
@@ -75,6 +77,8 @@
         --ui-count: 20px;
         --ui-prop-h: 56px;
         --ui-gutter: 16px;
+        --ui-slider-thumb: 28px;
+        --ui-slider-hit: 44px;
     }
 }
 
@@ -103,4 +107,6 @@
     --ui-count: 20px;
     --ui-prop-h: 56px;
     --ui-gutter: 16px;
+    --ui-slider-thumb: 28px;
+    --ui-slider-hit: 44px;
 }

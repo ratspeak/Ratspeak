@@ -16,12 +16,16 @@ if [[ -z "$state_dir" || "$#" -eq 0 ]]; then
   exit 2
 fi
 
-for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-  if [[ -z "${!name:-}" ]]; then
-    echo "Missing required macOS notarization value: $name" >&2
-    exit 1
-  fi
-done
+# A local build may name a notarytool keychain profile instead of passing the
+# Apple ID password through the environment.
+if [[ -z "${NOTARY_KEYCHAIN_PROFILE:-}" ]]; then
+  for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+    if [[ -z "${!name:-}" ]]; then
+      echo "Missing required macOS notarization value: $name (or set NOTARY_KEYCHAIN_PROFILE)" >&2
+      exit 1
+    fi
+  done
+fi
 
 wait_timeout="${NOTARY_WAIT_TIMEOUT:-30m}"
 if [[ ! "$wait_timeout" =~ ^[1-9][0-9]*[smh]$ ]]; then
@@ -38,11 +42,15 @@ elif [[ ! -f "$submissions" ]]; then
   exit 1
 fi
 
-notary_auth=(
-  --apple-id "$APPLE_ID"
-  --password "$APPLE_PASSWORD"
-  --team-id "$APPLE_TEAM_ID"
-)
+if [[ -n "${NOTARY_KEYCHAIN_PROFILE:-}" ]]; then
+  notary_auth=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
+else
+  notary_auth=(
+    --apple-id "$APPLE_ID"
+    --password "$APPLE_PASSWORD"
+    --team-id "$APPLE_TEAM_ID"
+  )
+fi
 
 submission_id_for() {
   local filename="$1"

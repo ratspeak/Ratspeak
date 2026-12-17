@@ -7,11 +7,12 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use ratspeak_tauri::commands::channels::{parse_channel_share_target, ChannelShareTarget};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_deep_link::DeepLinkExt;
 use url::Url;
+
+use ratspeak_messenger::channel_share::{self, ChannelShareTarget};
 
 const NATIVE_CHANNEL_SHARE_AVAILABLE: &str = "native_channel_share_available";
 
@@ -69,7 +70,7 @@ impl NativeChannelShareInbox {
         let mut latest = None;
         let mut rejected = 0usize;
         for payload in payloads {
-            match parse_channel_share_target(payload) {
+            match channel_share::parse(payload) {
                 Ok(target) => latest = Some(target),
                 Err(_) => rejected = rejected.saturating_add(1),
             }
@@ -175,12 +176,26 @@ pub(crate) fn install(app: &mut tauri::App) {
     app.deep_link().on_open_url(move |event| {
         let urls = event.urls();
         crate::paper_deep_link::enqueue(&listener_app, &urls);
+        // Ratspeak Core's alerts open Ratspeak through `ratspeak://open` and `answer`;
+        // a link that acts must carry Core's grant.
+        #[cfg(target_os = "ios")]
+        {
+            let opened = crate::ios_alerts::link_grant::opened(&urls);
+            crate::ios_alerts::enqueue(&listener_app, &opened);
+            crate::ios_client::enqueue(&opened);
+        }
         enqueue_native_channel_shares(&listener_app, urls);
     });
 
     match app.deep_link().get_current() {
         Ok(Some(urls)) => {
             crate::paper_deep_link::enqueue(app.handle(), &urls);
+            #[cfg(target_os = "ios")]
+            {
+                let opened = crate::ios_alerts::link_grant::opened(&urls);
+                crate::ios_alerts::enqueue(app.handle(), &opened);
+                crate::ios_client::enqueue(&opened);
+            }
             enqueue_native_channel_shares(app.handle(), urls);
         }
         Ok(None) => {}
@@ -197,13 +212,12 @@ pub(crate) fn peek_native_channel_share(
 ) -> Option<NativeChannelShareDelivery> {
     #[cfg(target_os = "android")]
     {
-        crate::android_lifecycle::with_presentation_owner(None, |generation| {
+        crate::android_lifecycle::with_presentation_owner(None).and_then(|generation| {
             inbox.peek().map(|mut delivery| {
-                delivery.activity_generation = Some(generation.to_string());
+                delivery.activity_generation = Some(generation);
                 delivery
             })
         })
-        .flatten()
     }
     #[cfg(not(target_os = "android"))]
     inbox.peek()
@@ -217,10 +231,8 @@ pub(crate) fn ack_native_channel_share(
 ) -> bool {
     #[cfg(target_os = "android")]
     let accepted = activity_generation.as_deref().is_some_and(|generation| {
-        crate::android_lifecycle::with_presentation_owner(Some(generation), |_| {
-            inbox.acknowledge(&revision)
-        })
-        .unwrap_or(false)
+        crate::android_lifecycle::with_presentation_owner(Some(generation)).is_some()
+            && inbox.acknowledge(&revision)
     });
     #[cfg(not(target_os = "android"))]
     let accepted = activity_generation.is_none() && inbox.acknowledge(&revision);

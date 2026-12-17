@@ -68,7 +68,7 @@ function _contactsMyAddress() {
 
 function contactsFirstRunHtml() {
     var address = _contactsMyAddress();
-    return '<div class="person-onboard"><span class="ui-tile ui-tile--lg" aria-hidden="true">' + RS.kit.icon('users') + '</span>' +
+    return '<div class="ui-empty ui-empty--center person-onboard"><span class="ui-tile ui-tile--lg" aria-hidden="true">' + RS.kit.icon('users') + '</span>' +
         '<h3 class="ui-empty-title">Add your first contact</h3>' +
         '<p class="ui-empty-body">Save the people you talk to so they’re easy to find, message, and call.</p>' +
         '<div class="ui-action-tiles">' +
@@ -84,7 +84,7 @@ function contactsFirstRunHtml() {
 }
 
 function _contactsErrorHtml() {
-    return '<div class="ui-empty"><span class="ui-tile ui-tile--lg ui-tile--error" aria-hidden="true">' + RS.kit.icon('alert') + '</span>' +
+    return '<div class="ui-empty ui-empty--center"><span class="ui-tile ui-tile--lg ui-tile--error" aria-hidden="true">' + RS.kit.icon('alert') + '</span>' +
         '<h3 class="ui-empty-title">Contacts didn’t load</h3><p class="ui-empty-body">Ratspeak couldn’t read your saved contacts. Nothing was removed.</p>' +
         '<div class="ui-empty-actions"><button type="button" class="ui-btn" data-contacts-retry>' + RS.kit.icon('refresh') + 'Try again</button></div></div>';
 }
@@ -113,16 +113,16 @@ function renderStandaloneContactList() {
     if (state === 'list' && !phone) {
         var stillThere = contactsSelectedHash && hits.some(function(c) { return c.hash === contactsSelectedHash; });
         var known = contactsSelectedHash && all.some(function(c) { return c.hash === contactsSelectedHash; });
-        // C4: restore the last selection, or select the first contact; a search that hides it clears the detail.
+        // Restore the last selection, or select the first contact; a search that hides it clears the detail.
         if (!known) contactsSelectedHash = groups[0].items[0].hash;
         else if (!stillThere && !query) contactsSelectedHash = groups[0].items[0].hash;
     }
 
     var html;
     if (state === 'error') html = _contactsErrorHtml();
-    else if (state === 'empty') html = phone ? contactsFirstRunHtml() : '<div class="ui-empty ui-empty--quiet"><p class="ui-empty-body">Contacts you add show here.</p></div>';
+    else if (state === 'empty') html = phone ? contactsFirstRunHtml() : '<div class="ui-empty ui-empty--quiet ui-empty--center"><p class="ui-empty-body">Contacts you add show here.</p></div>';
     else if (state === 'none') {
-        html = '<div class="ui-empty"><h3 class="ui-empty-title">No contacts match “' + escapeHtml(query) + '”</h3><p class="ui-empty-body">Search checks names and addresses.</p>' +
+        html = '<div class="ui-empty ui-empty--center"><h3 class="ui-empty-title">No contacts match “' + escapeHtml(query) + '”</h3><p class="ui-empty-body">Search checks names and addresses.</p>' +
             '<div class="ui-empty-actions"><button type="button" class="ui-link" data-contacts-clear>Clear search</button></div></div>';
     } else {
         html = groups.map(function(g, index) {
@@ -185,6 +185,13 @@ function contactsViewActivated() {
     renderStandaloneContactList();
     // Re-fetch when the contacts_update event was missed; a failure shows the error state.
     if (Array.isArray(lxmfContacts) && lxmfContacts.length) return;
+    loadContacts();
+}
+
+// The active identity's contacts. A page starts with none and the host sends them only when they
+// change, so they load with the identity's views: the conversation's menu, its About and the names
+// read them as Peers does, not only once Contacts is opened.
+function loadContacts() {
     if (_contactsLoading || typeof RS === 'undefined' || typeof RS.invoke !== 'function') return;
     _contactsLoading = true;
     var owner = RS.conversationOwner ? RS.conversationOwner.snapshot() : null;
@@ -196,6 +203,7 @@ function contactsViewActivated() {
         if (lxmfContacts !== before) return;
         if (Array.isArray(data)) lxmfContacts = normalizeContactList(data);
         renderStandaloneContactList();
+        if (typeof _refreshRenderedConversationNames === 'function') _refreshRenderedConversationNames();
     }).catch(function() {
         _contactsLoading = false;
         _contactsLoadFailed = !(Array.isArray(lxmfContacts) && lxmfContacts.length);
@@ -341,7 +349,7 @@ function openAddContactDialog(opts) {
         RS.invoke('add_contact', { args: { hash: value, display_name: name.value.trim() || null } }).then(function(result) {
             var saved = (result && result.hash) || value;
             built.close(saved);
-            if (typeof showToast === 'function') showToast('Contact added', 'toast-success', 2500);
+            // The host's contact_added event says it, by name.
             if (!isCompactLayout() && isViewActive('contacts')) selectContact(saved);
         }).catch(function(err) {
             submit.disabled = false;

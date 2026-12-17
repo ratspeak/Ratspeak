@@ -1,40 +1,33 @@
-## v1.1.1
+## v2.0.0
+
+If you use Ratspeak for sensitive or vital information, please take the time to understand the new architecture: your network is now managed entirely in the Ratspeak Core app, and Ratspeak, the messenger, is a companion app alongside it. This is a huge change, but it allows a more expansive application layer in the long run. [How Ratspeak Core works](https://docs.ratspeak.org/docs/ratspeak-core/overview)
 
 ### Added
 
-- **Message titles**: turn on Message titles in Settings › General to give a message a bold title line. A message that arrives with a title shows it above the text.
-- **Mute a conversation**: hold a conversation, or right-click it on a computer, for Mute and Delete…. A muted conversation's messages still arrive, without notifications, and leave the unread count. Swiping a conversation no longer deletes it.
-- **Shut down**: at the bottom of Settings, Shut down stops all network and Ratspeak services and closes the app, Android's background service included. Not on iPhone or iPad.
-- **Radio battery**: a radio that reports its battery shows its level in Network › Radio and beside its name in its details. It's red at 20% or less, orange to 49%, and green above, with a bolt while charging.
-- **Tray icon** (Linux): turn the tray icon off in Settings › General › Window. With it off, closing the window quits.
-- **A clearer network map**: with many connections, the map names each one and folds the rest into +N, and tapping any bubble opens that kind's card. Host shows on phones once you set one up.
+- Ratspeak now comes as two apps: Ratspeak for your messages, and Ratspeak Core for your network, identities, and backups. Ratspeak Core keeps you reachable while Ratspeak is closed.
+- Your messages, contacts, and identities come along in place. Ratspeak Core moves them once, after saving a copy it keeps for 7 days, and changes nothing if the move can't finish.
+- Calls ring like phone calls: on the iPhone's call screen when Ratspeak isn't open, and over the lock screen on Android. A missed call names the caller, with Call back and Message.
+- On a phone, a call fills the screen, with Mute, Speaker or your headset, and Message.
+- Settings › Notifications › Previews chooses what an alert shows: no name (the default), the sender's name, or the name and message. Hide callers keeps names off call alerts.
+- Channels alert you when someone @-mentions you. Turn on Notify for all messages in a room to hear every post.
+- Conversation backgrounds (Polka dots, Radio, and Ratspeak), solid sent bubbles, and four new themes: Funhouse, Burrow, Broadsheet, and Delft.
+- With Ratspeak Core turned off, Continue anyway lets you read and write, and messages send once it's back on.
+- On a computer, Ratspeak starts in the background when you sign in. Turn it off in Settings › General › Start at login.
 
 ### Fixed and improved
 
-- Ratspeak works with Reticulum 1.6.1 and LXMF 1.3.1. Your announces and path requests are always stamped, so nodes that require stamps pass them on.
-- Your announce stamp is made while you set up, or as the app opens after updating, and the start screen shows it as its own step. An announce sent before it's ready goes out when it is.
-- Names and statuses reach you even when busy servers hold back announces, a first message from someone new soon shows their name, and an older announce heard late no longer undoes a newer name or status.
-- A message to someone with no known route asks the network three times, spaced so servers can answer, instead of every few seconds.
-- A server that knows the way to someone but can't read the details no longer sets off a network-wide search, and bursts of requests no longer crowd out real ones.
-- Game moves no longer stay on Sending move or show as not delivered once they're delivered, and moves show in Activity.
-- Ratspeak announces about once an hour by default, at a slightly varied time, and starting the app no longer announces when Auto-announce is off.
-- Network's cards say Off, or On with what they're connected to, and turning one on opens it. A radio that can't start, such as a USB radio that isn't plugged in, says why on its row.
-- Local Network no longer lists confusing "wlan0 peer" rows, and turning one off no longer turns Local Network off. Discover servers is switched on and off only in Network.
-- Joining a server no longer spins forever: after 30 seconds the row says why it couldn't connect and offers Retry. Joining Diamond first shows its stricter limits.
-- Bluetooth: with Relay for other devices on, phones connected over Bluetooth can reach people this device hasn't heard yet. On Android, a peer that drops no longer stays listed as connected and a busy moment no longer drops the link, and Linux finds a Bluetooth adapter that turns on after Ratspeak starts.
-- Activity shows the newest event at the top and holds still while you read, and a message's details say which kind of connection it used. Peers reached through a named internet connection show Internet again.
-- On iPhone, holding Send or opening Attach shows every option above the keyboard.
-- The QR scanner reads codes live with the camera on iPhone, iPad, Mac, and Linux, not only from a chosen photo.
-- On Linux, clicking the tray icon opens Ratspeak, and Ratspeak no longer prints a libayatana-appindicator warning.
-- Adding a contact or starting a message with someone's identity hash, rather than their LXMF address, uses their LXMF address when Ratspeak has heard them.
-- A quick tap after sending no longer starts a voice recording.
-- On a phone, the first flick back up after scrolling to the end of Messages or Contacts scrolls, instead of needing a second try.
-- On a phone, Games fits all three games on the first screen with whole-board chess previews.
-- On a computer, switching windows no longer saves network state or delays message timeouts, and Ratspeak does less work when minimized or in the tray.
-- The Android app is about 5 MB smaller: its start-up code is built once instead of three times.
-- Busy servers no longer show as problems in Activity: it notes when Ratspeak paces new announces from a server, and when that ends.
-- A server whose reply fails verification is reconnected after 30 seconds, 2 minutes, then every 10 minutes, and its row says why. A server you blocked stays off.
-- Apps that use Ratspeak as their shared instance stay reachable: the paths to their addresses no longer drop out.
-- Chess boards have a dark square at a1, as a real board does.
-- On a phone, the strip behind the status bar matches the screen below it.
-- Home no longer lists Local Network's devices as separate connections, and Local Network no longer shows Connecting… while it hears peers.
+- A photo you send shows sharp right away and opens at full size.
+- Buttons and rows respond on the first tap, and swiping back on iPhone keeps the tab bar and title in place.
+
+### Build and compatibility
+
+- Works with Reticulum 1.6.2 and LXMF 1.3.2.
+- Android 9 or newer, iOS 17 or newer, macOS 13 or newer, and Windows 10 or 11.
+- Linux: Ubuntu 22.04, Debian 12, a current Fedora, or newer. RHEL 9 and its rebuilds lack the WebKitGTK it needs. The AppImage needs FUSE 3 (`fusermount3`).
+- On Android, get Ratspeak Core from its releases, https://github.com/ratspeak/ratspeak-core/releases, until it's on Google Play.
+- On Windows, SmartScreen may ask before the first run: choose More info, then Run anyway.
+
+### Known issues
+
+- Quit Ratspeak 1.1 before opening Ratspeak 2. Ratspeak Core waits for it, then carries on.
+- Ratspeak 1.x can't open your updated data, so don't reinstall it afterwards.

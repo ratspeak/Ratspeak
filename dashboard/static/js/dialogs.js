@@ -49,6 +49,9 @@ function rsAlert(opts) {
 // Resolves { confirmed, checked }.
 function rsConfirmWithCheckbox(opts) {
     opts = opts || {};
+    if (opts.hideCheckbox) {
+        return rsConfirm(opts).then(function(confirmed) { return {confirmed:confirmed, checked:false}; });
+    }
     return new Promise(function(resolve) {
         _rsShowDialog({
             title: opts.title || 'Confirm',
@@ -590,7 +593,7 @@ function rsProgress(opts) {
         if (_errored || resolved) return;
         _errored = true;
         if (_timeoutId) { clearTimeout(_timeoutId); _timeoutId = null; }
-        finish('x-circle', 'error', text || 'That didn\u2019t work. Try again.');
+        finish('x-circle', 'error', text);
         // Replace any prior footer buttons so only Close remains.
         built.footer.innerHTML = '';
         var closeBtn = _rsButton('Close', 'primary');
@@ -617,8 +620,63 @@ function rsProgress(opts) {
         error: showError,
         close: close,
         isOpen: function() { return !resolved; },
-        onClose: function(fn) { _onClose = fn; },
-        // Status events from other operations never finish this dialog.
-        operation: opts.operation || null
+        onClose: function(fn) { _onClose = fn; }
     };
+}
+
+// Focus lifecycle for static sheets opened through RS.ui.openExistingSheet.
+var _modalPreviousFocus = null;
+
+function _trapFocus(modalEl) {
+    _modalPreviousFocus = document.activeElement;
+    function focusableControls() {
+        return Array.prototype.filter.call(modalEl.querySelectorAll(
+            'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])'
+        ), function(control) {
+            // An inert region keeps its layout boxes, so the rect test alone would count it.
+            return !control.disabled && control.getClientRects().length > 0 && !control.closest('[inert]');
+        });
+    }
+    var focusable = focusableControls();
+    var wantsKeyboardFocus = window.RS && RS.ui && typeof RS.ui.prefersKeyboardFocus === 'function'
+        ? RS.ui.prefersKeyboardFocus()
+        : !isMobile();
+    if (focusable.length > 0 && wantsKeyboardFocus) {
+        var first = focusable[0];
+        if (!isMobile() || (first.tagName !== 'INPUT' && first.tagName !== 'TEXTAREA' && first.tagName !== 'SELECT')) {
+            first.focus();
+        }
+    }
+
+    modalEl._focusTrapHandler = function(e) {
+        if (e.key !== 'Tab') return;
+        var items = focusableControls();
+        if (items.length === 0) return;
+        var first = items[0];
+        var last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
+    };
+    modalEl.addEventListener('keydown', modalEl._focusTrapHandler);
+}
+
+function _releaseFocus(modalEl) {
+    if (modalEl._focusTrapHandler) {
+        modalEl.removeEventListener('keydown', modalEl._focusTrapHandler);
+        delete modalEl._focusTrapHandler;
+    }
+    var restoreFocus = window.RS && RS.ui && typeof RS.ui.prefersKeyboardFocus === 'function'
+        ? RS.ui.prefersKeyboardFocus()
+        : !isMobile();
+    if (restoreFocus && _modalPreviousFocus && _modalPreviousFocus.focus) {
+        _modalPreviousFocus.focus();
+    } else if (modalEl.contains(document.activeElement) && document.activeElement.blur) {
+        document.activeElement.blur();
+    }
+    _modalPreviousFocus = null;
 }

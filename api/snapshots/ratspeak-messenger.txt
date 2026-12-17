@@ -1,0 +1,95 @@
+pub mod ratspeak_messenger
+pub use ratspeak_messenger::api
+pub use ratspeak_messenger::paper
+pub mod ratspeak_messenger::alerts
+pub enum ratspeak_messenger::alerts::AlertKind
+pub ratspeak_messenger::alerts::AlertKind::Call
+pub ratspeak_messenger::alerts::AlertKind::Channel
+pub ratspeak_messenger::alerts::AlertKind::Game
+pub ratspeak_messenger::alerts::AlertKind::Message
+pub ratspeak_messenger::alerts::AlertKind::MissedCall
+pub enum ratspeak_messenger::alerts::RingEnded
+pub ratspeak_messenger::alerts::RingEnded::Answered
+pub ratspeak_messenger::alerts::RingEnded::Answered::id: i32
+pub ratspeak_messenger::alerts::RingEnded::Stopped
+pub ratspeak_messenger::alerts::RingEnded::Stopped::caller: alloc::string::String
+pub ratspeak_messenger::alerts::RingEnded::Stopped::from: alloc::string::String
+pub ratspeak_messenger::alerts::RingEnded::Stopped::id: i32
+pub ratspeak_messenger::alerts::RingEnded::Stopped::link_id: alloc::string::String
+pub struct ratspeak_messenger::alerts::Alert
+pub ratspeak_messenger::alerts::Alert::body: alloc::string::String
+pub ratspeak_messenger::alerts::Alert::id: i32
+pub ratspeak_messenger::alerts::Alert::kind: ratspeak_messenger::alerts::AlertKind
+pub ratspeak_messenger::alerts::Alert::route: alloc::string::String
+pub ratspeak_messenger::alerts::Alert::title: alloc::string::String
+pub struct ratspeak_messenger::alerts::AlertSession(_)
+impl ratspeak_messenger::alerts::AlertSession
+pub fn ratspeak_messenger::alerts::AlertSession::current(&self) -> u64
+pub fn ratspeak_messenger::alerts::AlertSession::end(&self, impl core::ops::function::FnOnce())
+pub fn ratspeak_messenger::alerts::AlertSession::opens(&self, &str) -> bool
+pub fn ratspeak_messenger::alerts::AlertSession::within(&self, u64, &str, impl core::ops::function::FnOnce(bool) -> bool)
+pub struct ratspeak_messenger::alerts::MessageCounts(_)
+impl ratspeak_messenger::alerts::MessageCounts
+pub fn ratspeak_messenger::alerts::MessageCounts::clear(&self)
+pub fn ratspeak_messenger::alerts::MessageCounts::counts(&self, i32) -> bool
+pub fn ratspeak_messenger::alerts::MessageCounts::seen(&self, i32)
+pub struct ratspeak_messenger::alerts::Ringing(_)
+impl ratspeak_messenger::alerts::Ringing
+pub fn ratspeak_messenger::alerts::Ringing::forget(&self)
+pub fn ratspeak_messenger::alerts::Ringing::rang(&self, &str, &str, &str, i32)
+pub fn ratspeak_messenger::alerts::Ringing::update(&self, &ratspeak_api::voice::CallUpdate) -> core::option::Option<ratspeak_messenger::alerts::RingEnded>
+pub const ratspeak_messenger::alerts::CALL_HINT: &str
+pub const ratspeak_messenger::alerts::HIDDEN_CALLER: &str
+pub const ratspeak_messenger::alerts::HIDE_CALLERS: &str
+pub const ratspeak_messenger::alerts::MESSAGES_ROUTE: &str
+pub const ratspeak_messenger::alerts::MISSED_CALL: &str
+pub const ratspeak_messenger::alerts::NEW_MESSAGE: &str
+pub const ratspeak_messenger::alerts::PRODUCT_NAME: &str
+pub fn ratspeak_messenger::alerts::compose(&ratspeak_api::attention::Attention, ratspeak_api::settings::NotificationPreview) -> ratspeak_messenger::alerts::Alert
+pub fn ratspeak_messenger::alerts::compose_counted(&ratspeak_api::attention::Attention, ratspeak_api::settings::NotificationPreview, &ratspeak_messenger::alerts::MessageCounts) -> ratspeak_messenger::alerts::Alert
+pub fn ratspeak_messenger::alerts::ends_alert_session(&str) -> bool
+pub fn ratspeak_messenger::alerts::hiding_caller(ratspeak_messenger::alerts::Alert, bool) -> ratspeak_messenger::alerts::Alert
+pub fn ratspeak_messenger::alerts::messages_id() -> i32
+pub fn ratspeak_messenger::alerts::messages_received(u32) -> alloc::string::String
+pub fn ratspeak_messenger::alerts::missed_call(&str, &str, &str) -> ratspeak_messenger::alerts::Alert
+pub fn ratspeak_messenger::alerts::missed_in(&ratspeak_api::voice::CallHistory, &str) -> bool
+pub fn ratspeak_messenger::alerts::should_post(bool, bool, bool) -> bool
+pub fn ratspeak_messenger::alerts::shown_caller(&ratspeak_api::attention::Attention, bool) -> &str
+pub fn ratspeak_messenger::alerts::silenced(&ratspeak_api::attention::Attention) -> bool
+pub mod ratspeak_messenger::channel_share
+pub struct ratspeak_messenger::channel_share::ChannelShareArgs
+pub ratspeak_messenger::channel_share::ChannelShareArgs::hub_destination_hash: alloc::string::String
+pub ratspeak_messenger::channel_share::ChannelShareArgs::room: core::option::Option<alloc::string::String>
+pub struct ratspeak_messenger::channel_share::ChannelShareTarget
+pub ratspeak_messenger::channel_share::ChannelShareTarget::format: &'static str
+pub ratspeak_messenger::channel_share::ChannelShareTarget::hub_destination_hash: alloc::string::String
+pub ratspeak_messenger::channel_share::ChannelShareTarget::payload: alloc::string::String
+pub ratspeak_messenger::channel_share::ChannelShareTarget::room: core::option::Option<alloc::string::String>
+pub const ratspeak_messenger::channel_share::FORMAT: &str
+pub fn ratspeak_messenger::channel_share::build(&str, core::option::Option<&str>) -> core::result::Result<ratspeak_messenger::channel_share::ChannelShareTarget, alloc::string::String>
+pub fn ratspeak_messenger::channel_share::parse(&str) -> core::result::Result<ratspeak_messenger::channel_share::ChannelShareTarget, alloc::string::String>
+pub mod ratspeak_messenger::files
+pub const ratspeak_messenger::files::MAX_CHUNK_BYTES: u64
+pub async fn ratspeak_messenger::files::metadata(&ratspeak_ipc_client::link::HostLink, &str) -> core::result::Result<ratspeak_api::messaging::FileMetadata, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::files::save(&ratspeak_ipc_client::link::HostLink, &str, &ratspeak_api::messaging::FileMetadata, &std::path::Path) -> core::result::Result<(), ratspeak_ipc::message::ErrorBody>
+pub fn ratspeak_messenger::files::suggested_name(&ratspeak_api::messaging::FileMetadata) -> &str
+pub struct ratspeak_messenger::Messenger
+impl ratspeak_messenger::Messenger
+pub async fn ratspeak_messenger::Messenger::cancel(&self, &str) -> core::result::Result<ratspeak_api::messaging::SendOutcome, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::conversation(&self, &str, core::option::Option<&str>) -> core::result::Result<ratspeak_api::messaging::Conversation, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::conversations(&self) -> core::result::Result<alloc::vec::Vec<ratspeak_api::messaging::ConversationSummary>, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::delete_conversation(&self, &str, core::option::Option<&str>) -> core::result::Result<ratspeak_api::messaging::ConversationRemoved, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::hide_conversation(&self, &str) -> core::result::Result<ratspeak_api::messaging::ConversationRemoved, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::limits(&self) -> core::result::Result<ratspeak_api::messaging::MessageLimits, ratspeak_ipc::message::ErrorBody>
+pub fn ratspeak_messenger::Messenger::link(&self) -> &ratspeak_ipc_client::link::HostLink
+pub async fn ratspeak_messenger::Messenger::mark_read(&self, &str, core::option::Option<&str>) -> core::result::Result<ratspeak_api::messaging::UnreadTotal, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::muted(&self) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, ratspeak_ipc::message::ErrorBody>
+pub fn ratspeak_messenger::Messenger::new(ratspeak_ipc_client::link::HostLink) -> Self
+pub async fn ratspeak_messenger::Messenger::react(&self, ratspeak_api::messaging::SendReactionArgs) -> core::result::Result<(), ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::reply(&self, ratspeak_api::messaging::SendReplyArgs) -> core::result::Result<ratspeak_api::messaging::SendOutcome, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::retry(&self, &str, core::option::Option<alloc::string::String>) -> core::result::Result<ratspeak_api::messaging::MessageAction, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::search(&self, &str) -> core::result::Result<alloc::vec::Vec<ratspeak_api::messaging::Message>, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::send(&self, ratspeak_api::messaging::SendLxmfArgs) -> core::result::Result<ratspeak_api::messaging::SendOutcome, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::send_text(&self, &str, &str) -> core::result::Result<ratspeak_api::messaging::SendOutcome, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::set_muted(&self, &str, bool) -> core::result::Result<ratspeak_api::messaging::ConversationMuted, ratspeak_ipc::message::ErrorBody>
+pub async fn ratspeak_messenger::Messenger::try_waiting_now(&self, &str) -> core::result::Result<ratspeak_api::messaging::MessageAction, ratspeak_ipc::message::ErrorBody>

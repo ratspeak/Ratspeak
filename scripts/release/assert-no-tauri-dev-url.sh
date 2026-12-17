@@ -3,6 +3,8 @@ set -euo pipefail
 
 PATTERN='TAURI_DEV_HOST|https?://((localhost|127\.0\.0\.1|0\.0\.0\.0):(1420|1430)|10\.[0-9.]+:[0-9]+|192\.168\.[0-9.]+:[0-9]+|172\.(1[6-9]|2[0-9]|3[0-1])\.[0-9.]+:[0-9]+)'
 FAILED=0
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
 
 if [ "$#" -eq 0 ]; then
     set -- \
@@ -47,6 +49,37 @@ scan_archive() {
     done < <(unzip -Z1 "$archive" 2>/dev/null || true)
 }
 
+# Linux packages compress their payload, so a byte scan of the package itself sees nothing.
+scan_package() {
+    local package="$1"
+    local root file offset unpacked=yes
+
+    root="$(mktemp -d "$WORK/package.XXXXXX")"
+    case "$package" in
+        *.deb)
+            dpkg-deb --extract "$package" "$root" || unpacked=no
+            ;;
+        *.rpm)
+            # Some rpm2cpio builds exit 1 after a complete stream; cpio still fails on a short one.
+            (cd "$root" && { rpm2cpio "$package" || true; } | cpio --quiet -idm) || unpacked=no
+            ;;
+        *.AppImage)
+            if ! offset="$("$package" --appimage-offset)" \
+                || ! unsquashfs -no-progress -no-xattrs -offset "$offset" -dest "$root/squashfs-root" "$package" >/dev/null; then
+                unpacked=no
+            fi
+            ;;
+    esac
+    if [ "$unpacked" = no ]; then
+        echo "ERROR: cannot unpack $package to scan it" >&2
+        FAILED=1
+        return
+    fi
+    while IFS= read -r -d '' file; do
+        scan_file "$file" "$package:${file#"$root"/}"
+    done < <(find "$root" -type f -print0)
+}
+
 scan_target() {
     local target="$1"
 
@@ -61,6 +94,9 @@ scan_target() {
                 *.aab|*.apk|*.ipa|*.msix|*.zip)
                     scan_archive "$file"
                     ;;
+                *.deb|*.rpm|*.AppImage)
+                    scan_package "$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
+                    ;;
             esac
             scan_file "$file" "$file"
         done < <(find "$target" -type f -print0)
@@ -68,6 +104,9 @@ scan_target() {
         case "$target" in
             *.aab|*.apk|*.ipa|*.msix|*.zip)
                 scan_archive "$target"
+                ;;
+            *.deb|*.rpm|*.AppImage)
+                scan_package "$(cd "$(dirname "$target")" && pwd)/$(basename "$target")"
                 ;;
         esac
         scan_file "$target" "$target"

@@ -16,10 +16,6 @@ on:
         description: "Successful final pre-tag qualification run to promote."
         required: true
         type: string
-      integration_tag_run_id:
-        description: "Successful post-qualification sibling-tag verification run."
-        required: true
-        type: string
 
 permissions:
   actions: read
@@ -87,19 +83,25 @@ jobs:
           path: lrgp-rs
           fetch-depth: 0
 
+      - name: Checkout Ratspeak Core
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ steps.source-set.outputs.ratspeak_core_ref }}
+          path: ratspeak-core
+          fetch-depth: 0
+
       - name: Verify release tag and qualification input
         id: source
         shell: bash
         working-directory: Ratspeak
         env:
-          INTEGRATION_TAG_RUN_ID: ${{ inputs.integration_tag_run_id }}
           QUALIFICATION_RUN_ID: ${{ inputs.qualification_run_id }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           WORKFLOW_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           node scripts/release/source-integrity.mjs verify-release-source
-          node scripts/release/source-integrity.mjs verify-tags
           node scripts/release/source-integrity.mjs verify-release-ref "$RELEASE_TAG"
           if [[ "$WORKFLOW_REF" != "refs/tags/$RELEASE_TAG" ]]; then
             echo "Dispatch Release from the exact product tag: workflow ref $WORKFLOW_REF, requested $RELEASE_TAG" >&2
@@ -108,10 +110,6 @@ jobs:
           test -s release/release-notes.md
           if [[ ! "$QUALIFICATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
             echo "qualification_run_id must be a positive GitHub Actions run ID" >&2
-            exit 1
-          fi
-          if [[ ! "$INTEGRATION_TAG_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
-            echo "integration_tag_run_id must be a positive GitHub Actions run ID" >&2
             exit 1
           fi
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
@@ -142,26 +140,6 @@ jobs:
             --jq '[.artifacts[] | select(.name == "ratspeak-release-qualification" and .expired == false)] | length')"
           test "$artifact_count" = "1"
 
-      - name: Require successful pre-product-tag sibling verification
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          INTEGRATION_TAG_RUN_ID: ${{ inputs.integration_tag_run_id }}
-          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
-        run: |
-          set -euo pipefail
-          expected_workflow_id="$(gh api \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/verify-integration-tags.yml" \
-            --jq '.id')"
-          read -r workflow_id status conclusion event head_sha <<<"$(gh api \
-            "repos/$GITHUB_REPOSITORY/actions/runs/$INTEGRATION_TAG_RUN_ID" \
-            --jq '[.workflow_id, .status, .conclusion, .event, .head_sha] | @tsv')"
-          test "$workflow_id" = "$expected_workflow_id"
-          test "$status" = "completed"
-          test "$conclusion" = "success"
-          test "$event" = "workflow_dispatch"
-          test "$head_sha" = "$SOURCE_SHA"
-
       - name: Require successful ordinary CI on the exact source
         shell: bash
         env:
@@ -173,19 +151,99 @@ jobs:
             -X GET \
             "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
             -f head_sha="$SOURCE_SHA" \
-            -f event=push \
+            -f event=workflow_dispatch \
             -f status=success \
             -f per_page=1 \
             --jq '.total_count')"
           if [[ ! "$successful_runs" =~ ^[1-9][0-9]*$ ]]; then
-            echo "No successful ordinary CI push run exists for $SOURCE_SHA" >&2
+            echo "No successful dispatched CI run exists for $SOURCE_SHA" >&2
             exit 1
           fi
           echo "Ordinary CI is green for exact source $SOURCE_SHA"
 
+  source:
+    name: Build the source archive
+    needs: prepare
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact release source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: Ratspeak
+          ref: ${{ needs.prepare.outputs.source_sha }}
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.22.0
+
+      - name: Load reviewed source set
+        id: source-set
+        working-directory: Ratspeak
+        run: node scripts/release/source-integrity.mjs github-outputs >> "$GITHUB_OUTPUT"
+
+      - name: Checkout rsReticulum
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/rsReticulum
+          ref: ${{ steps.source-set.outputs.rsreticulum_ref }}
+          path: rsReticulum
+
+      - name: Checkout rsLXMF
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/rsLXMF
+          ref: ${{ steps.source-set.outputs.rslxmf_ref }}
+          path: rsLXMF
+
+      - name: Checkout rsLXST
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/rsLXST
+          ref: ${{ steps.source-set.outputs.rslxst_ref }}
+          path: rsLXST
+
+      - name: Checkout lrgp-rs
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/lrgp-rs
+          ref: ${{ steps.source-set.outputs.lrgp_ref }}
+          path: lrgp-rs
+
+      - name: Checkout Ratspeak Core
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ steps.source-set.outputs.ratspeak_core_ref }}
+          path: ratspeak-core
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ steps.source-set.outputs.rust_toolchain }}
+
+      - name: Build the source archive and its pin file
+        shell: bash
+        working-directory: Ratspeak
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          node scripts/release/build-source-archive.mjs --output ../source-assets --label "$RELEASE_TAG"
+          cp release/dependency-set.json "../source-assets/Ratspeak-${RELEASE_TAG}-dependency-set.json"
+
+      - name: Upload the source archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: ratspeak-source-archive
+          path: source-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Promote, verify, and publish complete release
-    needs: prepare
+    needs: [prepare, source]
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     permissions:
@@ -246,6 +304,22 @@ jobs:
             done < "$checksum_file"
             mv "$tmp" "$checksum_file"
           done
+
+      - name: Download the source archive
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: ratspeak-source-archive
+          path: release-assets
+
+      - name: Checksum the source archive and its pin file
+        working-directory: release-assets
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          sha256sum -- "Ratspeak-${RELEASE_TAG}-source.tar.gz" "Ratspeak-${RELEASE_TAG}-dependency-set.json" \
+            > checksums-source.txt
 
       - name: Verify promoted exact artifact set, checksums, and source BOMs
         working-directory: Ratspeak

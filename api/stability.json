@@ -11,66 +11,21 @@
     ]
   },
   "baseline": {
-    "commit": "fc78e4926c696a921f308d238ef1b620e0db0078"
+    "commit": "f3a7b6ad34826e726a7aed07e2973ed9ac08361a"
   },
   "compatibilityFloor": {
-    "evidenceCommit": "7209cd7018d238e0c054bcc8e7b89cb1ac8b0341",
-    "sourceCommit": "fc78e4926c696a921f308d238ef1b620e0db0078"
+    "evidenceCommit": "c751edd392c022398b7c13336562139855c01d67",
+    "sourceCommit": "c751edd392c022398b7c13336562139855c01d67"
   },
   "packages": [
     {
-      "name": "ratspeak-core",
-      "manifestPath": "Cargo.toml",
-      "tier": "application-internal",
-      "compatibility": "reviewed-snapshot",
-      "snapshot": "api/snapshots/ratspeak-core.txt",
-      "itemCount": 330,
-      "sha256": "b8b2ae2f4d466230817185b59e71dd43dc41a5eaa69eba7c470acf1e6cd8694f"
-    },
-    {
-      "name": "ratspeak-db",
-      "manifestPath": "Cargo.toml",
-      "tier": "application-internal",
-      "compatibility": "reviewed-snapshot",
-      "snapshot": "api/snapshots/ratspeak-db.txt",
-      "itemCount": 1071,
-      "sha256": "9a1a0cdf4fad11041f411bc068a0b668a8bb0608e8b74607595b86233a017f37"
-    },
-    {
-      "name": "ratspeak-runtime",
-      "manifestPath": "Cargo.toml",
-      "tier": "application-internal",
-      "compatibility": "reviewed-snapshot",
-      "snapshot": "api/snapshots/ratspeak-runtime.txt",
-      "itemCount": 3009,
-      "sha256": "f0a22cdc73ae526e3d0009891a59c79c46c70b01e02116f89a67fa91c142cba8"
-    },
-    {
-      "name": "ratspeak-tauri",
-      "manifestPath": "Cargo.toml",
-      "tier": "application-internal",
-      "compatibility": "reviewed-snapshot",
-      "snapshot": "api/snapshots/ratspeak-tauri.txt",
-      "itemCount": 942,
-      "sha256": "883d95d75001c6979a70353cbf9bdcc2c958359ddc68f0c147e2a2e32f57f8e8"
-    },
-    {
-      "name": "ratspeak",
-      "manifestPath": "src-tauri/Cargo.toml",
-      "tier": "application-internal",
-      "compatibility": "reviewed-snapshot",
-      "snapshot": "api/snapshots/ratspeak.txt",
-      "itemCount": 2,
-      "sha256": "034278ac95cbe749a710332e76ec105d2188a36da147738f9f852517872f38d6"
-    },
-    {
-      "name": "rsnode-update",
-      "manifestPath": "Cargo.toml",
+      "name": "ratspeak-messenger",
+      "manifestPath": "crates/ratspeak-messenger/Cargo.toml",
       "tier": "provisional",
       "compatibility": "reviewed-snapshot",
-      "snapshot": "api/snapshots/rsnode-update.txt",
-      "itemCount": 228,
-      "sha256": "398e7f3bc8ca2614120fd1916788092a90838dc3efc18d8a8902c3072c473bee"
+      "snapshot": "api/snapshots/ratspeak-messenger.txt",
+      "itemCount": 95,
+      "sha256": "0c70239483c1a155be0f041d94b59ad0592a06d4cd0e20e691919eceea8e6c67"
     }
   ]
 }

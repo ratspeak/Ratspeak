@@ -78,17 +78,19 @@ var PeersCache = (function() {
     var _hideKnownSpamPeers = true;
 
     // Memoized enriched() output; invalidated on cache mutation or when the
-    // path_table reference changes. Avoids O(n) realloc on every render.
+    // path_index reference changes. Avoids O(n) realloc on every render.
     var _enrichedCache = null;
-    var _enrichedPathTable = null;
     var _enrichedPathIndex = null;
     var _visibilityContextCache = null;
 
     // Every route, kept from `path_index_delta` events and the
-    // `get_path_index` snapshot; `stats_update` carries only its revision.
+    // `get_path_index` read; `network_reach` carries only its revision. The
+    // host sends deltas only while this window is visible, so a hidden window
+    // goes stale and reads again once shown.
     var _pathIndex = Object.create(null);
     var _pathIndexRevision = null;
     var _pathIndexSync = null;
+    var _pathIndexStale = true;
 
     function _peerNoiseNameKind(displayName) {
         if (typeof displayName !== 'string') return false;
@@ -178,11 +180,20 @@ var PeersCache = (function() {
         return _hideKnownSpamPeers;
     }
 
+    function _windowVisible() {
+        return typeof document === 'undefined' || !document.hidden;
+    }
+
     function _resyncPathIndex() {
         if (_pathIndexSync) return _pathIndexSync;
+        if (!_windowVisible()) return Promise.resolve();
+        _pathIndexStale = false;
         _pathIndexSync = RS.invoke('get_path_index').then(function(snapshot) {
             _pathIndexSync = null;
-            if (!snapshot || typeof snapshot !== 'object') return;
+            if (!snapshot || typeof snapshot !== 'object') {
+                _pathIndexStale = true;
+                return;
+            }
             var entries = (snapshot.entries && typeof snapshot.entries === 'object') ? snapshot.entries : {};
             var index = Object.create(null);
             for (var h in entries) {
@@ -191,15 +202,29 @@ var PeersCache = (function() {
             _pathIndex = index;
             _pathIndexRevision = snapshot.revision;
             _notify();
-        }, function() { _pathIndexSync = null; });
+        }, function() {
+            _pathIndexSync = null;
+            _pathIndexStale = true;
+        });
         return _pathIndexSync;
+    }
+
+    function _pathIndexWentStale() {
+        _pathIndexStale = true;
+        _resyncPathIndex();
+    }
+
+    // On attach, a host resync, or an identity change.
+    function refreshPathIndex() {
+        _pathIndexWentStale();
+        return _pathIndexSync || Promise.resolve();
     }
 
     // A delta applies only on top of the revision it was made from.
     function applyPathIndexDelta(delta) {
         if (!delta || typeof delta !== 'object') return;
         if (_pathIndexSync || delta.base !== _pathIndexRevision) {
-            _resyncPathIndex();
+            _pathIndexWentStale();
             return;
         }
         var upsert = (delta.upsert && typeof delta.upsert === 'object') ? delta.upsert : {};
@@ -214,14 +239,36 @@ var PeersCache = (function() {
 
     function syncPathIndex(revision) {
         if (typeof revision !== 'number' || revision === _pathIndexRevision) return;
-        _resyncPathIndex();
+        _pathIndexWentStale();
     }
 
     function clearPathIndex() {
         _pathIndex = Object.create(null);
         _pathIndexRevision = null;
+        _pathIndexStale = true;
         _notify();
     }
+
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('visibilitychange', function() {
+            if (_pathIndexStale && _windowVisible()) _resyncPathIndex();
+        });
+    }
+
+    // Presence ages with time alone: a hidden window re-tiers once it shows again.
+    var _retierPending = false;
+    function _retier() {
+        if (window.RS && typeof RS.windowShown === 'function' && !RS.windowShown()) {
+            _retierPending = true;
+            return;
+        }
+        _notify();
+    }
+    window.addEventListener('rs-window-shown', function() {
+        if (!_retierPending) return;
+        _retierPending = false;
+        _notify();
+    });
 
     function _notify() {
         _enrichedCache = null;
@@ -280,7 +327,7 @@ var PeersCache = (function() {
                 _initialized = true;
                 _loadFailed = false;
                 if (!_retierTimer) {
-                    _retierTimer = setInterval(_notify, RETIER_INTERVAL_MS);
+                    _retierTimer = setInterval(_retier, RETIER_INTERVAL_MS);
                 }
                 _notify();
             })
@@ -368,7 +415,7 @@ var PeersCache = (function() {
         _initPromise = null;
         _loadFailed = false;
         if (!_retierTimer) {
-            _retierTimer = setInterval(_notify, RETIER_INTERVAL_MS);
+            _retierTimer = setInterval(_retier, RETIER_INTERVAL_MS);
         }
         _notify();
     }
@@ -379,6 +426,9 @@ var PeersCache = (function() {
         _cache = Object.create(null);
         _initialized = false;
         _initPromise = null;
+        _pathIndex = Object.create(null);
+        _pathIndexRevision = null;
+        _pathIndexStale = true;
         _notify();
     }
 
@@ -492,15 +542,11 @@ var PeersCache = (function() {
         return ta - tb;
     }
 
-    // Cache rows overlaid with the live path index. `path_table` is capped for
-    // render cost; the path index covers the full route set once synced.
-    // Same row shape as connections.js/lxmf.js/health.js expect.
+    // Cache rows overlaid with the path index, which covers the full route set
+    // once read. Same row shape as lxmf.js/health.js expect.
     function enriched() {
         var pathIndex = _pathIndexRevision !== null ? _pathIndex : null;
-        var pathTable = (typeof lastStats !== 'undefined' && lastStats && Array.isArray(lastStats.path_table))
-            ? lastStats.path_table
-            : null;
-        if (_enrichedCache && _enrichedPathTable === pathTable && _enrichedPathIndex === pathIndex) {
+        if (_enrichedCache && _enrichedPathIndex === pathIndex) {
             return _enrichedCache;
         }
         var entries = getAll();
@@ -509,11 +555,6 @@ var PeersCache = (function() {
         if (pathIndex) {
             for (var h in pathIndex) {
                 if (Object.prototype.hasOwnProperty.call(pathIndex, h)) pathLookup[h] = pathIndex[h];
-            }
-        } else if (pathTable) {
-            for (var i = 0; i < pathTable.length; i++) {
-                var p = pathTable[i];
-                if (p && p.hash) pathLookup[p.hash] = p;
             }
         }
         var out = new Array(entries.length);
@@ -581,7 +622,6 @@ var PeersCache = (function() {
             };
         }
         _enrichedCache = out;
-        _enrichedPathTable = pathTable;
         _enrichedPathIndex = pathIndex;
         return out;
     }
@@ -607,6 +647,7 @@ var PeersCache = (function() {
         enriched: enriched,
         applyPathIndexDelta: applyPathIndexDelta,
         syncPathIndex: syncPathIndex,
+        refreshPathIndex: refreshPathIndex,
         clearPathIndex: clearPathIndex,
         compareByLastSeen: compareByLastSeen,
         isInitialized: isInitialized,

@@ -396,7 +396,7 @@
             !(typeof isCompactLayout === 'function' && isCompactLayout());
         var unread = s.unread > 0 && !_isViewingSession(s.game_id);
         var appId = _appId(s);
-        return '<li><button type="button" class="ui-row' + (unread ? ' is-unread' : '') + '"' +
+        return '<li data-key="' + escapeHtml(s.game_id) + '"><button type="button" class="ui-row' + (unread ? ' is-unread' : '') + '"' +
             (isSelected ? ' aria-current="true"' : '') + ' data-session-id="' + escapeHtml(s.game_id) + '">' +
             _thumb(appId) +
             '<span class="ui-row-main">' +
@@ -426,24 +426,24 @@
 
         if (first) {
             // Desktop keeps one quiet line here (the landing fills the detail); a phone shows the landing itself.
-            container.innerHTML =
-                '<div class="ui-empty ui-empty--quiet ui-desk-only"><h3 class="ui-empty-title">No games yet</h3>' +
+            RS.kit.morph(container,
+                '<div class="ui-empty ui-empty--quiet ui-empty--center ui-desk-only"><h3 class="ui-empty-title">No games yet</h3>' +
                     '<p class="ui-empty-body">Games you start or are challenged to show here.</p></div>' +
-                '<div class="ui-phone-only">' + _renderLanding(true, true) + '</div>';
+                '<div class="ui-phone-only">' + _renderLanding(true, true) + '</div>');
             _bindNewGameTriggers(container);
             return;
         }
 
         var filtered = _filterSessions();
         if (filtered.length === 0) {
-            container.innerHTML = '<div class="ui-empty ui-empty--quiet"><h3 class="ui-empty-title">' +
-                escapeHtml(_emptyFilterTitle()) + '</h3></div>';
+            RS.kit.morph(container, '<div class="ui-empty ui-empty--quiet ui-empty--center"><h3 class="ui-empty-title">' +
+                escapeHtml(_emptyFilterTitle()) + '</h3></div>');
             return;
         }
 
         var html = '<ul class="ui-list">';
         for (var i = 0; i < filtered.length; i++) html += _sessionRow(filtered[i]);
-        container.innerHTML = html + '</ul>';
+        RS.kit.morph(container, html + '</ul>');
 
         var rows = container.querySelectorAll('.ui-row[data-session-id]');
         for (var j = 0; j < rows.length; j++) {
@@ -458,18 +458,22 @@
         return 'No games yet';
     }
 
+    // Rows outlive a refresh, so each is bound once (and gets its hold once it can be removed).
     function _bindSessionRow(row) {
         var sessionId = row.getAttribute('data-session-id');
 
-        row.addEventListener('click', function() {
-            selectSession(sessionId);
-        });
+        if (!row._rsBound) {
+            row._rsBound = true;
+            row.addEventListener('click', function() {
+                selectSession(sessionId);
+            });
+        }
 
-        if (isMobile() && _canDeleteSession(_findSession(sessionId))) {
+        if (isMobile() && !row._rsHold && _canDeleteSession(_findSession(sessionId))) {
+            row._rsHold = true;
             var firedRecently = false;
             RS.gestures.attachLongPress(row, {
                 duration: RS.gestures.LONG_PRESS_GAMES_ROW_MS,
-                moveCancelPx: RS.gestures.LONG_PRESS_MOVE_CANCEL_PX,
                 hapticStages: [{ at: 1.0, level: 'medium' }],
                 onFire: function() {
                     firedRecently = true;
@@ -654,6 +658,8 @@
     function _bindNewGameTriggers(root) {
         var triggers = root.querySelectorAll('[data-new-game]');
         for (var i = 0; i < triggers.length; i++) {
+            if (triggers[i]._rsBound) continue;
+            triggers[i]._rsBound = true;
             triggers[i].addEventListener('click', function() {
                 openNewGame({
                     gameId: this.getAttribute('data-new-game') || null,
@@ -663,6 +669,8 @@
         }
         var opens = root.querySelectorAll('[data-open-session]');
         for (var j = 0; j < opens.length; j++) {
+            if (opens[j]._rsBound) continue;
+            opens[j]._rsBound = true;
             opens[j].addEventListener('click', function() {
                 selectSession(this.getAttribute('data-open-session'));
             });
@@ -915,7 +923,8 @@
         if (!session) {
             panel.removeAttribute('data-game');
             panel.classList.remove('is-game');
-            panel.innerHTML = _renderLanding(_allSessions.length === 0, false);
+            panel._rsRendered = null;
+            RS.kit.morph(panel, _renderLanding(_allSessions.length === 0, false));
             _bindNewGameTriggers(panel);
             return;
         }
@@ -941,6 +950,13 @@
                 '<h3 class="ui-empty-title">This game needs a newer Ratspeak</h3>' +
                 '<p class="ui-empty-body">Update Ratspeak to play ' + escapeHtml(_gameName(appId)) + '.</p></div></div>';
         }
+        // An update that changes nothing here leaves the board as it is, so a tap on a cell lands. Its handlers
+        // close over the session, so a changed board is drawn and bound anew; direct changes clear the record.
+        if (panel._rsRendered === html && panel.childElementCount) {
+            _presentEnding(session);
+            return;
+        }
+        panel._rsRendered = html;
         panel.innerHTML = html;
 
         // Recent cell keeps its animation class across re-renders.
@@ -952,7 +968,7 @@
         var backBtn = panel.querySelector('.games-back-btn');
         if (backBtn) {
             backBtn.addEventListener('click', function() {
-                RS.viewStack.pop();
+                RS.viewStack.back();
             });
         }
 
@@ -960,6 +976,7 @@
         if (resendBtn) {
             resendBtn.addEventListener('click', function() {
                 if (typeof haptic === 'function') haptic('selection');
+                panel._rsRendered = null;
                 resendBtn.disabled = true;
                 resendBtn.textContent = 'Resending…';
                 session.delivery_state = 'sending';
@@ -1762,6 +1779,8 @@
     // Loading: a spinner first, and the label says what is happening.
     function _setBusy(btn, label) {
         if (!btn) return;
+        var detail = document.getElementById('games-detail');
+        if (detail && detail.contains(btn)) detail._rsRendered = null;
         btn.disabled = true;
         btn.setAttribute('aria-busy', 'true');
         btn.innerHTML = '<span class="ui-spin"></span>' + escapeHtml(label);
@@ -2372,8 +2391,8 @@
         }
 
         // Foreground updates use an in-app action when this board is not
-        // visible. Background browser updates use only the OS fallback; Tauri
-        // background notifications are owned by the runtime.
+        // visible. Background browser updates use only the OS fallback; in
+        // Tauri the app's native side posts background alerts (alerts.rs).
         var movedSinceLast = prev &&
             _sessionValue(record, 'move_count', null) !==
             _sessionValue(prev, 'move_count', null);

@@ -26,8 +26,16 @@ For commercial licensing inquiries, contact license@unsigned.io
 Because of those terms, any build of Ratspeak that includes rsLXST is
 non-commercial, and no derivative of rsLXST or use of it outside Ratspeak is
 permitted. The Reticulum License's permission to sell covers the rest of the
-software; no builds or software outside of Ratspeak-owned projects are allowed
-to utilize rsLXST in any form.
+software; a build meant for sale or for use outside Ratspeak has to leave the
+LXST component out (the lxst-voice feature) or carry a license from its author.
+
+Ratspeak's Android and iOS builds and the desktop installers include Ratspeak
+Core's bridge. Its ratspeak-bridge and ratspeak-bridge-runtime crates are not
+under the Reticulum License. They are licensed under the PolyForm
+Noncommercial License 1.0.0 (https://polyformproject.org/licenses/noncommercial/1.0.0),
+in each crate's LICENSE.md in Ratspeak Core's source. For commercial licensing, contact mail@ratspeak.org.
+
+Required Notice: Copyright (c) 2026 Ratspeak LLC (https://ratspeak.org)
 
 The Reticulum License text follows. Its conditions apply to Ratspeak as
 distributed.

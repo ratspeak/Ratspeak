@@ -225,6 +225,8 @@
        Android injects --sat/--sab via evaluateJavascript; desktop falls back to 0. */
     --sat: env(safe-area-inset-top, 0px);
     --sab: env(safe-area-inset-bottom, 0px);
+    /* The phone tab bar above the bottom inset: 50 on iPhone, as the system bar's 49 pt. */
+    --tabbar-h: 62px;
     --sal: env(safe-area-inset-left, 0px);
     --sar: env(safe-area-inset-right, 0px);
 
@@ -697,3 +699,4 @@
         --radius-bubble-tail: var(--radius-sm);
     }
 }
+html[data-keyboard-platform="ios"] { --tabbar-h: 50px; }

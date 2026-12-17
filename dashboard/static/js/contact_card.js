@@ -766,6 +766,17 @@ z`,
 
     function saveQrBlob(blob, fileName, shareTitle) {
         shareTitle = shareTitle || 'Ratspeak Contact Card';
+        // Android's WebView cannot share files; its window hands them to the share sheet.
+        if (window.RatspeakAndroid && typeof window.RatspeakAndroid.shareImage === 'function') {
+            return blob.arrayBuffer().then(function(buf) {
+                var bytes = new Uint8Array(buf);
+                var binary = '';
+                for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+                // The sheet only opened; the user may still back out of it.
+                if (window.RatspeakAndroid.shareImage(fileName, btoa(binary), shareTitle)) return 'share_sheet';
+                throw new Error('Could not open the share sheet');
+            });
+        }
         if (window.File && navigator.canShare && navigator.share) {
             try {
                 var file = new File([blob], fileName, { type: 'image/png' });
@@ -812,7 +823,7 @@ z`,
         return shell;
     }
 
-    function showIdentityShareScreen(identityHash) {
+    function showIdentityShareScreen(identityHash, opts) {
         if (document.querySelector('.contact-card-dialog')) return;
         var closed = false;
         var loadGeneration = 0;
@@ -823,7 +834,10 @@ z`,
             body: '',
             foot: '<button type="button" class="ui-btn ui-btn--primary" id="contact-share-qr" disabled>' +
                 RS.kit.icon(phone ? 'qr' : 'download') + (phone ? 'Share QR code' : 'Save image') + '</button>',
-            onClose: function() { closed = true; }
+            onClose: function() {
+                closed = true;
+                if (opts && typeof opts.onClose === 'function') opts.onClose();
+            }
         });
         var body = built.body;
         var foot = built.foot;
@@ -895,7 +909,7 @@ z`,
                     return saveQrBlob(blob, formats[format].file);
                 }).then(function(method) {
                     if (method === 'share') showToast('QR code shared', 'toast-success', 2500);
-                    else showToast('QR image saved', 'toast-success', 2500);
+                    else if (method !== 'share_sheet') showToast('QR image saved', 'toast-success', 2500);
                 }).catch(function(err) {
                     showToast(err && err.message ? err.message : 'Could not share QR', 'toast-error', 3000);
                 });
@@ -1202,13 +1216,13 @@ z`,
             var nameInput = parent.querySelector('#contact-scan-name');
             var name = nameInput ? nameInput.value.trim() : '';
             btn.disabled = true;
+            // The host's contact_added event says it, by name.
             RS.invoke('import_contact_card', { payload: payload }).then(function() {
                 // The card's own name is saved with it; an edited name replaces it.
                 if (name !== (card.display_name || '')) {
                     return RS.invokeOrToast('add_contact', { args: { hash: card.lxmf_hash, display_name: name || null } }, 'Could not save the name');
                 }
             }).then(function() {
-                showToast('Contact added', 'toast-success', 3000);
                 closeAll();
             }).catch(function(err) {
                 btn.disabled = false;
@@ -1254,7 +1268,10 @@ z`,
             foot: '<button type="button" class="ui-btn ui-btn--quiet" id="contact-scan-live" hidden>' + RS.kit.icon('eye') + 'Use camera</button>' +
                 '<button type="button" class="ui-btn ui-btn--quiet" id="contact-scan-paste" hidden>' + RS.kit.icon('clip') + 'Paste</button>' +
                 '<button type="button" class="ui-btn" id="contact-scan-file">' + RS.kit.icon('image') + 'Choose image</button>',
-            onClose: function() { stop(); }
+            onClose: function() {
+                stop();
+                if (typeof options.onClose === 'function') options.onClose();
+            }
         });
 
         var body = built.q('.qr-scan-body');
@@ -1324,7 +1341,7 @@ z`,
         function accept() {
             accepted = true;
             endPaste();
-            if (built.foot && !built.foot.querySelector('#contact-scan-add')) built.foot.hidden = true;
+            if (built.foot && !built.foot.querySelector('#contact-scan-add, [data-scan-keep]')) built.foot.hidden = true;
         }
 
         // Every close (the button, Escape, the scrim, native Back) stops the camera first.
@@ -1378,7 +1395,7 @@ z`,
                 if (stopped || accepted) return;
                 stopStream();
                 if (typeof options.onPreview === 'function') {
-                    options.onPreview(body, payload, preview, closeAll);
+                    options.onPreview(body, payload, preview, closeAll, built);
                 } else {
                     showScannedCardPreview(body, payload, preview, closeAll, built);
                 }
@@ -1666,7 +1683,7 @@ z`,
                         setFallbackReady(true);
                         setScannerMode('fallback');
                         setLiveButtonEnabled(true);
-                        status.textContent = 'Ratspeak needs camera access to scan. You can still choose an image.';
+                        status.textContent = options.cameraDeniedText || 'Ratspeak needs camera access to scan. You can still choose an image.';
                         return null;
                     }
                     var constraints = {
@@ -1841,7 +1858,12 @@ z`,
 
         var env = getScannerEnvironment();
         contactScanDiag('sheet_open', env || {});
-        if (env && env.platform === 'android' && env.prefer_live_scanner === false) {
+        if (RS.isWeb && RS.isWeb()) {
+            setFallbackReady(true);
+            setScannerMode('fallback');
+            liveButton.hidden = true;
+            status.textContent = 'Choose an image, or paste a QR image or link with your keyboard.';
+        } else if (env && env.platform === 'android' && env.prefer_live_scanner === false) {
             setFallbackReady(true);
             setScannerMode('fallback');
             setLiveButtonEnabled(true);

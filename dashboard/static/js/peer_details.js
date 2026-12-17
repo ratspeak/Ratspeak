@@ -16,6 +16,29 @@ function resolveLxmfAddress(value) {
 }
 function resolvedLxmfAddress(value) { return _lxmfAddressResolved[value] || null; }
 
+// Who the active identity blocked, by LXMF address, as `api_blocked_contacts` lists them and the
+// block events change them: About, the person sheet and Settings' list offer Block or Unblock alike.
+var blockedPeople = (function() {
+    var byHash = Object.create(null);
+    return {
+        apply: function(list) {
+            byHash = Object.create(null);
+            (Array.isArray(list) ? list : []).forEach(function(entry) { if (entry && entry.hash) byHash[entry.hash] = entry; });
+        },
+        add: function(entry) {
+            if (entry && entry.hash) byHash[entry.hash] = Object.assign({}, byHash[entry.hash], entry);
+        },
+        remove: function(hash) {
+            var entry = byHash[hash] || null;
+            delete byHash[hash];
+            return entry;
+        },
+        get: function(hash) { return byHash[hash] || null; },
+        has: function(hash) { return !!byHash[hash]; },
+        clear: function() { byHash = Object.create(null); }
+    };
+})();
+
 // The person a hash names: the peer row (live route, heard times) and the saved contact.
 function personModel(hash) {
     var peer = null, contact = null;
@@ -36,6 +59,7 @@ function personModel(hash) {
         peer: peer,
         contact: contact,
         isContact: !!contact || !!(peer && peer.is_contact),
+        blocked: blockedPeople.has(hash),
         name: name,
         lastSeen: peer && peer.last_seen != null ? peer.last_seen : (contact ? contact.last_seen || null : null),
         firstSeen: peer && peer.first_seen != null ? peer.first_seen : (contact ? contact.first_seen || null : null),
@@ -47,10 +71,27 @@ function personModel(hash) {
 
 var PERSON_CONNECTION_KINDS = { lora: 'Radio', ble: 'Bluetooth', tcp: 'Internet', host: 'Internet', local: 'Local' };
 
-// Radio, Internet, Bluetooth, or Local: the kind of connection an interface name belongs to.
-// The live row's type decides, then the saved entry, then the name.
+var PERSON_INTERFACE_TYPE_KINDS = {
+    tcp_client: 'Internet', backbone_client: 'Internet', tcp_server: 'Internet', backbone_server: 'Internet',
+    auto: 'Local', rnode: 'Radio', ble_peer: 'Bluetooth'
+};
+
+// Ratspeak Core's type for each running interface (`network_status.interface_types`, keyed by the
+// name a path carries; a spawned one takes its listener's type), or null before a status has it.
+function _personInterfaceTypes() {
+    var shell = typeof RS !== 'undefined' && RS.netShell;
+    var status = shell && typeof shell.status === 'function' ? shell.status() : null;
+    var types = status && status.interface_types;
+    return types && typeof types === 'object' ? types : null;
+}
+
+// Radio, Internet, Bluetooth, or Local: the kind of connection an interface name belongs to. Once
+// the network's status names the types, that decides; before it, the live row, the saved entry and
+// the name stand in.
 function personConnectionKind(name) {
     if (!name) return '';
+    var types = _personInterfaceTypes();
+    if (types) return PERSON_INTERFACE_TYPE_KINDS[types[name]] || '';
     var stats = (typeof lastStats !== 'undefined' && lastStats && lastStats.interface_stats && Array.isArray(lastStats.interface_stats.interfaces))
         ? lastStats.interface_stats.interfaces : [];
     for (var i = 0; i < stats.length; i++) {
@@ -61,6 +102,8 @@ function personConnectionKind(name) {
     var record = typeof getConfiguredInterfaceRecord === 'function' ? getConfiguredInterfaceRecord(name) : null;
     var saved = record && typeof interfaceSectionForConfigType === 'function' ? PERSON_CONNECTION_KINDS[interfaceSectionForConfigType(record.ifaceType)] : '';
     if (saved) return saved;
+    saved = _personSavedConnectionKind(name);
+    if (saved) return saved;
     var lower = String(name).toLowerCase();
     if (/^(ble[ _]?peer|ble mesh|bluetooth peer)/.test(lower)) return 'Bluetooth';
     if (/rnode|^(kiss|ax25|lora|androidusb|android_usb)/.test(lower)) return 'Radio';
@@ -69,9 +112,24 @@ function personConnectionKind(name) {
     return '';
 }
 
+// Ratspeak Core's connections, as its last `network_status` listed them (net_status.js).
+function _personSavedConnectionKind(name) {
+    var status = window.RS && RS.netShell ? RS.netShell.status() : null;
+    var ways = status && Array.isArray(status.ways) ? status.ways : [];
+    for (var w = 0; w < ways.length; w++) {
+        var items = ways[w] && Array.isArray(ways[w].items) ? ways[w].items : [];
+        for (var i = 0; i < items.length; i++) {
+            if (items[i] && items[i].name === name) return PERSON_CONNECTION_KINDS[ways[w].kind] || '';
+        }
+    }
+    return '';
+}
+
 // The connection's own name, with Bluetooth Peer's internal names read as the product name.
 function personConnectionName(name) {
     if (!name) return '';
+    var types = _personInterfaceTypes();
+    if (types) return types[name] === 'ble_peer' ? 'Bluetooth Peer' : String(name);
     return /^(ble[ _]?peer|ble mesh)/i.test(String(name)) ? 'Bluetooth Peer' : String(name);
 }
 
@@ -168,7 +226,9 @@ function personRelationHtml(model) {
         (model.isContact
             ? '<button type="button" class="ui-menu-item" data-person-action="remove">' + RS.kit.icon('user-minus') + '<span class="lbl">Remove from contacts</span></button>'
             : '<button type="button" class="ui-menu-item" data-person-action="add">' + RS.kit.icon('user-plus') + '<span class="lbl">Add to contacts</span></button>') +
-        '<button type="button" class="ui-menu-item ui-menu-item--danger" data-person-action="block">' + RS.kit.icon('ban') + '<span class="lbl">Block</span></button>' +
+        (model.blocked
+            ? '<button type="button" class="ui-menu-item" data-person-action="unblock">' + RS.kit.icon('ban') + '<span class="lbl">Unblock</span></button>'
+            : '<button type="button" class="ui-menu-item ui-menu-item--danger" data-person-action="block">' + RS.kit.icon('ban') + '<span class="lbl">Block</span></button>') +
     '</div>';
 }
 
@@ -250,6 +310,7 @@ function wirePersonActions(root, model, idPrefix, opts) {
             if (action === 'add') openAddContactDialog({ hash: hash });
             else if (action === 'remove') peerConfirmRemoveContact(hash, label);
             else if (action === 'block') peerConfirmBlock(hash, label, opts.onBlocked);
+            else if (action === 'unblock') peerUnblock(hash, model.name);
         });
     });
 }
@@ -489,12 +550,14 @@ function _peerActionRowHtml(action, label, icon, danger) {
     '</button>';
 }
 
-function peerActionRowsHtml(isContact) {
+function peerActionRowsHtml(isContact, blocked) {
     return '<div class="peer-action-rows">' +
         (isContact
             ? _peerActionRowHtml('remove', 'Remove from contacts', PEER_ICON_REMOVE, false)
             : _peerActionRowHtml('add', 'Add to contacts', PEER_ICON_ADD, false)) +
-        _peerActionRowHtml('block', 'Block', PEER_ICON_BLOCK, true) +
+        (blocked
+            ? _peerActionRowHtml('unblock', 'Unblock', PEER_ICON_BLOCK, false)
+            : _peerActionRowHtml('block', 'Block', PEER_ICON_BLOCK, true)) +
     '</div>';
 }
 
@@ -511,22 +574,46 @@ function peerConfirmRemoveContact(hash, name) {
 
 function peerConfirmBlock(hash, name, onBlocked) {
     rsConfirmWithCheckbox({
+        hideCheckbox: RS.isWeb && RS.isWeb(),
         message: 'Block "' + name + '"? They won\'t appear in your peers list and their messages will be hidden.',
         danger: true,
         confirmText: 'Block',
         checkboxLabel: 'Also block at the network layer (drop their packets entirely)',
-        checkboxHelp: 'Stops their messages from reaching this device at all, instead of just hiding them. Useful for relay nodes. This affects all accounts on this device.',
+        checkboxHelp: 'Stops their messages from reaching this device at all, instead of just hiding them. Useful for noisy transport nodes. This affects all identities on this device.',
         defaultChecked: false
     }).then(function(result) {
         if (!result.confirmed) return;
-        RS.invokeOrToast('block_contact', { args: { hash: hash, escalate_to_blackhole: result.checked } }, 'Could not block contact')
-            .then(function(resp) {
-                if (resp && resp.blackhole_pending && typeof showToast === 'function') {
-                    showToast('Blocked. Network filtering starts after their next announce.', 'toast-warning', 5000);
-                }
-            });
+        // The host's contact_blocked says it happened (lxmf.js), once.
+        RS.invokeOrToast('block_contact', { args: { hash: hash, escalate_to_blackhole: result.checked } }, 'Could not block contact');
         if (typeof onBlocked === 'function') onBlocked();
     });
+}
+
+// Unblock, from Settings' list, About or the person sheet: a network block asks whether it goes too.
+// Resolves true once the host unblocked; its contact_unblocked shows the one toast (lxmf.js).
+function peerUnblock(hash, name) {
+    var entry = blockedPeople.get(hash) || { hash: hash };
+    var label = name || entry.display_name || shortHash(hash, 8, 4);
+    function send(args) {
+        return RS.invoke('unblock_contact', { args: args }).then(function() { return true; }, function() {
+            showToast('Could not unblock ' + label, 'toast-error', 3000);
+            return false;
+        });
+    }
+    if (!(RS.isWeb && RS.isWeb()) && (entry.is_network_blocked || entry.is_blackhole_pending) && typeof rsConfirmWithCheckbox === 'function') {
+        return rsConfirmWithCheckbox({
+            message: 'Unblock ' + label + '?',
+            confirmText: 'Unblock',
+            checkboxLabel: 'Also remove the network block',
+            checkboxHelp: entry.is_blackhole_pending
+                ? 'Removes the queued network block, which hasn’t started yet. Clear this to leave it queued.'
+                : 'Stops dropping their packets on the network. Clear this to keep the network block.',
+            defaultChecked: true
+        }).then(function(result) {
+            return result.confirmed ? send({ hash: hash, also_remove_blackhole: result.checked }) : false;
+        });
+    }
+    return send({ hash: hash });
 }
 
 // opts: { name (display name, empty when none), before (runs first, e.g. closes the sheet), onBlocked }
@@ -541,6 +628,7 @@ function wirePeerActionRows(root, hash, opts) {
             if (action === 'add') peerPromptAddContact(hash, opts.name);
             else if (action === 'remove') peerConfirmRemoveContact(hash, label);
             else if (action === 'block') peerConfirmBlock(hash, label, opts.onBlocked);
+            else if (action === 'unblock') peerUnblock(hash, opts.name);
         });
     });
 }

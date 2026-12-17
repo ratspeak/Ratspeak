@@ -4825,10 +4825,11 @@ You may have it installed on another user account, but it is not available for t
 
   if let Some(navigation_handler) = pending.navigation_handler {
     webview_builder = webview_builder.with_navigation_handler(move |url| {
+      // A URL the handler cannot see is one it cannot allow.
       url
         .parse()
         .map(|url| navigation_handler(&url))
-        .unwrap_or(true)
+        .unwrap_or(false)
     });
   }
 

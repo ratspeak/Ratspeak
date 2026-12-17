@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -13,10 +13,11 @@ import {
   loadDependencySet,
   releaseNotesFromChangelog,
   validateDependencySet,
-  verifyComponentIntegrationTag,
   verifyImmutableActions,
   verifyLocalComponents,
+  verifyNetworkSiblingPins,
   verifyProductSurfaces,
+  verifyPublishedComponents,
   verifyReleaseRef,
   withTemporaryDirectory,
 } from "./source-integrity.mjs";
@@ -26,6 +27,14 @@ test("published notes retain the current release's headings and complete wording
   const changelog = `# Changelog\n\n## [Unreleased]\n\n## [1.0.33] - 2026-09-24\n\n${body}\n\n## [1.0.32]\n\n- Historical copy.\n`;
   assert.equal(releaseNotesFromChangelog(changelog, "1.0.33"), `## v1.0.33\n\n${body}\n`);
   assert.throws(() => releaseNotesFromChangelog(changelog, "1.0.34"), /missing/);
+});
+
+test("published notes may open with one plain paragraph", () => {
+  const body = "Read this first.\n\n### Added\n\n- A feature.";
+  assert.equal(releaseNotesFromChangelog(`## [2.0.0]\n\n${body}\n`, "2.0.0"), `## v2.0.0\n\n${body}\n`);
+  for (const lead of ["- A list item.", "One.\n\nTwo.", "#### A heading"]) {
+    assert.throws(() => releaseNotesFromChangelog(`## [2.0.0]\n\n${lead}\n\n### Added\n\n- A feature.\n`, "2.0.0"));
+  }
 });
 
 test("published notes reject flat lists and drift from the documented section order", () => {
@@ -74,9 +83,6 @@ test("dependency-set schema rejects source and platform identity drift", () => {
 
   const letteredDisplay = structuredClone(set);
   letteredDisplay.product.displayVersion = `${letteredDisplay.product.marketingVersion}a`;
-  for (const component of letteredDisplay.components) {
-    component.integrationTag = `ratspeak-v${letteredDisplay.product.displayVersion}`;
-  }
   assert.doesNotThrow(() => validateDependencySet(letteredDisplay));
 
   const reusedBuild = structuredClone(set);
@@ -102,22 +108,36 @@ test("dependency-set schema rejects source and platform identity drift", () => {
     androidVersionCode: 1000043,
     iosBundleVersion: "1000043",
   };
-  for (const component of futureRelease.components) {
-    component.integrationTag = null;
-  }
-  assert.throws(
-    () => validateDependencySet(futureRelease),
-    /integrationTag must be ratspeak-v1.0.29/,
-  );
-  for (const component of futureRelease.components) {
-    component.integrationTag = "ratspeak-v1.0.29";
-  }
   assert.doesNotThrow(() => validateDependencySet(futureRelease));
-  futureRelease.components[0].integrationTag = "ratspeak-v1.0.29-wrong";
+  // A component is its exact commit; the retired integration-tag alias is refused.
+  futureRelease.components[0].integrationTag = "ratspeak-v1.0.29";
   assert.throws(
     () => validateDependencySet(futureRelease),
-    /integrationTag must be exactly ratspeak-v1.0.29/,
+    /unexpected component field integrationTag/,
   );
+});
+
+test("the messenger pins Ratspeak Core by commit on the same sibling commits", () => {
+  const set = loadDependencySet();
+  const network = set.components.find((component) => component.id === "ratspeak-core");
+  assert.equal("integrationTag" in network, false);
+
+  const retagged = structuredClone(set);
+  retagged.components.find((component) => component.id === "ratspeak-core").integrationTag = `v${network.version}`;
+  assert.throws(() => validateDependencySet(retagged), /unexpected component field integrationTag/);
+
+  const missing = structuredClone(set);
+  missing.components = missing.components.filter((component) => component.id !== "ratspeak-core");
+  assert.throws(() => validateDependencySet(missing), /each unique required id/);
+
+  const networkSet = { components: set.components.filter((component) => component.id !== "ratspeak-core") };
+  assert.doesNotThrow(() => verifyNetworkSiblingPins(set, networkSet));
+  const drifted = structuredClone(networkSet);
+  drifted.components.find((component) => component.id === "rslxmf").commit = "0".repeat(40);
+  assert.throws(() => verifyNetworkSiblingPins(set, drifted), /rsLXMF pin in Ratspeak Core/);
+
+  assert.match(githubOutputs(set), new RegExp(`^ratspeak_core_ref=${network.commit}$`, "m"));
+  assert.match(githubOutputs(set), new RegExp(`^ratspeak_core_version=${network.version}$`, "m"));
 });
 
 test("immutable-action guard scans named and anonymous workflow steps", () => {
@@ -141,63 +161,11 @@ test("dependency set aligns product and exact local component sources", () => {
   verifyLocalComponents(set);
 });
 
-test("integration aliases must be annotated tags at the exact component commit", () => {
-  withTemporaryDirectory((directory) => {
-    execFileSync("git", ["init", "--quiet"], { cwd: directory });
-    execFileSync("git", ["config", "user.name", "Ratspeak release test"], { cwd: directory });
-    execFileSync("git", ["config", "user.email", "release-test@ratspeak.invalid"], {
-      cwd: directory,
-    });
-    writeFileSync(join(directory, "source.txt"), "first\n");
-    execFileSync("git", ["add", "source.txt"], { cwd: directory });
-    execFileSync("git", ["commit", "--quiet", "-m", "first"], { cwd: directory });
-    const first = execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: directory,
-      encoding: "utf8",
-    }).trim();
-    const component = {
-      name: "fixture",
-      commit: first,
-      integrationTag: "ratspeak-v1.0.29",
-    };
-
-    assert.throws(
-      () => verifyComponentIntegrationTag(component, directory),
-      /does not resolve/,
-    );
-
-    execFileSync("git", ["tag", "ratspeak-v1.0.29"], { cwd: directory });
-    assert.throws(
-      () => verifyComponentIntegrationTag(component, directory),
-      /integration tag type/,
-    );
-
-    execFileSync("git", ["tag", "-d", "ratspeak-v1.0.29"], { cwd: directory });
-    execFileSync("git", ["tag", "-a", "ratspeak-v1.0.29", "-m", "compatibility"], {
-      cwd: directory,
-    });
-    assert.doesNotThrow(() => verifyComponentIntegrationTag(component, directory));
-
-    writeFileSync(join(directory, "source.txt"), "second\n");
-    execFileSync("git", ["add", "source.txt"], { cwd: directory });
-    execFileSync("git", ["commit", "--quiet", "-m", "second"], { cwd: directory });
-    component.commit = execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: directory,
-      encoding: "utf8",
-    }).trim();
-    assert.throws(
-      () => verifyComponentIntegrationTag(component, directory),
-      /integration tag: expected/,
-    );
-  });
-});
-
-test("GitHub outputs contain exact commits instead of integration tags", () => {
+test("GitHub outputs contain exact commits", () => {
   const set = loadDependencySet();
   const output = githubOutputs(set);
   for (const component of set.components) {
-    assert.match(output, new RegExp(`^${component.id}_ref=${component.commit}$`, "m"));
-    assert.doesNotMatch(output, new RegExp(`${component.integrationTag}$`, "m"));
+    assert.match(output, new RegExp(`^${component.id.replaceAll("-", "_")}_ref=${component.commit}$`, "m"));
   }
   assert.match(output, /^rust_toolchain=\d+\.\d+\.\d+$/m);
   assert.match(output, /^node_version=\d+\.\d+\.\d+$/m);
@@ -210,7 +178,29 @@ test("publishing requires the exact annotated display-version tag", () => {
   assert.throws(() => verifyReleaseRef(set, "v0.0.0"), /Ratspeak release ref/);
 });
 
-test("source BOM is deterministic and records both lockfile hashes", () => {
+test("a release requires each sibling pin to be its annotated v<version> tag", () => {
+  withTemporaryDirectory((directory) => {
+    const run = (...args) => execFileSync("git", args, { cwd: directory, encoding: "utf8" }).trim();
+    run("init", "-q");
+    run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one");
+    const tagged = run("rev-parse", "HEAD");
+    run("-c", "user.name=t", "-c", "user.email=t@example.com", "tag", "-a", "v1.2.3", "-m", "v1.2.3");
+    run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "two");
+    const untagged = run("rev-parse", "HEAD");
+    run("tag", "v1.2.4");
+    const set = (commit, version, id = "rsreticulum") => ({
+      components: [{ id, name: "rsReticulum", path: directory, commit, version }],
+    });
+    verifyPublishedComponents(set(tagged, "1.2.3"));
+    assert.throws(() => verifyPublishedComponents(set(untagged, "1.2.3")), /is not its v1\.2\.3 release/);
+    assert.throws(() => verifyPublishedComponents(set(untagged, "1.2.4")), /must be an annotated tag/);
+    assert.throws(() => verifyPublishedComponents(set(tagged, "9.9.9")), /v9\.9\.9 is not published/);
+    // Ratspeak Core is tagged after qualification.
+    verifyPublishedComponents(set(untagged, "9.9.9", "ratspeak-core"));
+  });
+});
+
+test("source BOM is deterministic and records every lockfile hash", () => {
   const set = loadDependencySet();
   assert.throws(
     () => generateBom(set, "v0.0.0", { requireClean: false }),
@@ -223,8 +213,8 @@ test("source BOM is deterministic and records both lockfile hashes", () => {
     first.product.ref === null || first.product.ref === `v${set.product.displayVersion}`,
     `unexpected exact product tag ${first.product.ref}`,
   );
-  assert.match(first.lockfiles["Cargo.lock"], /^[0-9a-f]{64}$/);
-  assert.match(first.lockfiles["src-tauri/Cargo.lock"], /^[0-9a-f]{64}$/);
+  assert.deepEqual(Object.keys(first.lockfiles), ["src-tauri/Cargo.lock", "crates/ratspeak-messenger/Cargo.lock", "android/alerts/Cargo.lock"]);
+  for (const hash of Object.values(first.lockfiles)) assert.match(hash, /^[0-9a-f]{64}$/);
   assert.deepEqual(first.product.androidArtifactTargets, ["aarch64", "armv7", "x86_64"]);
   assert.deepEqual(first.toolchains.declared, set.toolchains);
   assert.match(first.toolchains.observed.rustc, /^rustc \d+\.\d+\.\d+/);
@@ -251,13 +241,12 @@ test("final release artifact gate requires the exact complete checksummed source
     ["linux", [
       `Ratspeak-${releaseTag}-linux-amd64.deb`,
       `Ratspeak-${releaseTag}-linux-arm64.deb`,
-      `Ratspeak-${releaseTag}-linux-x86_64.AppImage`,
       `Ratspeak-${releaseTag}-linux-x86_64.rpm`,
+      `Ratspeak-${releaseTag}-linux-x86_64.AppImage`,
       `Ratspeak-${releaseTag}-linux-amd64-source-bom.json`,
       `Ratspeak-${releaseTag}-linux-arm64-source-bom.json`,
     ]],
     ["windows", [
-      `Ratspeak-${releaseTag}-windows-x64.msi`,
       `Ratspeak-${releaseTag}-windows-x64-setup.exe`,
       `Ratspeak-${releaseTag}-windows-source-bom.json`,
     ]],
@@ -277,7 +266,9 @@ test("final release artifact gate requires the exact complete checksummed source
   const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
   withTemporaryDirectory((directory) => {
-    const writeFixture = (bomRef, mutateBom = () => {}) => {
+    const sourceFiles = [`Ratspeak-${releaseTag}-source.tar.gz`, `Ratspeak-${releaseTag}-dependency-set.json`];
+    const dependencySetBytes = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../release/dependency-set.json"));
+    const writeFixture = (bomRef, mutateBom = () => {}, pins = dependencySetBytes) => {
       const fixtureBom = structuredClone(bom);
       fixtureBom.product.ref = bomRef;
       mutateBom(fixtureBom);
@@ -290,6 +281,16 @@ test("final release artifact gate requires the exact complete checksummed source
           checksums.push(`${sha256(bytes)}  ${name}`);
         }
         writeFileSync(join(directory, `checksums-${platform}.txt`), `${checksums.join("\n")}\n`);
+      }
+      // Only the promoted release carries the source archive and its pin file.
+      for (const name of [...sourceFiles, "checksums-source.txt"]) rmSync(join(directory, name), { force: true });
+      if (bomRef !== null) {
+        const checksums = sourceFiles.map((name) => {
+          const bytes = name.endsWith(".json") ? pins : `fixture:${name}\n`;
+          writeFileSync(join(directory, name), bytes);
+          return `${sha256(bytes)}  ${name}`;
+        });
+        writeFileSync(join(directory, "checksums-source.txt"), `${checksums.join("\n")}\n`);
       }
     };
 
@@ -310,8 +311,19 @@ test("final release artifact gate requires the exact complete checksummed source
       execFileSync(process.execPath, [script, directory, releaseTag], { stdio: "pipe" }),
     );
 
+    assert.throws(
+      () => execFileSync(process.execPath, [script, directory, releaseTag, "--qualification"], { stdio: "pipe" }),
+      /Command failed/,
+    );
+
+    writeFixture(releaseTag, () => {}, Buffer.from("{}\n"));
+    assert.throws(
+      () => execFileSync(process.execPath, [script, directory, releaseTag], { stdio: "pipe" }),
+      /Command failed/,
+    );
+
     writeFixture(releaseTag, (fixtureBom) => {
-      fixtureBom.components[0].integrationTag = "ratspeak-v0.0.0";
+      fixtureBom.components[0].commit = "0".repeat(40);
     });
     assert.throws(
       () => execFileSync(process.execPath, [script, directory, releaseTag], { stdio: "pipe" }),
@@ -419,5 +431,69 @@ node -e 'const fs = require("fs"); const value = JSON.parse(fs.readFileSync(proc
       resumedInvocations.split("\n").filter((line) => line.startsWith("stapler ")).length,
       4,
     );
+  });
+});
+
+test("macOS notarization signs in with a notarytool keychain profile instead of an Apple ID", () => {
+  const notarizer = join(dirname(fileURLToPath(import.meta.url)), "notarize-macos-dmgs.sh");
+
+  withTemporaryDirectory((directory) => {
+    const binDirectory = join(directory, "bin");
+    const invocationLog = join(directory, "xcrun.log");
+    const dmg = join(directory, "Ratspeak-v1.1.0-macos-arm64.dmg");
+    mkdirSync(binDirectory);
+    writeFileSync(dmg, "signed fixture\n");
+    const xcrun = `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "$MOCK_XCRUN_LOG"
+case "$1 $2" in
+  "notarytool submit") printf '{"id":"33333333-3333-3333-3333-333333333333"}\\n' ;;
+  "notarytool wait") printf '{"status":"Accepted"}\\n' ;;
+  "notarytool log") printf '{"status":"Accepted"}\\n' > "$4" ;;
+  stapler*) ;;
+  *) exit 2 ;;
+esac
+`;
+    const plutil = `#!/usr/bin/env bash
+set -euo pipefail
+node -e 'const fs = require("fs"); const value = JSON.parse(fs.readFileSync(process.argv[2], "utf8"))[process.argv[1]]; if (!value) process.exit(1); process.stdout.write(String(value));' "$2" "$6"
+`;
+    for (const [name, body] of [["xcrun", xcrun], ["plutil", plutil]]) {
+      writeFileSync(join(binDirectory, name), body);
+      chmodSync(join(binDirectory, name), 0o755);
+    }
+    const environment = {
+      ...process.env,
+      MOCK_XCRUN_LOG: invocationLog,
+      PATH: `${binDirectory}:${process.env.PATH}`,
+    };
+    for (const name of ["APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID", "NOTARY_KEYCHAIN_PROFILE"]) {
+      delete environment[name];
+    }
+
+    assert.throws(
+      () =>
+        execFileSync("bash", [notarizer, "submit", join(directory, "unauthenticated"), dmg], {
+          env: environment,
+          stdio: "pipe",
+        }),
+      /NOTARY_KEYCHAIN_PROFILE/,
+    );
+
+    execFileSync("bash", [notarizer, "submit", join(directory, "state"), dmg], {
+      env: { ...environment, NOTARY_KEYCHAIN_PROFILE: "ratspeak-notary" },
+      stdio: "pipe",
+    });
+    const calls = readFileSync(invocationLog, "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("notarytool "));
+    assert.deepEqual(
+      calls.map((line) => line.split(" ").slice(0, 2).join(" ")),
+      ["notarytool submit", "notarytool wait", "notarytool log"],
+    );
+    for (const call of calls) {
+      assert.match(call, /--keychain-profile ratspeak-notary/);
+      assert.doesNotMatch(call, /--apple-id|--password|--team-id/);
+    }
   });
 });

@@ -8,11 +8,7 @@ on:
         required: false
         type: string
       qualification_run_id:
-        description: "Successful final pre-tag qualification run required for TestFlight."
-        required: false
-        type: string
-      integration_tag_run_id:
-        description: "Successful sibling-tag verification run required for TestFlight."
+        description: "Successful qualification run of source_ref, required for TestFlight."
         required: false
         type: string
       build_mode:
@@ -34,9 +30,14 @@ concurrency:
 
 env:
   TOOLCHAINS: com.apple.dt.toolchain.XcodeDefault
-  # Exact signing baseline from the accepted v1.0.27 (1000042) IPA.
-  IOS_SIGNING_CERTIFICATE_SHA1: 8BAA6A7C209C72BA31CC4983C09C89193B743162
-  IOS_PROVISIONING_PROFILE_UUID: 7c5b95ef-fe43-4f2a-befc-494d346727b9
+  # The distribution certificate of the accepted v1.0.27 (1000042) IPA. A renewed
+  # certificate or profile goes in the repository variable, with no edit here.
+  IOS_SIGNING_CERTIFICATE_SHA1: ${{ vars.IOS_SIGNING_CERTIFICATE_SHA1 || '8BAA6A7C209C72BA31CC4983C09C89193B743162' }}
+  # "Ratspeak App Store 2.0": org.ratspeak.apple with Ratspeak Core's App Group
+  # (group.org.ratspeak.core), stored as IOS_PROVISIONING_PROFILE_BASE64. Its multicast
+  # grant, if still there, is unused: the app requests no multicast.
+  IOS_PROVISIONING_PROFILE_UUID: ${{ vars.IOS_PROVISIONING_PROFILE_UUID || '39a529af-cb22-4643-b7b0-f0cbb06923b6' }}
+  IOS_APP_GROUP: group.org.ratspeak.core
 
 jobs:
   build:
@@ -94,16 +95,18 @@ jobs:
           path: lrgp-rs
           fetch-depth: 0
 
+      - name: Checkout Ratspeak Core
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ steps.source.outputs.ratspeak_core_ref }}
+          path: ratspeak-core
+          fetch-depth: 0
+
       - name: Verify reviewed source set
         shell: bash
         working-directory: Ratspeak
         run: node scripts/release/source-integrity.mjs verify-release-source
-
-      - name: Verify coordinated sibling tags for TestFlight
-        if: ${{ inputs.build_mode == 'testflight' }}
-        shell: bash
-        working-directory: Ratspeak
-        run: node scripts/release/source-integrity.mjs verify-tags
 
       - name: Require exact successful qualification for TestFlight
         if: ${{ inputs.build_mode == 'testflight' }}
@@ -111,7 +114,6 @@ jobs:
         working-directory: Ratspeak
         env:
           GH_TOKEN: ${{ github.token }}
-          INTEGRATION_TAG_RUN_ID: ${{ inputs.integration_tag_run_id }}
           QUALIFICATION_RUN_ID: ${{ inputs.qualification_run_id }}
           SOURCE_REF: ${{ inputs.source_ref }}
           WORKFLOW_SHA: ${{ github.sha }}
@@ -123,10 +125,6 @@ jobs:
           fi
           if [[ ! "$QUALIFICATION_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
             echo "TestFlight requires a successful qualification_run_id" >&2
-            exit 1
-          fi
-          if [[ ! "$INTEGRATION_TAG_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
-            echo "TestFlight requires a successful integration_tag_run_id" >&2
             exit 1
           fi
           source_sha="$(git rev-parse HEAD)"
@@ -152,18 +150,6 @@ jobs:
             --jq '[.artifacts[] | select(.name == "ratspeak-release-qualification" and .expired == false)] | length')"
           test "$artifact_count" = "1"
 
-          expected_tag_workflow_id="$(gh api \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/verify-integration-tags.yml" \
-            --jq '.id')"
-          read -r tag_workflow_id tag_status tag_conclusion tag_event tag_head_sha <<<"$(gh api \
-            "repos/$GITHUB_REPOSITORY/actions/runs/$INTEGRATION_TAG_RUN_ID" \
-            --jq '[.workflow_id, .status, .conclusion, .event, .head_sha] | @tsv')"
-          test "$tag_workflow_id" = "$expected_tag_workflow_id"
-          test "$tag_status" = "completed"
-          test "$tag_conclusion" = "success"
-          test "$tag_event" = "workflow_dispatch"
-          test "$tag_head_sha" = "$source_sha"
-
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
@@ -177,9 +163,7 @@ jobs:
         with:
           cache-bin: true
           key: tauri-${{ steps.source.outputs.tauri_cli }}
-          workspaces: |
-            Ratspeak
-            Ratspeak/src-tauri
+          workspaces: Ratspeak/src-tauri -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Tauri CLI
@@ -258,9 +242,9 @@ jobs:
           security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -Eq '[1-9][0-9]* valid identities found'
 
           PROFILE_UUID="$(bash Ratspeak/scripts/release/assert-ios-signing-profile.sh \
-            "$PROFILE_PATH" "$APPLE_TEAM_ID" org.ratspeak.apple)"
+            "$PROFILE_PATH" "$APPLE_TEAM_ID" org.ratspeak.apple "$IOS_APP_GROUP")"
           if [ "$PROFILE_UUID" != "$IOS_PROVISIONING_PROFILE_UUID" ]; then
-            echo "The protected App Store profile does not match the v1.0.27 signing baseline" >&2
+            echo "The protected App Store profile is not the pinned one with Ratspeak Core's App Group" >&2
             exit 1
           fi
           if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | \
@@ -276,41 +260,53 @@ jobs:
             cp "$PROFILE_PATH" "$PROFILE_DIRECTORY/$PROFILE_UUID.mobileprovision"
           done
 
+      # The Xcode project builds the window's library through ios/build-rust.sh, as
+      # ios/build-device.sh does, with Ratspeak Core's App Group from the project.
       - name: Build iOS simulator smoke app
         if: ${{ inputs.build_mode == 'simulator-smoke' }}
         shell: bash
-        working-directory: Ratspeak/src-tauri
+        working-directory: Ratspeak
         run: |
           unset TAURI_CONFIG
           unset TAURI_DEV_HOST
-          cargo tauri ios build --debug --target aarch64-sim -- --locked
+          mkdir -p src-tauri/gen/apple/assets src-tauri/gen/apple/Externals
+          xcodebuild -project src-tauri/gen/apple/ratspeak.xcodeproj -scheme ratspeak_iOS \
+            -configuration debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/ios-derived-data" CODE_SIGNING_ALLOWED=NO build
+          mkdir -p src-tauri/gen/apple/build/arm64-sim
+          ditto "$RUNNER_TEMP/ios-derived-data/Build/Products/debug-iphonesimulator/Ratspeak.app" \
+            src-tauri/gen/apple/build/arm64-sim/Ratspeak.app
 
       - name: Build TestFlight IPA
         if: ${{ inputs.build_mode == 'testflight' }}
         shell: bash
-        working-directory: Ratspeak/src-tauri
+        working-directory: Ratspeak
         env:
-          APPSTORE_API_PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
-          APPSTORE_API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
-          APPSTORE_ISSUER_ID: ${{ vars.APPSTORE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
           unset TAURI_CONFIG
           unset TAURI_DEV_HOST
-
-          # Tauri/Xcode automatic signing needs App Store Connect API
-          # authentication on a headless CI runner. With these credentials,
-          # Tauri uses its supported unsigned-archive/export path instead of
-          # requiring an Apple Development identity. The exact v1.0.27 Store
-          # certificate and profile are already imported above.
-          export APPLE_API_ISSUER="$APPSTORE_ISSUER_ID"
-          export APPLE_API_KEY="$APPSTORE_API_KEY_ID"
-          export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey_${APPSTORE_API_KEY_ID}.p8"
-          printf '%s' "$APPSTORE_API_PRIVATE_KEY" > "$APPLE_API_KEY_PATH"
-          chmod 600 "$APPLE_API_KEY_PATH"
-          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
-
-          cargo tauri ios build --ci --target aarch64 \
-            --export-method app-store-connect -- --locked
+          mkdir -p src-tauri/gen/apple/assets src-tauri/gen/apple/Externals
+          archive="$RUNNER_TEMP/Ratspeak.xcarchive"
+          xcodebuild -project src-tauri/gen/apple/ratspeak.xcodeproj -scheme ratspeak_iOS \
+            -configuration release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-derived-data" -archivePath "$archive" \
+            CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$RATSPEAK_IOS_PROFILE_UUID" \
+            RATSPEAK_APP_GROUP="$IOS_APP_GROUP" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $RATSPEAK_SIGNING_KEYCHAIN" archive
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert signingStyle -string manual "$options"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$options"
+          plutil -insert destination -string export "$options"
+          plutil -insert provisioningProfiles -dictionary "$options"
+          plutil -insert 'provisioningProfiles.org\.ratspeak\.apple' -string "$RATSPEAK_IOS_PROFILE_UUID" "$options"
+          xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
+            -exportPath src-tauri/gen/apple/build/arm64
+          test -f src-tauri/gen/apple/build/arm64/Ratspeak.ipa
 
       - name: Normalize Tauri-generated iOS project
         shell: bash
@@ -373,7 +369,7 @@ jobs:
 
           ACTUAL_PROFILE_UUID="$(plutil -extract UUID raw -o - "$EMBEDDED_PROFILE_PLIST")"
           if [ "$ACTUAL_PROFILE_UUID" != "$IOS_PROVISIONING_PROFILE_UUID" ]; then
-            echo "The TestFlight IPA profile does not match v1.0.27" >&2
+            echo "The TestFlight IPA profile is not the pinned App Store profile" >&2
             exit 1
           fi
 

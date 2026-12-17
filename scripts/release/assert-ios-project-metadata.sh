@@ -54,7 +54,8 @@ expect_raw "$info_plist" CFBundleShortVersionString "$expected_version"
 expect_raw "$info_plist" CFBundleVersion "$expected_build"
 expect_raw "$info_plist" LSRequiresIPhoneOS true
 expect_raw "$info_plist" UILaunchStoryboardName LaunchScreen
-expect_json "$info_plist" CFBundleURLTypes '[{"CFBundleURLName":"ratspeak","CFBundleURLSchemes":["ratspeak","lxm"]}]'
+expect_raw "$info_plist" RatspeakAppGroup '$(RATSPEAK_APP_GROUP)'
+expect_json "$info_plist" CFBundleURLTypes '[{"CFBundleURLName":"ratspeak","CFBundleURLSchemes":["ratspeak","lxm","ratspeak-2"]}]'
 
 # xcodegen regenerates Info.plist from project.yml at build time, so URL schemes
 # edited only in the plist disappear from the built app.
@@ -64,14 +65,12 @@ if [[ "$model_url_types" != "$plist_url_types" ]]; then
   echo "$project_model: CFBundleURLTypes $model_url_types does not match $info_plist: $plist_url_types" >&2
   exit 1
 fi
-expect_json "$info_plist" UIBackgroundModes '["audio","bluetooth-central","bluetooth-peripheral"]'
+expect_json "$info_plist" UIBackgroundModes '["audio","voip"]'
 expect_json "$info_plist" UIRequiredDeviceCapabilities '["arm64","metal"]'
 expect_json "$info_plist" UISupportedInterfaceOrientations '["UIInterfaceOrientationPortrait"]'
 expect_json "$info_plist" 'UISupportedInterfaceOrientations~ipad' '["UIInterfaceOrientationPortrait","UIInterfaceOrientationPortraitUpsideDown","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]'
 
 for permission_key in \
-  NSBluetoothAlwaysUsageDescription \
-  NSBluetoothPeripheralUsageDescription \
   NSCameraUsageDescription \
   NSLocalNetworkUsageDescription \
   NSMicrophoneUsageDescription \
@@ -79,6 +78,14 @@ for permission_key in \
   NSPhotoLibraryUsageDescription; do
   if [[ -z "$(plist_raw "$info_plist" "$permission_key" || true)" ]]; then
     echo "$info_plist: missing or empty $permission_key" >&2
+    exit 1
+  fi
+done
+
+# Bluetooth is Ratspeak Core's, and standalone Ratspeak's host has none: no purpose strings.
+for absent_key in NSBluetoothAlwaysUsageDescription NSBluetoothPeripheralUsageDescription; do
+  if plutil -extract "$absent_key" raw -o - "$info_plist" >/dev/null 2>&1; then
+    echo "$info_plist: $absent_key must not be declared" >&2
     exit 1
   fi
 done
@@ -97,8 +104,7 @@ for declaration in \
   'path: ratspeak_iOS/PrivacyInfo.xcprivacy' \
   'buildPhase: resources' \
   'entitlements:' \
-  'path: ratspeak_iOS/ratspeak_iOS.entitlements' \
-  'com.apple.developer.networking.multicast: true'; do
+  'path: ratspeak_iOS/ratspeak_iOS.entitlements'; do
   if ! grep -Fq "$declaration" "$project_model"; then
     echo "$project_model: missing declaration: $declaration" >&2
     exit 1
@@ -117,20 +123,59 @@ if [[ "$all_team_setting_count" -ne "$team_setting_count" ]]; then
   exit 1
 fi
 
+if grep -Fq 'CoreBluetooth.framework' "$project_model" "$project_file"; then
+  echo "$project_model: Ratspeak links no CoreBluetooth" >&2
+  exit 1
+fi
+
 if ! grep -Fq 'PrivacyInfo.xcprivacy in Resources' "$project_file"; then
   echo "$project_file: privacy manifest is not in the Resources phase" >&2
   exit 1
 fi
 
-multicast_enabled="$(plist_raw "$entitlements" 'com\.apple\.developer\.networking\.multicast' || true)"
-if [[ "$multicast_enabled" != "true" ]]; then
-  echo "$entitlements: com.apple.developer.networking.multicast must be true" >&2
+# Multicast (Local Network discovery) is Ratspeak Core's tunnel's, never Ratspeak's.
+if plutil -extract 'com\.apple\.developer\.networking\.multicast' raw -o - "$entitlements" >/dev/null 2>&1 || \
+  grep -Fq 'com.apple.developer.networking.multicast' "$project_model"; then
+  echo "$entitlements: Ratspeak must not request com.apple.developer.networking.multicast" >&2
+  exit 1
+fi
+
+# The release build is Ratspeak Core's client: its App Group in every configuration.
+entitlement_groups="$(plist_json "$entitlements" 'com\.apple\.security\.application-groups' || true)"
+if [[ "$entitlement_groups" != '["$(RATSPEAK_APP_GROUP)"]' ]]; then
+  echo "$entitlements: com.apple.security.application-groups must be [\$(RATSPEAK_APP_GROUP)], found ${entitlement_groups:-<missing>}" >&2
+  exit 1
+fi
+group_setting_count="$(grep -Fc 'RATSPEAK_APP_GROUP = group.org.ratspeak.core;' "$project_file" || true)"
+if [[ "$group_setting_count" -ne 2 ]]; then
+  echo "$project_file: expected both build configurations to name group.org.ratspeak.core, found $group_setting_count" >&2
+  exit 1
+fi
+if ! grep -Fq 'RATSPEAK_APP_GROUP: group.org.ratspeak.core' "$project_model"; then
+  echo "$project_model: RATSPEAK_APP_GROUP must be group.org.ratspeak.core" >&2
   exit 1
 fi
 
 entitlements_setting_count="$(grep -Fc 'CODE_SIGN_ENTITLEMENTS = ratspeak_iOS/ratspeak_iOS.entitlements;' "$project_file" || true)"
 if [[ "$entitlements_setting_count" -ne 2 ]]; then
-  echo "$project_file: expected both build configurations to sign the multicast entitlements file, found $entitlements_setting_count" >&2
+  echo "$project_file: expected both build configurations to sign the entitlements file, found $entitlements_setting_count" >&2
+  exit 1
+fi
+
+# Every declaration of the build agrees: project.yml (xcodegen rewrites the plists from it) and
+# tauri.conf.json (Android's versionCode, Tauri's iOS bundle version).
+model_values() {
+  sed -n "s/^[[:space:]]*$1:[[:space:]]*//p" "$project_model" | tr -d '"' | sort -u
+}
+if [[ "$(model_values CFBundleVersion)" != "$expected_build" || \
+  "$(model_values CFBundleShortVersionString)" != "$expected_version" ]]; then
+  echo "$project_model: every target must declare $expected_version ($expected_build)" >&2
+  exit 1
+fi
+tauri_builds="$(node -p 'const b = require(process.argv[1]).bundle; `${b.android.versionCode} ${b.iOS.bundleVersion}`' \
+  "$repo_root/src-tauri/tauri.conf.json")"
+if [[ "$tauri_builds" != "$expected_build $expected_build" ]]; then
+  echo "src-tauri/tauri.conf.json: Android versionCode and iOS bundleVersion must be $expected_build, found $tauri_builds" >&2
   exit 1
 fi
 

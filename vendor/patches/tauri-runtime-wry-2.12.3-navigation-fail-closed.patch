@@ -1,0 +1,15 @@
+--- a/tauri-runtime-wry-2.12.3/src/lib.rs
++++ b/tauri-runtime-wry-2.12.3/src/lib.rs
+@@ -4825,10 +4825,11 @@
+ 
+   if let Some(navigation_handler) = pending.navigation_handler {
+     webview_builder = webview_builder.with_navigation_handler(move |url| {
++      // A URL the handler cannot see is one it cannot allow.
+       url
+         .parse()
+         .map(|url| navigation_handler(&url))
+-        .unwrap_or(true)
++        .unwrap_or(false)
+     });
+   }
+ 

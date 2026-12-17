@@ -15,6 +15,11 @@ on:
         description: "Bind source BOMs to an existing annotated release tag."
         required: true
         type: boolean
+      linux_arm64:
+        description: "Also build the arm64 deb."
+        required: false
+        default: true
+        type: boolean
   workflow_dispatch:
     inputs:
       source_ref:
@@ -30,6 +35,11 @@ on:
         required: true
         default: false
         type: boolean
+      linux_arm64:
+        description: "Also build the arm64 deb."
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -42,27 +52,14 @@ jobs:
   build:
     name: Linux ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    outputs:
+      network_version: ${{ steps.source.outputs.ratspeak_core_version }}
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-22.04
-            bundles: deb appimage rpm
-            artifact_name: ratspeak-linux-amd64
-            deb_name: linux-amd64.deb
-            deb_arch: amd64
-            appimage_name: linux-x86_64.AppImage
-            rpm_name: linux-x86_64.rpm
-          - arch: arm64
-            runner: ubuntu-22.04-arm
-            bundles: deb
-            artifact_name: ratspeak-linux-arm64
-            deb_name: linux-arm64.deb
-            deb_arch: arm64
-            appimage_name: ""
-            rpm_name: ""
+        # arm64 is opt-in.
+        include: ${{ fromJSON(inputs.linux_arm64 && '[{"arch":"amd64","runner":"ubuntu-22.04","bundles":"deb rpm appimage","artifact_name":"ratspeak-linux-amd64","deb_name":"linux-amd64.deb","deb_arch":"amd64","rpm_name":"linux-x86_64.rpm","appimage_name":"linux-x86_64.AppImage"},{"arch":"arm64","runner":"ubuntu-22.04-arm","bundles":"deb","artifact_name":"ratspeak-linux-arm64","deb_name":"linux-arm64.deb","deb_arch":"arm64","rpm_name":"","appimage_name":""}]' || '[{"arch":"amd64","runner":"ubuntu-22.04","bundles":"deb rpm appimage","artifact_name":"ratspeak-linux-amd64","deb_name":"linux-amd64.deb","deb_arch":"amd64","rpm_name":"linux-x86_64.rpm","appimage_name":"linux-x86_64.AppImage"}]') }}
     steps:
       - name: Checkout Ratspeak
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -114,6 +111,14 @@ jobs:
           path: lrgp-rs
           fetch-depth: 0
 
+      - name: Checkout Ratspeak Core
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ steps.source.outputs.ratspeak_core_ref }}
+          path: ratspeak-core
+          fetch-depth: 0
+
       - name: Verify reviewed source set
         shell: bash
         working-directory: Ratspeak
@@ -125,9 +130,7 @@ jobs:
         working-directory: Ratspeak
         env:
           RELEASE_REF: ${{ inputs.release_tag }}
-        run: |
-          node scripts/release/source-integrity.mjs verify-tags
-          node scripts/release/source-integrity.mjs verify-release-ref "$RELEASE_REF"
+        run: node scripts/release/source-integrity.mjs verify-release-ref "$RELEASE_REF"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
@@ -140,7 +143,7 @@ jobs:
           cache-bin: true
           key: tauri-${{ steps.source.outputs.tauri_cli }}
           workspaces: |
-            Ratspeak
+            Ratspeak/crates/ratspeak-messenger
             Ratspeak/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -165,7 +168,7 @@ jobs:
             file
 
       # dpkg-dev: GTK plugin; GStreamer: source of the plugins staged for
-      # bundleMediaFramework; squashfs-tools: AppImage gate extraction.
+      # bundleMediaFramework; squashfs-tools: AppImage gate extraction; xvfb: AppImage smoke.
       - name: Install AppImage bundling deps
         if: ${{ matrix.appimage_name != '' }}
         shell: bash
@@ -176,29 +179,33 @@ jobs:
             gstreamer1.0-plugins-base \
             gstreamer1.0-plugins-good \
             gstreamer1.0-alsa \
-            gstreamer1.0-gl
+            gstreamer1.0-gl \
+            xvfb
 
       - name: Install Tauri CLI
         shell: bash
         working-directory: Ratspeak
         run: bash scripts/release/install-tauri-cli.sh "${{ steps.source.outputs.tauri_cli }}"
 
-      - name: Stage AppImage indicator runtime and GStreamer plugins
-        if: ${{ matrix.appimage_name != '' }}
-        working-directory: Ratspeak
-        run: bash scripts/release/stage-appimage-runtime.sh
+      - name: Keep tests off any real Ratspeak profile
+        shell: bash
+        run: echo "RATSPEAK_DATA_DIR=$RUNNER_TEMP/ratspeak-test-profile" >> "$GITHUB_ENV"
 
       - name: Build CSS
         shell: bash
-        working-directory: Ratspeak
-        run: bash dashboard/build-css.sh
+        run: bash Ratspeak/dashboard/build-css.sh
 
       - name: Check Tauri desktop shell
         shell: bash
         working-directory: Ratspeak
         run: cargo check --manifest-path src-tauri/Cargo.toml --locked
 
-      - name: Build Tauri desktop app
+      - name: Stage AppImage indicator runtime and GStreamer plugins
+        if: ${{ matrix.appimage_name != '' }}
+        working-directory: Ratspeak
+        run: bash scripts/release/stage-appimage-runtime.sh
+
+      - name: Build Ratspeak packages
         shell: bash
         working-directory: Ratspeak/src-tauri
         env:
@@ -211,24 +218,17 @@ jobs:
       - name: Check for bundled dev URLs
         shell: bash
         working-directory: Ratspeak
-        run: bash scripts/release/assert-no-tauri-dev-url.sh src-tauri/target/release/bundle
+        run: |
+          bash scripts/release/assert-no-tauri-dev-url.sh src-tauri/target/release/bundle
 
-      - name: Verify AppImage indicator runtime
+      - name: Verify AppImage runtime
         if: ${{ matrix.appimage_name != '' }}
         shell: bash
         working-directory: Ratspeak
         run: |
           mapfile -t appimages < <(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | sort)
           test "${#appimages[@]}" = "1"
-          bash scripts/release/verify-appimage-runtime.sh "${appimages[0]}"
-
-      - name: Verify Linux package dependencies
-        shell: bash
-        working-directory: Ratspeak
-        run: |
-          mapfile -t packages < <(find src-tauri/target/release/bundle/deb src-tauri/target/release/bundle/rpm -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm' \) 2>/dev/null | sort)
-          test "${#packages[@]}" -ge 1
-          bash scripts/release/verify-linux-package-deps.sh "${packages[@]}"
+          bash scripts/release/verify-appimage-runtime.sh "${appimages[0]}" ratspeak
 
       - name: Stage Linux release artifacts
         shell: bash
@@ -238,8 +238,8 @@ jobs:
           QUALIFY_RELEASE_REF: ${{ inputs.qualify_release_ref }}
           DEB_NAME: ${{ matrix.deb_name }}
           DEB_ARCH: ${{ matrix.deb_arch }}
-          APPIMAGE_NAME: ${{ matrix.appimage_name }}
           RPM_NAME: ${{ matrix.rpm_name }}
+          APPIMAGE_NAME: ${{ matrix.appimage_name }}
           BOM_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
@@ -255,35 +255,33 @@ jobs:
           rm -rf "$out_dir"
           mkdir -p "$out_dir"
 
-          mapfile -t debs < <(find src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' | sort)
-          deb="${debs[0]:-}"
-          test -n "$deb"
+          # stage_package BUNDLE_DIR EXTENSION ARTIFACT_NAME
+          stage_package() {
+            local packages=()
+            mapfile -t packages < <(find "$1" -maxdepth 1 -type f -name "*.$2" | sort)
+            test "${#packages[@]}" = "1"
+            test -n "${packages[0]}"
+            cp "${packages[0]}" "$out_dir/$3"
+          }
+          stage_deb() {
+            stage_package "$1/deb" deb "$2"
+            dpkg-deb --info "$out_dir/$2" >/dev/null
+            actual_arch="$(dpkg-deb --field "$out_dir/$2" Architecture)"
+            if [ "$actual_arch" != "$DEB_ARCH" ]; then
+              echo "Expected $2 architecture $DEB_ARCH, got $actual_arch"
+              exit 1
+            fi
+          }
 
-          deb_artifact="Ratspeak-${release_version}-${DEB_NAME}"
-          cp "$deb" "$out_dir/$deb_artifact"
-          dpkg-deb --info "$out_dir/$deb_artifact" >/dev/null
-          actual_arch="$(dpkg-deb --field "$out_dir/$deb_artifact" Architecture)"
-          if [ "$actual_arch" != "$DEB_ARCH" ]; then
-            echo "Expected $deb_artifact architecture $DEB_ARCH, got $actual_arch"
-            exit 1
-          fi
-
-          if [ -n "$APPIMAGE_NAME" ]; then
-            mapfile -t appimages < <(find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' | sort)
-            appimage="${appimages[0]:-}"
-            test -n "$appimage"
-            appimage_artifact="Ratspeak-${release_version}-${APPIMAGE_NAME}"
-            cp "$appimage" "$out_dir/$appimage_artifact"
-            chmod +x "$out_dir/$appimage_artifact"
-            file "$out_dir/$appimage_artifact"
-          fi
-
+          stage_deb src-tauri/target/release/bundle "Ratspeak-${release_version}-${DEB_NAME}"
           if [ -n "$RPM_NAME" ]; then
-            mapfile -t rpms < <(find src-tauri/target/release/bundle/rpm -maxdepth 1 -type f -name '*.rpm' | sort)
-            rpm="${rpms[0]:-}"
+            stage_package src-tauri/target/release/bundle/rpm rpm "Ratspeak-${release_version}-${RPM_NAME}"
+            rpm="$out_dir/Ratspeak-${release_version}-${RPM_NAME}"
             test -n "$rpm"
-            rpm_artifact="Ratspeak-${release_version}-${RPM_NAME}"
-            cp "$rpm" "$out_dir/$rpm_artifact"
+          fi
+          if [ -n "$APPIMAGE_NAME" ]; then
+            stage_package src-tauri/target/release/bundle/appimage AppImage "Ratspeak-${release_version}-${APPIMAGE_NAME}"
+            chmod +x "$out_dir/Ratspeak-${release_version}-${APPIMAGE_NAME}"
           fi
 
           source_args=(bom --output "$out_dir/Ratspeak-${release_version}-linux-${BOM_ARCH}-source-bom.json")
@@ -291,6 +289,87 @@ jobs:
             source_args+=(--release-ref "$release_version")
           fi
           node scripts/release/source-integrity.mjs "${source_args[@]}"
+
+      - name: Verify Linux package dependencies
+        shell: bash
+        working-directory: Ratspeak
+        run: |
+          mapfile -t packages < <(find dist/linux -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm' \) | sort)
+          test "${#packages[@]}" -ge 1
+          bash scripts/release/verify-linux-package-deps.sh "${packages[@]}"
+
+      # The deb over Ratspeak's latest public deb (1.x), checked, then removed.
+      - name: Smoke-test the package over the latest public release
+        shell: bash
+        working-directory: Ratspeak
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          DEB_NAME: ${{ matrix.deb_name }}
+        run: |
+          set -euo pipefail
+          deb="./dist/linux/Ratspeak-${RELEASE_VERSION}-${DEB_NAME}"
+          # Ratspeak Core is recommended, not required: it is its own download.
+          dpkg-deb --field "$deb" Recommends | grep -qw ratspeak-core
+          if dpkg-deb --field "$deb" Depends | grep -qw ratspeak-core; then
+            echo "Ratspeak's deb depends on ratspeak-core" >&2
+            exit 1
+          fi
+          production="$RUNNER_TEMP/production"
+          mkdir -p "$production"
+          gh release download --repo "${{ github.repository_owner }}/Ratspeak" \
+            --pattern "Ratspeak-v*-${DEB_NAME}" --dir "$production" || true
+          mapfile -t earlier < <(find "$production" -maxdepth 1 -type f -name "Ratspeak-v*-${DEB_NAME}" | sort)
+          if [ "${#earlier[@]}" = "1" ]; then
+            sudo apt-get install -y "${earlier[0]}"
+            echo "installed $(dpkg-query -W -f '${Version}' ratspeak) from the latest public release"
+          else
+            echo "No public deb to upgrade from; fresh install only"
+          fi
+          sudo apt-get install -y "$deb"
+          test -x /usr/bin/ratspeak
+          for binary in ratspeak-core ratspeakd ratspeakctl; do
+            test ! -e "/usr/bin/$binary"
+          done
+          # Radios are Ratspeak Core's: the upgrade takes 1.x's udev rules away.
+          test ! -e /usr/lib/udev/rules.d/70-ratspeak.rules
+          # Links reach the app only through %u.
+          sudo apt-get install -y desktop-file-utils
+          desktop-file-validate /usr/share/applications/Ratspeak.desktop
+          grep -qx 'Exec=ratspeak %u' /usr/share/applications/Ratspeak.desktop
+          grep -qx 'MimeType=x-scheme-handler/ratspeak;x-scheme-handler/lxm;' /usr/share/applications/Ratspeak.desktop
+          sudo apt-get install -y --reinstall "$deb"
+          sudo apt-get remove -y ratspeak
+          test ! -e /usr/bin/ratspeak
+
+      # The rpm on current Fedora: installed without Ratspeak Core (a weak
+      # dependency the system has no source for), checked, and removed.
+      - name: Install-test the rpm on Fedora
+        if: ${{ matrix.rpm_name != '' }}
+        shell: bash
+        working-directory: Ratspeak
+        env:
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          RPM_NAME: ${{ matrix.rpm_name }}
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -e RPM="/src/dist/linux/Ratspeak-${RELEASE_VERSION}-${RPM_NAME}" \
+            fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c bash -euc '
+              rpm -qp --recommends "$RPM" | grep -qw ratspeak-core
+              dnf install -y -q "$RPM"
+              test -x /usr/bin/ratspeak
+              for binary in ratspeak-core ratspeakd ratspeakctl; do test ! -e "/usr/bin/$binary"; done
+              dnf remove -y -q ratspeak
+              test ! -e /usr/bin/ratspeak
+            '
+
+      - name: Smoke-test the AppImage
+        if: ${{ matrix.appimage_name != '' }}
+        shell: bash
+        working-directory: Ratspeak
+        env:
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          APPIMAGE_NAME: ${{ matrix.appimage_name }}
+        run: bash scripts/release/smoke-appimage.sh "dist/linux/Ratspeak-${RELEASE_VERSION}-${APPIMAGE_NAME}"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -317,7 +396,8 @@ jobs:
       - name: Validate Linux release artifacts
         shell: bash
         env:
-          RELEASE_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          LINUX_ARM64: ${{ inputs.linux_arm64 }}
         run: |
           set -euo pipefail
           release_version="${RELEASE_VERSION:?Missing release version.}"
@@ -328,20 +408,31 @@ jobs:
               ;;
           esac
 
-          amd64_deb="Ratspeak/dist/linux/Ratspeak-${release_version}-linux-amd64.deb"
-          arm64_deb="Ratspeak/dist/linux/Ratspeak-${release_version}-linux-arm64.deb"
-          appimage="Ratspeak/dist/linux/Ratspeak-${release_version}-linux-x86_64.AppImage"
-          rpm="Ratspeak/dist/linux/Ratspeak-${release_version}-linux-x86_64.rpm"
-          test -f "$amd64_deb"
-          test -f "$arm64_deb"
-          test -f "$appimage"
-          test -f "$rpm"
-          amd64_arch="$(dpkg-deb --field "$amd64_deb" Architecture)"
-          arm64_arch="$(dpkg-deb --field "$arm64_deb" Architecture)"
-          test "$amd64_arch" = "amd64"
-          test "$arm64_arch" = "arm64"
-          artifact_count="$(find Ratspeak/dist/linux -maxdepth 1 -type f | wc -l | tr -d ' ')"
-          test "$artifact_count" = "6"
+          dist="Ratspeak/dist/linux"
+          expected=(
+            "Ratspeak-${release_version}-linux-amd64.deb"
+            "Ratspeak-${release_version}-linux-x86_64.rpm"
+            "Ratspeak-${release_version}-linux-x86_64.AppImage"
+            "Ratspeak-${release_version}-linux-amd64-source-bom.json"
+          )
+          if [ "$LINUX_ARM64" = "true" ]; then
+            expected+=(
+              "Ratspeak-${release_version}-linux-arm64.deb"
+              "Ratspeak-${release_version}-linux-arm64-source-bom.json"
+            )
+          fi
+          for name in "${expected[@]}"; do
+            test -f "$dist/$name"
+          done
+          for deb in "$dist"/*.deb; do
+            case "$deb" in
+              *-linux-amd64.deb) test "$(dpkg-deb --field "$deb" Architecture)" = "amd64" ;;
+              *-linux-arm64.deb) test "$(dpkg-deb --field "$deb" Architecture)" = "arm64" ;;
+              *) exit 1 ;;
+            esac
+          done
+          artifact_count="$(find "$dist" -maxdepth 1 -type f | wc -l | tr -d ' ')"
+          test "$artifact_count" = "${#expected[@]}"
           find Ratspeak/dist/linux -maxdepth 1 -type f -print | sort
 
       - name: Write Linux checksums

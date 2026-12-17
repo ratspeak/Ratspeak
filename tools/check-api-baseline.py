@@ -235,6 +235,9 @@ def tool_path_and_environment(config: dict[str, object]) -> tuple[str, dict[str,
         fail(f"unexpected cargo-public-api version: {version!r}")
     environment = os.environ.copy()
     environment["RUSTUP_TOOLCHAIN"] = str(tool_config["rustdocToolchain"])
+    # The messenger crate is a workspace of its own; one target directory
+    # keeps its build out of the tree.
+    environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
     return executable, environment
 
 
@@ -268,11 +271,10 @@ def render_snapshot(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--metadata-only", action="store_true",
-                        help="check metadata, stored snapshot hashes, Git ancestry and Cargo library inventory without generating fresh API snapshots")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--metadata-only", action="store_true")
     parser.add_argument("--update", action="store_true",
-                        help="overwrite API snapshots and their ledger hashes/counts from the working tree; review the diff before committing")
+                        help="refresh snapshots from the working tree to commit alongside source changes")
     parser.add_argument("--snapshot-source-commit",
                         help="optional HEAD guard for --update; includes uncommitted source changes")
     args = parser.parse_args()

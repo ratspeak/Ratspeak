@@ -35,7 +35,8 @@ fun ratspeakDisplayVersionName(): String {
     val versionFile = rootProject.file("../../../VERSION")
     val fileVersion = if (versionFile.exists()) versionFile.readText() else null
     return normalizeDisplayVersion(System.getenv("RATSPEAK_DISPLAY_VERSION"))
-        ?: normalizeDisplayVersion(System.getenv("GITHUB_REF_NAME"))
+        // A branch name is never a version, even one that starts with a digit.
+        ?: normalizeDisplayVersion(System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" })
         ?: normalizeDisplayVersion(fileVersion)
         ?: tauriProperties.getProperty("tauri.android.versionName", "1.0")
 }
@@ -43,11 +44,13 @@ fun ratspeakDisplayVersionName(): String {
 android {
     compileSdk = 36
     namespace = "org.ratspeak.android"
+    // libratspeak_alerts.so, from scripts/release/build-android-natives.sh.
+    sourceSets["main"].jniLibs.srcDirs("build/jniLibs")
     defaultConfig {
         // Tauri production bundles load from the asset protocol, not HTTP.
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "org.ratspeak.android"
-        minSdk = 24
+        minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
@@ -229,16 +232,24 @@ tasks.matching { it.name.startsWith("assemble") || it.name.startsWith("bundle") 
     doLast { patchTauriGeneratedLoggerFile() }
 }
 
+// A release package carries the trusted signers' pins (Ratspeak Core's android/trusted-signers.properties).
+tasks.matching { (it.name.startsWith("assemble") || it.name.startsWith("bundle")) && it.name.endsWith("Release") }
+    .configureEach { dependsOn(":network-client:checkTrustedSigners") }
+
 rust {
     rootDirRel = "../../../"
 }
 
 dependencies {
+    implementation(project(":network-client"))
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    // A call held as a self-managed call (watches, cars, Bluetooth, the phone app's calls beside it).
+    implementation("androidx.core:core-telecom:1.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

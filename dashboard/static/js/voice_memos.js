@@ -225,7 +225,8 @@
             recorder.hidden = next === 'idle';
             recorder.setAttribute('aria-busy', next === 'requesting_permission' || next === 'starting' || next === 'stopping' || next === 'sending' ? 'true' : 'false');
         }
-        if (compose) compose.style.display = next === 'idle' && window.lxmfActiveContact ? '' : 'none';
+        // With no conversation open, lxmf.js hides the whole composer.
+        if (compose) compose.style.display = next === 'idle' ? '' : 'none';
 
         var reviewing = next === 'review' || next === 'sending';
         var capturing = next === 'recording' || next === 'paused';
@@ -296,6 +297,7 @@
         return typeof lxstVoiceState !== 'undefined' && !!(lxstVoiceState.active || lxstVoiceState.incoming);
     }
     function usesNativeVoiceMemoPlayback() {
+        if (RS.isWeb && RS.isWeb()) return false;
         return (typeof isIOS === 'function' && isIOS()) ||
             (typeof isAndroid === 'function' && isAndroid());
     }
@@ -385,13 +387,23 @@
             return dismissComposerForRecording();
         }).then(function() {
             if (!recorderOperationIsCurrent(generation, owner)) return false;
-            return RS.mediaPermissions.ensure({ audio: true });
-        }).then(function(granted) {
+            return microphoneAccess();
+        }).then(function(access) {
             if (!recorderOperationIsCurrent(generation, owner)) return false;
-            if (!granted) {
+            if (!access || !access.granted) {
                 recordingTarget = '';
                 recordingOwner = null;
-                showToast('Allow microphone access to record a voice message.', 'toast-warning', 4200);
+                showToast(microphoneDeniedMessage(), 'toast-warning', 5200);
+                setRecorderState('idle');
+                return false;
+            }
+            // The tap that brought up the system's prompt answered it; it
+            // records nothing. The prompt took the window off screen, which
+            // lets its host connection and audio device go, and a page still
+            // hidden must never open a microphone. The next tap records.
+            if (access.asked || document.hidden) {
+                recordingTarget = '';
+                recordingOwner = null;
                 setRecorderState('idle');
                 return false;
             }
@@ -432,6 +444,26 @@
                 if (recordingStartPromise === startPromise) recordingStartPromise = null;
             });
         });
+    }
+    function microphoneAccess() {
+        if (typeof RS.mediaPermissions.request === 'function') return RS.mediaPermissions.request({ audio: true });
+        return RS.mediaPermissions.ensure({ audio: true }).then(function(granted) {
+            return { granted: !!granted, asked: false };
+        });
+    }
+    function microphoneDeniedMessage() {
+        // On desktop Ratspeak Core's host records: macOS lists its helper, Windows asks of desktop apps.
+        if (typeof isTauriDesktop === 'function' && isTauriDesktop()) {
+            var agent = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+            if (/Windows/.test(agent)) {
+                return 'Turn on Let desktop apps access your microphone in Settings › Privacy & security › Microphone to record voice messages.';
+            }
+            if (/Mac/.test(agent)) {
+                return 'Turn on the microphone for Ratspeak Core Host in System Settings › Privacy & Security › Microphone to record voice messages.';
+            }
+            return 'Ratspeak Core could not use a microphone. Check your sound settings to record voice messages.';
+        }
+        return 'Turn on the microphone for Ratspeak in Settings to record voice messages.';
     }
     function togglePause() {
         if (recorderState !== 'recording' && recorderState !== 'paused') return;
@@ -1577,6 +1609,23 @@
         syncPauseButton();
     }
 
+    // Asked at load and again by the app bootstrap each time the host
+    // becomes ready, since a load before it (first launch) cannot answer.
+    function probeAvailability(onStatus) {
+        if (RS.isWeb && RS.isWeb()) {
+            available = false;
+            syncComposer();
+            return Promise.resolve();
+        }
+        return RS.invoke('voice_memo_status').then(function(status) {
+            available = true;
+            if (onStatus) onStatus(status);
+            syncComposer();
+        }).catch(function() {
+            available = false;
+            syncComposer();
+        });
+    }
     function init() {
         var record = el('voice-memo-record-btn');
         var pauseButton = el('voice-memo-pause-btn');
@@ -1615,13 +1664,14 @@
             if (document.hidden) stopAnyPlayback();
             if (document.hidden && recorderState !== 'idle') {
                 if (retireAdmittedSendUi()) return;
+                // Android's permission sheet hides the page; its answer
+                // returns the composer to rest without a word.
                 var permissionOnly = recorderState === 'requesting_permission' &&
                     !recordingSessionId && !recordingStartPromise && !draft;
-                if (!permissionOnly) {
-                    showToast('Voice message discarded while Ratspeak was in the background.', 'toast-warning', 4200);
-                    alertVoice('Voice message discarded while Ratspeak was in the background');
-                }
-                discardRecording({ report: !permissionOnly });
+                if (permissionOnly) return;
+                showToast('Voice message discarded while Ratspeak was in the background.', 'toast-warning', 4200);
+                alertVoice('Voice message discarded while Ratspeak was in the background');
+                discardRecording({ report: true });
             }
         });
         window.addEventListener('pagehide', function() {
@@ -1630,18 +1680,13 @@
         });
         renderRecorderWaveform([], false);
         syncComposer();
-        RS.invoke('voice_memo_status').then(function(status) {
-            available = true;
+        probeAvailability(function(status) {
             if (status && status.state && status.state !== 'idle') {
                 // A WebView reload must never leave an unseen microphone live.
                 if (status.session_id) {
                     RS.invoke('voice_memo_cancel', { args: { session_id: status.session_id } }).catch(function() {});
                 }
             }
-            syncComposer();
-        }).catch(function() {
-            available = false;
-            syncComposer();
         });
         RS.listen('voice_memo_recording', onRecordingEvent).catch(function() {});
         if (usesNativeVoiceMemoPlayback()) {
@@ -1678,9 +1723,12 @@
         });
     }
 
-    function handleAudioInterruption() {
+    // Only the recording the network service released; a late event for an
+    // earlier one leaves the current recording alone.
+    function handleAudioInterruption(sessionToken) {
+        if (!sessionToken || sessionToken !== recordingSessionId) return Promise.resolve();
         return stopAnyPlayback().then(function() {
-            if (recorderState === 'idle') {
+            if (recorderState === 'idle' || sessionToken !== recordingSessionId) {
                 return;
             }
             if (retireAdmittedSendUi()) return;
@@ -1698,6 +1746,7 @@
         registerDraft: registerDraft,
         hydratePlayers: hydratePlayers,
         syncComposer: syncComposer,
+        refreshAvailability: function() { return probeAvailability(); },
         discard: discardRecording,
         stopPlayback: stopAnyPlayback,
         formatDuration: formatDuration,

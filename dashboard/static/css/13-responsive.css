@@ -129,9 +129,8 @@
         user-select: text;
     }
 
-    /* touch-action: manipulation kills the 300ms double-tap-zoom delay
-       without breaking pinch-zoom (WCAG). */
-    button, a, input, select, textarea,
+    /* Controls take touch-action: manipulation from the kit (07-ui-components.css), at every width;
+       these are the rows drawn as plain elements. */
     .nr-btn, .danger-btn, .ui-tab, .conn-row,
     .contacts-row, .bottom-sheet-item, .fab-picker-row,
     .log-filter, .panel-header-btn, .modal-close, .mobile-back-btn,
@@ -237,7 +236,7 @@
         display: flex; align-items: center; justify-content: center; }
 
     .main-content {
-        padding-bottom: calc(62px + var(--sab));
+        padding-bottom: calc(var(--tabbar-h) + var(--sab));
         position: relative;
         background: none;
     }
@@ -849,7 +848,6 @@
 
     #conn-table-body,
     .contacts-list-scroll,
-    #peers-list-body,
     .eventlog-full {
         display: flex;
         flex-direction: column;
@@ -1520,12 +1518,6 @@ html[data-text-scale-tier="xlarge"] .bento-grid-dashboard {
         min-height: 140px;
         padding-right: var(--space-7);
         padding-left: var(--space-7);
-    }
-}
-
-@media (max-width: 360px) {
-    [data-text-scale-tier="xlarge"] .theme-family-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 

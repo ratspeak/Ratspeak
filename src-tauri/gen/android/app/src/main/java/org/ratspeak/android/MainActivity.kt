@@ -1,36 +1,21 @@
 package org.ratspeak.android
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.NotificationManager
-import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothManager
-import android.bluetooth.le.BluetoothLeScanner
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
-import android.media.AudioFocusRequest
-import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioTrack
 import android.net.Uri
-import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelUuid
-import android.os.PowerManager
 import android.provider.MediaStore
-import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -48,88 +33,31 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
 
+/**
+ * Ratspeak's window. Ratspeak Core is its own app: this window
+ * starts its service unless the user stopped it and reaches the host over
+ * the connection [RatspeakHostClient] hands over, and it is the host's audio
+ * device for calls and voice messages ([RatspeakAudioDevice]).
+ */
 class MainActivity : TauriActivity() {
     companion object {
-        private const val BLE_PERMISSION_REQUEST_CODE = 1001
+        private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 1002
         private const val MEDIA_PERMISSION_REQUEST_CODE = 1003
-        private const val MAX_IDENTITY_IMPORT_BYTES = 1024 * 1024
-        private const val CALL_RINGTONE_SAMPLE_RATE = 44100
-        private const val CALL_RINGTONE_LOOP_MS = 3200L
-        private const val CALL_RINGTONE_E5_HZ = 659.255114
-        private const val CALL_RINGTONE_G5_HZ = 783.990872
-        private const val CALL_RINGTONE_B5_HZ = 987.766603
-        private const val CALL_RINGTONE_OUTGOING_VOLUME = 0.18
-        private const val CALL_RINGTONE_INCOMING_VOLUME = 0.36
-        private const val CALL_RINGTONE_INCOMING_GLIDE_CENTS = 7.0
-        private const val CALL_RINGTONE_OUTGOING_GLIDE_CENTS = -4.0
-        private const val CALL_RINGTONE_INCOMING_ATTACK_MS = 6L
-        private const val CALL_RINGTONE_OUTGOING_ATTACK_MS = 9L
-        private const val CALL_RINGTONE_INCOMING_RELEASE_MS = 52L
-        private const val CALL_RINGTONE_OUTGOING_RELEASE_MS = 64L
-        private const val CALL_TIMEOUT_CUE_MS = 520L
-        private const val CALL_TIMEOUT_CUE_VOLUME = 0.20
-        private const val CALL_TIMEOUT_CUE_GLIDE_CENTS = -6.0
-        private const val CALL_TIMEOUT_CUE_ATTACK_MS = 7L
-        private const val CALL_TIMEOUT_CUE_RELEASE_MS = 58L
-        private val CALL_RINGTONE_INCOMING_START_MS = longArrayOf(0L, 150L, 300L, 780L, 920L, 1070L)
-        private val CALL_RINGTONE_INCOMING_FREQ_HZ = doubleArrayOf(
-            CALL_RINGTONE_E5_HZ,
-            CALL_RINGTONE_G5_HZ,
-            CALL_RINGTONE_B5_HZ,
-            CALL_RINGTONE_B5_HZ,
-            CALL_RINGTONE_G5_HZ,
-            CALL_RINGTONE_E5_HZ
-        )
-        private val CALL_RINGTONE_INCOMING_DURATION_MS = longArrayOf(112L, 112L, 168L, 84L, 112L, 176L)
-        private val CALL_RINGTONE_INCOMING_NOTE_GAIN = doubleArrayOf(1.00, 1.00, 1.00, 0.88, 0.92, 0.96)
-        private val CALL_RINGTONE_OUTGOING_START_MS = longArrayOf(0L, 180L, 1560L, 1710L)
-        private val CALL_RINGTONE_OUTGOING_FREQ_HZ = doubleArrayOf(
-            CALL_RINGTONE_G5_HZ,
-            CALL_RINGTONE_E5_HZ,
-            CALL_RINGTONE_G5_HZ,
-            CALL_RINGTONE_E5_HZ
-        )
-        private val CALL_RINGTONE_OUTGOING_DURATION_MS = longArrayOf(118L, 190L, 96L, 160L)
-        private val CALL_RINGTONE_OUTGOING_NOTE_GAIN = doubleArrayOf(0.82, 0.88, 0.68, 0.72)
-        private val CALL_TIMEOUT_CUE_START_MS = longArrayOf(0L, 112L, 238L)
-        private val CALL_TIMEOUT_CUE_FREQ_HZ = doubleArrayOf(
-            CALL_RINGTONE_B5_HZ,
-            CALL_RINGTONE_G5_HZ,
-            CALL_RINGTONE_E5_HZ
-        )
-        private val CALL_TIMEOUT_CUE_DURATION_MS = longArrayOf(88L, 104L, 168L)
-        private val CALL_TIMEOUT_CUE_NOTE_GAIN = doubleArrayOf(0.82, 0.74, 0.68)
-        private val CALL_RINGTONE_INCOMING_PARTIALS = doubleArrayOf(0.74, 0.18, 0.08)
-        private val CALL_RINGTONE_OUTGOING_PARTIALS = doubleArrayOf(0.80, 0.15, 0.05)
-        // Standard Bluetooth MAC-48 address format: 6 hex octets separated
-        // by colons. Used to guard the BLE connect bridge methods before we
-        // hand the string to BluetoothAdapter.getRemoteDevice, which throws
-        // IllegalArgumentException on malformed input.
-        private val BLE_MAC_RE = Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
-        private val BLE_OPERATION_RE = Regex("^[0-9A-Fa-f]{32}$")
     }
+
     private var webViewRef: WebView? = null
     private var webViewNativeReady = false
-    private var activityGeneration = 0L
     private var appBackCallback: OnBackPressedCallback? = null
     private val handler = Handler(Looper.getMainLooper())
-    private var pendingTop = 0
-    private var pendingBottom = 0
+    // Read by the page through the bridge, off the main thread.
+    @Volatile private var pendingTop = 0
+    @Volatile private var pendingBottom = 0
     private var injectedTop = -1
     private var injectedBottom = -1
-    private var pendingNavigate: String? = null
     private var pendingNotificationRoute: String? = null
     private var shareIntakeId: String? = null
     private var notificationRouteDelivery = 0L
@@ -139,15 +67,6 @@ class MainActivity : TauriActivity() {
     private var pendingMediaRequestId: String? = null
     private var pendingMediaRequestAudio = false
     private var pendingMediaRequestCamera = false
-    private var callRingtoneGeneration = 0
-    private var callRingtoneMode: String? = null
-    private var callRingtoneTrack: AudioTrack? = null
-    private var callRingtoneFocusRequest: Any? = null
-    private val callRingtoneFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            handler.post { stopNativeCallRingtone() }
-        }
-    }
 
     private data class PendingIdentityExport(val fileName: String, val bytes: ByteArray)
     private data class PendingFileSave(
@@ -158,14 +77,9 @@ class MainActivity : TauriActivity() {
         val mimeType: String
     )
 
-    private val identityBackupDocumentLauncher: ActivityResultLauncher<Intent> =
+    private val identityDocumentLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             handleIdentityBackupDocumentResult(result.resultCode, result.data)
-        }
-
-    private val identityImportDocumentLauncher: ActivityResultLauncher<Intent> =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handleIdentityImportDocumentResult(result.resultCode, result.data)
         }
 
     private val genericFileDocumentLauncher: ActivityResultLauncher<Intent> =
@@ -175,13 +89,12 @@ class MainActivity : TauriActivity() {
 
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
-        // Incoming call ringtones are app audio, not microphone capture.
+        // Voice messages play in the page without a gesture.
         webView.settings.mediaPlaybackRequiresUserGesture = false
         webViewRef = webView
         webViewNativeReady = false
         installAppBackNavigation()
-        // Expose BLE permission bridge to JavaScript
-        webView.addJavascriptInterface(BlePermissionBridge(), "RatspeakAndroid")
+        webView.addJavascriptInterface(MessengerBridge(), "RatspeakAndroid")
         // Inject any insets that arrived before WebView was ready
         injectInsets(force = true)
         // Re-inject periodically to survive page navigation (loading -> dashboard)
@@ -195,16 +108,7 @@ class MainActivity : TauriActivity() {
                 }
             }
         }, 2000)
-        // Start polling for theme changes from the WebView
         startThemePolling()
-        // Handle pending navigation from notification tap
-        pendingNavigate?.let { target ->
-            pendingNavigate = null
-            // Delay to let the page fully load
-            handler.postDelayed({
-                navigateToView(target)
-            }, 3000)
-        }
         deliverPendingNotificationRoute()
     }
 
@@ -212,7 +116,8 @@ class MainActivity : TauriActivity() {
         super.onWebViewReady(webView)
         if (webViewRef !== webView || isDestroyed || isFinishing) return
         webViewNativeReady = true
-        RatspeakNativeBridge.activityWebviewReady(this, activityGeneration)
+        // A reloaded page starts without the insets the dedupe last sent.
+        injectInsets(force = true)
         deliverPendingNotificationRoute()
     }
 
@@ -220,12 +125,6 @@ class MainActivity : TauriActivity() {
         if (appBackCallback != null) return
         val callback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Android 12+ only backgrounds a task on Back; a failed start
-                // closes, so opening Ratspeak again starts a fresh process.
-                if (RatspeakNativeBridge.coreStartupFailed) {
-                    finishAndRemoveTask()
-                    return
-                }
                 dispatchBackToWebView()
             }
         }
@@ -269,11 +168,10 @@ class MainActivity : TauriActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Tauri setup can start Rust and restore saved BLE interfaces inside
-        // super.onCreate(), so install the Application context first.
-        RatspeakNativeBridge.beginActivitySession()
-        RatspeakNativeBridge.initialize(applicationContext)
+        RatspeakUiBridge.initialize(applicationContext)
+        RatspeakAudioDevice.initialize(applicationContext)
         RatspeakTextShares.initialize(applicationContext)
+        RatspeakStandalone.attach(applicationContext)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // A retained Rust plugin is already loaded when Android creates a new
@@ -282,11 +180,9 @@ class MainActivity : TauriActivity() {
         if (intent?.action == Intent.ACTION_VIEW || intent?.action == "org.chromium.arc.intent.action.VIEW") {
             app.tauri.plugin.PluginManager.onNewIntent(intent)
         }
-        RatspeakNotifications.initialize(applicationContext)
-        RatspeakAndroidObservers.attach(this)
+        RatspeakMessengerBridge.attach(this)
         pendingNotificationRoute = savedInstanceState?.getString("ratspeak.pending_notification_route")
 
-        // Check for notification navigation intent
         handleNavigateIntent(intent)
         shareIntakeId = RatspeakTextShares.receive(intent, savedInstanceState?.getString("ratspeak.text_share_id"))
 
@@ -324,16 +220,6 @@ class MainActivity : TauriActivity() {
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
                 .build()
         }
-
-        // Start foreground service, unless the core already failed to start.
-        if (!RatspeakNativeBridge.coreStartupFailed) {
-            val serviceIntent = Intent(this, RatspeakService::class.java)
-            ContextCompat.startForegroundService(this, serviceIntent)
-        }
-        // Wry/Tao registration and this Activity's native UI hooks are ready.
-        // If a previous task was removed, reconnect its retained Rust session
-        // to this new view without opening another identity or network stack.
-        activityGeneration = RatspeakNativeBridge.attachActivity(this, webViewNativeReady)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -343,40 +229,44 @@ class MainActivity : TauriActivity() {
         shareIntakeId = RatspeakTextShares.receive(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        RatspeakUiBridge.windowStarted()
+        // Ratspeak Core starts from `android_client.rs`, off this thread, and only once it is set up.
+    }
+
+    override fun onStop() {
+        RatspeakUiBridge.windowStopped()
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        deliverPendingNotificationRoute()
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         // UI_HIDDEN (20) is a lifecycle edge, not memory pressure; treating
         // it as pressure would cancel staging while the system picker opens.
-        RatspeakMobilePolicy.attachmentMemoryPressure(level)?.let {
-            RatspeakNativeBridge.publishMemoryPressure(it)
+        RatspeakWindowPolicy.attachmentMemoryPressure(level)?.let { critical ->
+            releaseAttachmentMemory(critical)
+            if (critical) RatspeakStandalone.memoryPressure()
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        RatspeakNativeBridge.publishMemoryPressure(true)
+        releaseAttachmentMemory(true)
     }
 
-    override fun onResume() {
-        super.onResume()
-        RatspeakNativeBridge.activityResumed(activityGeneration, true)
-        deliverPendingNotificationRoute()
-        RatspeakPlatformSupervisor.replay()
-        // A user returning to the app is the moment a waiting radio is most
-        // likely back (powered on, released by another host); retry now.
-        RatspeakBleRnodeSupervisor.wake()
-    }
-
-    override fun onPause() {
-        RatspeakNativeBridge.activityResumed(activityGeneration, false)
-        super.onPause()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        // Home or another app only backgrounds a task; a failed start closes.
-        if (RatspeakNativeBridge.coreStartupFailed && !isChangingConfigurations) {
-            finishAndRemoveTask()
+    /** This window's own process is short of memory: the page lets go of attachment bytes. */
+    private fun releaseAttachmentMemory(critical: Boolean) {
+        handler.post {
+            webViewRef?.evaluateJavascript(
+                "if(typeof window._rsAttachmentMemoryPressure==='function')window._rsAttachmentMemoryPressure($critical);",
+                null,
+            )
         }
     }
 
@@ -405,18 +295,13 @@ class MainActivity : TauriActivity() {
         notificationRouteDelivery++
         notificationRouteRetry?.let(handler::removeCallbacks)
         notificationRouteRetry = null
-        RatspeakNativeBridge.detachActivity(activityGeneration)
-        RatspeakAndroidObservers.detach(this)
-        // Ringtone is UI-owned. Rust-owned call and voice-memo sessions survive
-        // Activity recreation and clean up only through their exact tokens.
-        stopNativeCallRingtone()
-        RatspeakCallAudio.cancelInteractivePrime(this)
-        if (!RatspeakCallAudio.isActive()) RatspeakVoiceAudio.stop()
+        RatspeakMessengerBridge.detach(this)
         handler.removeCallbacksAndMessages(null)
         webViewRef?.removeJavascriptInterface("RatspeakAndroid")
         webViewRef = null
         webViewNativeReady = false
         super.onDestroy()
+        RatspeakUiBridge.windowDestroyed(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -425,22 +310,16 @@ class MainActivity : TauriActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    /** Only this app's own alerts open a call or a route; any other app's intent opens the window as it is. */
     private fun handleNavigateIntent(intent: Intent?) {
+        if (!RatspeakOwnIntents.fromOwnAlert(intent)) return
+        if (handleCallIntent(intent)) return
         RatspeakNotifications.routeFromIntent(intent)?.let { route ->
             // Consume only the validated private route. Configuration recreation
             // restores undelivered work from saved state, never replays a tap.
             intent?.removeExtra(RatspeakNotifications.ROUTE_EXTRA)
             pendingNotificationRoute = route
             deliverPendingNotificationRoute()
-            return
-        }
-        val target = intent?.getStringExtra("navigate_to") ?: return
-        val destHash = intent.getStringExtra("dest_hash")
-        val payload = if (!destHash.isNullOrEmpty()) "$target|$destHash" else target
-        if (webViewRef != null) {
-            navigateToView(payload)
-        } else {
-            pendingNavigate = payload
         }
     }
 
@@ -482,37 +361,17 @@ class MainActivity : TauriActivity() {
         handler.post(attempt)
     }
 
-    private fun navigateToView(payload: String) {
-        val parts = payload.split("|", limit = 2)
-        val view = parts[0]
-        val destHash = parts.getOrNull(1) ?: ""
-        // Encode each argument as a JSON string literal so a stray quote (or
-        // any character that would escape the surrounding JS string) can't
-        // break the injection. `JSONObject.quote` returns a double-quoted
-        // JSON string including the surrounding `"`, which is a valid JS
-        // expression on its own.
-        val viewJs = org.json.JSONObject.quote(view)
-        val js = buildString {
-            append("if(typeof switchView==='function')switchView(").append(viewJs).append(");")
-            if (destHash.isNotEmpty()) {
-                val destJs = org.json.JSONObject.quote(destHash)
-                append("setTimeout(function(){if(typeof openConversationWith==='function')openConversationWith(")
-                append(destJs)
-                append(");},150);")
-            }
-        }
-        webViewRef?.evaluateJavascript(js, null)
-    }
-
     // Root --sat/--sab writes restyle the page; setPadding re-dispatches identical insets.
     private fun injectInsets(force: Boolean = false) {
         val webView = webViewRef ?: return
         if (!force && pendingTop == injectedTop && pendingBottom == injectedBottom) return
         injectedTop = pendingTop
         injectedBottom = pendingBottom
+        // A document still loading has no root yet; the page's ready edge injects again.
         webView.evaluateJavascript(
-            "document.documentElement.style.setProperty('--sat','${pendingTop}px');" +
-            "document.documentElement.style.setProperty('--sab','${pendingBottom}px');",
+            "(function(r){if(!r)return;" +
+            "r.style.setProperty('--sat','${pendingTop}px');" +
+            "r.style.setProperty('--sab','${pendingBottom}px');})(document.documentElement);",
             null
         )
     }
@@ -539,26 +398,6 @@ class MainActivity : TauriActivity() {
                 handler.postDelayed(this, 3000)
             }
         }, 3000)
-    }
-
-    // ---- BLE permission helpers ----
-
-    private fun getBlePermissions(): Array<String> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.BLUETOOTH_ADVERTISE
-            )
-        } else {
-            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-    }
-
-    private fun hasBlePermissions(): Boolean {
-        return getBlePermissions().all {
-            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
-        }
     }
 
     private fun getMediaPermissions(audio: Boolean, camera: Boolean): Array<String> {
@@ -622,461 +461,13 @@ class MainActivity : TauriActivity() {
         }.toString()
     }
 
-    private fun normalizedCallRingtoneMode(mode: String): String {
-        return when {
-            mode.equals("incoming", ignoreCase = true) -> "incoming"
-            mode.equals("timeout", ignoreCase = true) -> "timeout"
-            else -> "outgoing"
-        }
-    }
-
-    private fun startNativeCallRingtone(mode: String): Boolean {
-        val normalizedMode = normalizedCallRingtoneMode(mode)
-        stopNativeCallRingtone()
-        callRingtoneMode = normalizedMode
-        callRingtoneGeneration++
-        val generation = callRingtoneGeneration
-        volumeControlStream = if (normalizedMode == "incoming") {
-            AudioManager.STREAM_RING
-        } else {
-            AudioManager.STREAM_VOICE_CALL
-        }
-        configureCallRingtoneRoute(normalizedMode)
-        if (!requestCallRingtoneAudioFocus(normalizedMode)) {
-            if (callRingtoneGeneration == generation) stopNativeCallRingtone()
-            return false
-        }
-        val started = playNativeCallRingtoneLoop(normalizedMode, generation)
-        if (!started && callRingtoneGeneration == generation) stopNativeCallRingtone()
-        return started
-    }
-
-    private fun stopNativeCallRingtone() {
-        callRingtoneGeneration++
-        callRingtoneMode = null
-        callRingtoneTrack?.let { track ->
-            try { track.stop() } catch (_: Throwable) {}
-            try { track.release() } catch (_: Throwable) {}
-        }
-        callRingtoneTrack = null
-        abandonCallRingtoneAudioFocus()
-        if (!RatspeakCallAudio.isActive()) {
-            volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
-            restoreCallAudioRoute()
-        }
-    }
-
-    private fun requestCallRingtoneAudioFocus(mode: String): Boolean {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
-        val attributes = callRingtoneAudioAttributes(mode)
-        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(attributes)
-                .setOnAudioFocusChangeListener(callRingtoneFocusListener, handler)
-                .build()
-            val focusResult = audioManager.requestAudioFocus(request)
-            if (focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                callRingtoneFocusRequest = request
-            }
-            focusResult
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(
-                callRingtoneFocusListener,
-                if (mode == "incoming") AudioManager.STREAM_RING else AudioManager.STREAM_VOICE_CALL,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-            )
-        }
-        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-    }
-
-    private fun abandonCallRingtoneAudioFocus() {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = callRingtoneFocusRequest as? AudioFocusRequest
-            if (request != null) {
-                audioManager.abandonAudioFocusRequest(request)
-                callRingtoneFocusRequest = null
-                return
-            }
-        }
-        run {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(callRingtoneFocusListener)
-        }
-    }
-
-    private fun callRingtoneAudioAttributes(mode: String): AudioAttributes {
-        val usage = if (mode == "incoming") {
-            AudioAttributes.USAGE_NOTIFICATION_RINGTONE
-        } else {
-            AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING
-        }
-        return AudioAttributes.Builder()
-            .setUsage(usage)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-    }
-
-    private fun configureCallRingtoneRoute(mode: String) {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        if (mode == "incoming") {
-            if (!RatspeakCallAudio.isActive()) {
-                restoreCallAudioRoute()
-                audioManager.mode = AudioManager.MODE_RINGTONE
-            }
-            return
-        }
-        if (!RatspeakCallAudio.isActive()) {
-            configureCommunicationRoute(preferEarpiece = true)
-        }
-    }
-
-    private fun primeNativeCallAudioRoute(role: String) {
-        volumeControlStream = AudioManager.STREAM_VOICE_CALL
-        if (!RatspeakCallAudio.primeInteractive(applicationContext, role)) {
-            volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
-            Log.d("Ratspeak", "LXST pending call audio route could not start")
-        }
-    }
-
-    private fun updateNativeCallAudioRoute(role: String, sessionToken: String) {
-        volumeControlStream = AudioManager.STREAM_VOICE_CALL
-        if (!RatspeakCallAudio.updateRouteForSession(applicationContext, sessionToken, role)) {
-            volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
-            Log.d("Ratspeak", "Rejected stale LXST call audio route update")
-        }
-    }
-
-    private fun stopNativeCallAudioRoute(waitForNoProximity: Boolean = true) {
-        RatspeakCallAudio.stop(applicationContext, waitForNoProximity)
-        volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
-    }
-
-    private fun configureCommunicationRoute(preferEarpiece: Boolean) {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-        @Suppress("DEPRECATION")
-        audioManager.isSpeakerphoneOn = !preferEarpiece
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val route = selectCommunicationDevice(audioManager, preferEarpiece)
-            if (route != null) {
-                try {
-                    val current = audioManager.communicationDevice
-                    if (current != null && current.type != route.type) {
-                        audioManager.clearCommunicationDevice()
-                    }
-                    if (!audioManager.setCommunicationDevice(route)) {
-                        @Suppress("DEPRECATION")
-                        audioManager.isSpeakerphoneOn = !preferEarpiece
-                    }
-                } catch (_: Throwable) {
-                    @Suppress("DEPRECATION")
-                    audioManager.isSpeakerphoneOn = !preferEarpiece
-                }
-            } else {
-                try { audioManager.clearCommunicationDevice() } catch (_: Throwable) {}
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn = !preferEarpiece
-        }
-    }
-
-    private fun restoreCallAudioRoute() {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        @Suppress("DEPRECATION")
-        audioManager.isSpeakerphoneOn = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try { audioManager.clearCommunicationDevice() } catch (_: Throwable) {}
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn = false
-        }
-        audioManager.mode = AudioManager.MODE_NORMAL
-    }
-
-    private fun selectCommunicationDevice(
-        audioManager: AudioManager,
-        preferEarpiece: Boolean
-    ): AudioDeviceInfo? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-        val devices = try {
-            audioManager.availableCommunicationDevices
-        } catch (_: Throwable) {
-            return null
-        }
-        if (!preferEarpiece) {
-            val speaker = devices.firstOrNull {
-                it.isSink && it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-            }
-            if (speaker != null) return speaker
-        }
-        val accessory = devices.firstOrNull { device ->
-            device.isSink && when (device.type) {
-                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-                AudioDeviceInfo.TYPE_BLE_HEADSET,
-                AudioDeviceInfo.TYPE_USB_HEADSET,
-                AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> true
-                else -> false
-            }
-        }
-        if (accessory != null) return accessory
-        val preferredType = if (preferEarpiece) {
-            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-        } else {
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-        }
-        return devices.firstOrNull { it.isSink && it.type == preferredType }
-            ?: devices.firstOrNull { it.isSink && it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-    }
-
-    private fun callRingtoneSequenceMs(mode: String): Long {
-        return if (mode == "timeout") CALL_TIMEOUT_CUE_MS else CALL_RINGTONE_LOOP_MS
-    }
-
-    private fun callRingtoneNoteCount(mode: String): Int {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_FREQ_HZ.size
-            "timeout" -> CALL_TIMEOUT_CUE_FREQ_HZ.size
-            else -> CALL_RINGTONE_OUTGOING_FREQ_HZ.size
-        }
-    }
-
-    private fun callRingtoneNoteStartMs(mode: String, noteIndex: Int): Long {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_START_MS[noteIndex]
-            "timeout" -> CALL_TIMEOUT_CUE_START_MS[noteIndex]
-            else -> CALL_RINGTONE_OUTGOING_START_MS[noteIndex]
-        }
-    }
-
-    private fun callRingtoneNoteFrequency(mode: String, noteIndex: Int): Double {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_FREQ_HZ[noteIndex]
-            "timeout" -> CALL_TIMEOUT_CUE_FREQ_HZ[noteIndex]
-            else -> CALL_RINGTONE_OUTGOING_FREQ_HZ[noteIndex]
-        }
-    }
-
-    private fun callRingtoneNoteDurationMs(mode: String, noteIndex: Int): Long {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_DURATION_MS[noteIndex]
-            "timeout" -> CALL_TIMEOUT_CUE_DURATION_MS[noteIndex]
-            else -> CALL_RINGTONE_OUTGOING_DURATION_MS[noteIndex]
-        }
-    }
-
-    private fun callRingtoneNoteGain(mode: String, noteIndex: Int): Double {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_NOTE_GAIN[noteIndex]
-            "timeout" -> CALL_TIMEOUT_CUE_NOTE_GAIN[noteIndex]
-            else -> CALL_RINGTONE_OUTGOING_NOTE_GAIN[noteIndex]
-        }
-    }
-
-    private fun callRingtonePartials(mode: String): DoubleArray {
-        return if (mode == "incoming") CALL_RINGTONE_INCOMING_PARTIALS
-        else CALL_RINGTONE_OUTGOING_PARTIALS
-    }
-
-    private fun callRingtoneVolume(mode: String): Double {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_VOLUME
-            "timeout" -> CALL_TIMEOUT_CUE_VOLUME
-            else -> CALL_RINGTONE_OUTGOING_VOLUME
-        }
-    }
-
-    private fun callRingtoneGlideCents(mode: String): Double {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_GLIDE_CENTS
-            "timeout" -> CALL_TIMEOUT_CUE_GLIDE_CENTS
-            else -> CALL_RINGTONE_OUTGOING_GLIDE_CENTS
-        }
-    }
-
-    private fun callRingtoneAttackMs(mode: String): Long {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_ATTACK_MS
-            "timeout" -> CALL_TIMEOUT_CUE_ATTACK_MS
-            else -> CALL_RINGTONE_OUTGOING_ATTACK_MS
-        }
-    }
-
-    private fun callRingtoneReleaseMs(mode: String): Long {
-        return when (mode) {
-            "incoming" -> CALL_RINGTONE_INCOMING_RELEASE_MS
-            "timeout" -> CALL_TIMEOUT_CUE_RELEASE_MS
-            else -> CALL_RINGTONE_OUTGOING_RELEASE_MS
-        }
-    }
-
-    private fun playNativeCallRingtoneLoop(mode: String, generation: Int): Boolean {
-        val pcm = buildNativeCallRingtonePcm(mode)
-        val frameCount = pcm.size / 2
-        if (callRingtoneGeneration != generation) return false
-        val track = try {
-            AudioTrack.Builder()
-                .setAudioAttributes(callRingtoneAudioAttributes(mode))
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(CALL_RINGTONE_SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(pcm.size)
-                .build()
-        } catch (_: Throwable) {
-            return false
-        }
-        try {
-            val written = track.write(pcm, 0, pcm.size)
-            if (written != pcm.size) {
-                try { track.release() } catch (_: Throwable) {}
-                return false
-            }
-            if (mode != "timeout") {
-                track.setLoopPoints(0, frameCount, -1)
-            }
-            callRingtoneTrack = track
-            track.play()
-            if (mode == "timeout") {
-                handler.postDelayed({
-                    if (callRingtoneGeneration == generation && callRingtoneMode == "timeout") {
-                        stopNativeCallRingtone()
-                    }
-                }, CALL_TIMEOUT_CUE_MS + 80L)
-            }
-            return track.playState == AudioTrack.PLAYSTATE_PLAYING
-        } catch (_: Throwable) {
-            if (callRingtoneTrack === track) callRingtoneTrack = null
-            try { track.release() } catch (_: Throwable) {}
-            return false
-        }
-    }
-
-    private fun buildNativeCallRingtonePcm(mode: String): ByteArray {
-        val volume = callRingtoneVolume(mode)
-        val partials = callRingtonePartials(mode)
-        val totalSamples = ((CALL_RINGTONE_SAMPLE_RATE * callRingtoneSequenceMs(mode)) / 1000L)
-            .toInt()
-            .coerceAtLeast(1)
-        val samples = DoubleArray(totalSamples)
-        for (noteIndex in 0 until callRingtoneNoteCount(mode)) {
-            mixNativeCallTone(
-                samples,
-                callRingtoneNoteStartMs(mode, noteIndex),
-                callRingtoneNoteFrequency(mode, noteIndex),
-                callRingtoneNoteDurationMs(mode, noteIndex),
-                volume,
-                callRingtoneNoteGain(mode, noteIndex),
-                callRingtoneGlideCents(mode),
-                callRingtoneAttackMs(mode),
-                callRingtoneReleaseMs(mode),
-                partials
-            )
-        }
-        return samplesToPcm16(samples)
-    }
-
-    private fun raisedCosine(progress: Double): Double {
-        val x = progress.coerceIn(0.0, 1.0)
-        return 0.5 - (0.5 * cos(PI * x))
-    }
-
-    private fun mixNativeCallTone(
-        output: DoubleArray,
-        startMs: Long,
-        freq: Double,
-        durationMs: Long,
-        volume: Double,
-        noteGain: Double,
-        glideCents: Double,
-        attackMs: Long,
-        releaseMs: Long,
-        partials: DoubleArray
-    ) {
-        val sampleCount = ((CALL_RINGTONE_SAMPLE_RATE * durationMs) / 1000L).toInt()
-        val startSample = ((CALL_RINGTONE_SAMPLE_RATE * startMs) / 1000L).toInt()
-        val attackDurationMs = attackMs.toDouble().coerceAtLeast(1.0)
-        val releaseDurationMs = releaseMs.toDouble().coerceAtLeast(1.0)
-        val secondPartialPhase = 0.35 * PI
-        val airPartialPhase = 0.10 * PI
-        var phase = 0.0
-        for (i in 0 until sampleCount) {
-            val outputIndex = startSample + i
-            if (outputIndex !in output.indices) break
-            val progress = if (sampleCount > 1) i.toDouble() / (sampleCount - 1).toDouble() else 0.0
-            val elapsedMs = (i.toDouble() * 1000.0) / CALL_RINGTONE_SAMPLE_RATE.toDouble()
-            val remainingMs = ((sampleCount - i - 1).toDouble() * 1000.0) /
-                CALL_RINGTONE_SAMPLE_RATE.toDouble()
-            val instantFreq = freq * 2.0.pow((glideCents * progress) / 1200.0)
-            phase += (2.0 * PI * instantFreq) / CALL_RINGTONE_SAMPLE_RATE.toDouble()
-            var envelope = raisedCosine(elapsedMs / attackDurationMs)
-            if (remainingMs < releaseDurationMs) {
-                envelope *= raisedCosine(remainingMs / releaseDurationMs)
-            }
-            val tone = (partials[0] * sin(phase)) +
-                (partials[1] * sin((phase * 2.0) + secondPartialPhase)) +
-                (partials[2] * sin((phase * 1.5) + airPartialPhase))
-            val sample = (tone * envelope * volume * noteGain)
-                .coerceIn(-1.0, 1.0)
-            output[outputIndex] = (output[outputIndex] + sample).coerceIn(-1.0, 1.0)
-        }
-    }
-
-    private fun samplesToPcm16(samples: DoubleArray): ByteArray {
-        val bytes = ByteArray(samples.size * 2)
-        for (i in samples.indices) {
-            val shortValue = (samples[i].coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
-            val offset = i * 2
-            bytes[offset] = (shortValue.toInt() and 0xff).toByte()
-            bytes[offset + 1] = ((shortValue.toInt() shr 8) and 0xff).toByte()
-        }
-        return bytes
-    }
-
-    private fun runOnMainForBoolean(timeoutMs: Long = 500L, block: () -> Boolean): Boolean {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return try { block() } catch (_: Throwable) { false }
-        }
-        val latch = CountDownLatch(1)
-        var result = false
-        handler.post {
-            result = try { block() } catch (_: Throwable) { false }
-            latch.countDown()
-        }
-        return try {
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS) && result
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
-        }
-    }
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == BLE_PERMISSION_REQUEST_CODE) {
-            val granted = grantResults.isNotEmpty() && grantResults.all {
-                it == PackageManager.PERMISSION_GRANTED
-            }
-            if (granted) RatspeakBleRnodeSupervisor.wake()
-            // Notify the WebView of the permission result
-            handler.post {
-                webViewRef?.evaluateJavascript(
-                    "if(typeof window._onBlePermissionResult==='function')window._onBlePermissionResult($granted);",
-                    null
-                )
-            }
-        } else if (requestCode == MEDIA_PERMISSION_REQUEST_CODE) {
+        if (requestCode == MEDIA_PERMISSION_REQUEST_CODE) {
             val requestId = pendingMediaRequestId ?: ""
             val audio = pendingMediaRequestAudio
             val camera = pendingMediaRequestCamera
@@ -1087,7 +478,7 @@ class MainActivity : TauriActivity() {
                 it == PackageManager.PERMISSION_GRANTED
             }
             dispatchMediaPermissionResult(requestId, audio, camera, granted, null)
-        } else if (requestCode == 1002) {
+        } else if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE) {
             handler.post {
                 webViewRef?.evaluateJavascript(
                     "document.dispatchEvent(new CustomEvent('rs-notification-permission-changed'));",
@@ -1097,123 +488,14 @@ class MainActivity : TauriActivity() {
         }
     }
 
-    // ---- Native BLE scanner (modern BluetoothManager API) ----
-
-    private var bleScanner: BluetoothLeScanner? = null
-    private var bleScanCallback: ScanCallback? = null
-
-    // Nordic UART Service UUID — shared with RatspeakBleGatt + Rust side (see BleUuids.kt).
-    private val NUS_SERVICE_UUID = BleUuids.NUS_SERVICE_PARCEL
-
-    @SuppressLint("MissingPermission")
-    private fun startNativeBleScan(timeoutMs: Long = 5000) {
-        val bluetoothManager = getSystemService(BluetoothManager::class.java)
-        if (bluetoothManager == null) {
-            sendBleScanResult(error = "Bluetooth service not available on this device")
-            return
+    /** Volume keys adjust the stream a call's sound is on while it rings or runs. */
+    private fun applyCallVolumeStream(stream: String) {
+        val target = when (stream) {
+            "ring" -> AudioManager.STREAM_RING
+            "call" -> AudioManager.STREAM_VOICE_CALL
+            else -> AudioManager.USE_DEFAULT_STREAM_TYPE
         }
-
-        val adapter = bluetoothManager.adapter
-        if (adapter == null) {
-            sendBleScanResult(error = "No Bluetooth adapter found")
-            return
-        }
-
-        if (!adapter.isEnabled) {
-            sendBleScanResult(error = "Bluetooth is turned off. Enable it in system settings.")
-            return
-        }
-
-        val scanner = adapter.bluetoothLeScanner
-        if (scanner == null) {
-            sendBleScanResult(error = "Bluetooth scanner unavailable. Try toggling Bluetooth off and on.")
-            return
-        }
-
-        bleScanner = scanner
-        val foundDevices = mutableMapOf<String, ScanResult>() // keyed by address to deduplicate
-
-        val callback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val address = result.device.address ?: return
-                // Keep the result with the strongest RSSI
-                val existing = foundDevices[address]
-                if (existing == null || (result.rssi > existing.rssi)) {
-                    foundDevices[address] = result
-                }
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                val msg = when (errorCode) {
-                    SCAN_FAILED_ALREADY_STARTED -> "Scan already in progress"
-                    SCAN_FAILED_APPLICATION_REGISTRATION_FAILED -> "BLE app registration failed"
-                    SCAN_FAILED_FEATURE_UNSUPPORTED -> "BLE scan not supported on this device"
-                    SCAN_FAILED_INTERNAL_ERROR -> "Internal BLE error"
-                    else -> "Scan failed (error $errorCode)"
-                }
-                sendBleScanResult(error = msg)
-            }
-        }
-
-        bleScanCallback = callback
-
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
-            .build()
-
-        scanner.startScan(null, settings, callback)
-
-        // Stop after timeout and report results
-        handler.postDelayed({
-            try { scanner.stopScan(callback) } catch (_: Exception) {}
-            bleScanCallback = null
-            bleScanner = null
-
-            val devices = JSONArray()
-            for ((address, result) in foundDevices) {
-                val name = result.device.name ?: result.scanRecord?.deviceName ?: ""
-                if (name.isEmpty()) continue // Skip unnamed devices
-
-                val serviceUuids = result.scanRecord?.serviceUuids ?: emptyList()
-                // NUS is sufficient protocol evidence, including custom-named
-                // RNode firmware. Retain the name only as an advertisement
-                // fallback when the service list is absent.
-                val hasNus = serviceUuids.contains(NUS_SERVICE_UUID)
-                val nameMatch = name.startsWith("RNode")
-                val isRnode = hasNus || (serviceUuids.isEmpty() && nameMatch)
-                if (!isRnode) continue
-
-                val device = JSONObject().apply {
-                    put("name", name)
-                    put("address", address)
-                    put("rssi", result.rssi)
-                    put("device_type", "rnode")
-                    put("bonded", result.device.bondState == BluetoothDevice.BOND_BONDED)
-                }
-                devices.put(device)
-            }
-
-            sendBleScanResult(devices = devices)
-        }, timeoutMs)
-    }
-
-    private fun sendBleScanResult(devices: JSONArray? = null, error: String? = null) {
-        val json = JSONObject().apply {
-            put("devices", devices ?: JSONArray())
-            if (error != null) put("error", error)
-        }
-        handler.post {
-            webViewRef?.evaluateJavascript(
-                "if(typeof window._onNativeBleScanResult==='function')window._onNativeBleScanResult(${json});",
-                null
-            )
-        }
-    }
-
-    private fun sanitizeIdentityBackupFileName(name: String): String {
-        val cleaned = sanitizeIdentityDocumentFileName(name)
-        return if (cleaned.endsWith(".rsi", ignoreCase = true)) cleaned else "$cleaned.rsi"
+        handler.post { volumeControlStream = target }
     }
 
     private fun sanitizeIdentityDocumentFileName(name: String): String {
@@ -1232,7 +514,7 @@ class MainActivity : TauriActivity() {
                     type = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
                     putExtra(Intent.EXTRA_TITLE, fileName)
                 }
-                identityBackupDocumentLauncher.launch(intent)
+                identityDocumentLauncher.launch(intent)
             } catch (_: ActivityNotFoundException) {
                 pendingIdentityExport = null
                 dispatchIdentityExportResult(false, null, "No file picker available on this device")
@@ -1441,7 +723,8 @@ class MainActivity : TauriActivity() {
         if (!Regex("^[A-Za-z0-9._-]{1,128}$").matches(requestId)) return false
         if (mimeType.length > 200 || mimeType.any { it < ' ' }) return false
         val source = try { File(privatePath).canonicalFile } catch (_: Throwable) { return false }
-        val privateRoot = try { filesDir.canonicalFile } catch (_: Throwable) { return false }
+        // The shell stages a file the host streamed in this process's cache/exports.
+        val privateRoot = try { File(cacheDir, "exports").canonicalFile } catch (_: Throwable) { return false }
         val privatePrefix = privateRoot.path + File.separator
         if (!source.isFile || !source.path.startsWith(privatePrefix)) return false
         val safeName = sanitizeDownloadFileName(fileName, mimeType)
@@ -1537,136 +820,112 @@ class MainActivity : TauriActivity() {
         }
     }
 
-    private fun handleIdentityImportDocumentResult(resultCode: Int, data: Intent?) {
-        if (resultCode != Activity.RESULT_OK) {
-            dispatchIdentityImportResult(false, null, null, null, null, "Import cancelled")
-            return
-        }
-
-        val uri = data?.data
-        if (uri == null) {
-            dispatchIdentityImportResult(false, null, null, null, null, "No identity backup selected")
-            return
-        }
-
-        Thread({
-            try {
-                val bytes = readIdentityImportBytes(uri)
-                val fileName = displayNameForUri(uri) ?: "identity backup"
-                val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                dispatchIdentityImportResult(
-                    true,
-                    fileName,
-                    bytes.size,
-                    b64,
-                    uri.toString(),
-                    null
-                )
-            } catch (e: Throwable) {
-                dispatchIdentityImportResult(
-                    false,
-                    null,
-                    null,
-                    null,
-                    null,
-                    e.message ?: "Failed to read identity backup"
-                )
+    private fun networkAppDownloadUrl(): String {
+        val installer = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                packageManager.getInstallSourceInfo(packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getInstallerPackageName(packageName)
             }
-        }, "identity-backup-import").start()
-    }
-
-    private fun readIdentityImportBytes(uri: Uri): ByteArray {
-        val stream = contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("Could not open selected identity backup")
-        stream.use { input ->
-            val out = ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            var total = 0
-            while (true) {
-                val read = input.read(buf)
-                if (read < 0) break
-                total += read
-                if (total > MAX_IDENTITY_IMPORT_BYTES) {
-                    throw IllegalStateException("Identity backup is too large")
-                }
-                out.write(buf, 0, read)
-            }
-            return out.toByteArray()
-        }
-    }
-
-    private fun displayNameForUri(uri: Uri): String? {
-        return try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (!cursor.moveToFirst()) return@use null
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) cursor.getString(idx) else null
-                }
         } catch (_: Throwable) {
             null
-        } ?: uri.lastPathSegment?.substringAfterLast('/')
-    }
-
-    private fun dispatchIdentityImportResult(
-        success: Boolean,
-        fileName: String?,
-        fileSize: Int?,
-        backupBase64: String?,
-        uri: String?,
-        error: String?
-    ) {
-        val json = JSONObject().apply {
-            put("success", success)
-            if (fileName != null) put("file_name", fileName)
-            if (fileSize != null) put("file_size", fileSize)
-            if (backupBase64 != null) put("backup_base64", backupBase64)
-            if (uri != null) put("uri", uri)
-            if (error != null) put("error", error)
         }
-        handler.post {
-            webViewRef?.evaluateJavascript(
-                "if(typeof window._onAndroidIdentityImportResult==='function')window._onAndroidIdentityImportResult($json);",
-                null
-            )
-        }
+        return RatspeakWindowPolicy.networkDownloadUrl(installer)
     }
 
     /**
-     * JavaScript interface exposed to the WebView as window.RatspeakAndroid.
-     * Provides BLE permission requests and native BLE scanning using modern
-     * BluetoothManager API (works on Android 13–16+).
+     * The call notification's Answer, full-screen intent or tap: this window
+     * shows over the lock screen and turns the screen on while the page's call screen shows, the page opens
+     * the call (`lxst:`) or answers it (`answer:`), and an answer starts the call service at once.
      */
-    inner class BlePermissionBridge {
+    private fun handleCallIntent(intent: Intent?): Boolean {
+        val (link, answer) = RatspeakCallNotifications.callFromIntent(intent) ?: return false
+        intent?.removeExtra(RatspeakCallNotifications.EXTRA_LINK)
+        overLockScreen(true)
+        if (answer) RatspeakCallService.update(applicationContext, RatspeakCallService.Call(link, null, null, true, null))
+        pendingNotificationRoute = (if (answer) "answer:" else "lxst:") + link
+        deliverPendingNotificationRoute()
+        return true
+    }
+
+    private fun overLockScreen(shown: Boolean) {
+        setShowWhenLocked(shown)
+        setTurnScreenOn(shown)
+    }
+
+    /** Android 14 grants the lock-screen ring only to calling and alarm apps; the person may withhold it. */
+    private fun fullScreenCallsAllowed(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+    /** The page's window.RatspeakAndroid: what this window asks of Android itself. */
+    inner class MessengerBridge {
+        /** The system bars' insets in CSS px, "top,bottom": a reload drops the injected ones, so the page asks. */
+        @JavascriptInterface
+        fun insets(): String = "$pendingTop,$pendingBottom"
+
+
+        /** The page's call screen shows a ringing or live call: over the lock screen while it does. */
+        @JavascriptInterface
+        fun callScreenShown(shown: Boolean) {
+            handler.post { if (!isDestroyed) overLockScreen(shown) }
+        }
+
+        /**
+         * The page's call, for the call service's notification and Core-Telecom: `link`, `name`, `address`,
+         * `incoming`, `since`, the host's `muted` and `ending` once this person ended it; empty once it ended.
+         */
+        @JavascriptInterface
+        fun callState(state: String) {
+            val call = try {
+                if (state.isEmpty()) {
+                    null
+                } else {
+                    val json = JSONObject(state)
+                    val link = json.optString("link").takeIf { Regex("^[0-9a-f]{32}$").matches(it) }
+                    val address = json.optString("address").takeIf { Regex("^[0-9a-f]{32}$").matches(it) }
+                    RatspeakCallService.Call(
+                        link,
+                        json.optString("name").take(64).ifBlank { null },
+                        address,
+                        json.optBoolean("incoming"),
+                        json.optLong("since").takeIf { it > 0 },
+                        json.optBoolean("muted"),
+                        json.optBoolean("ending"),
+                    )
+                }
+            } catch (_: Exception) {
+                return
+            }
+            RatspeakCallService.update(applicationContext, call)
+        }
+
+        /** Settings › Notifications asks for the lock-screen ring while Android withholds it. */
+        @JavascriptInterface
+        fun fullScreenCallsAllowed(): Boolean = this@MainActivity.fullScreenCallsAllowed()
+
+        @JavascriptInterface
+        fun openFullScreenCallSettings(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+            return try {
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, "package:$packageName".toUri()),
+                )
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            }
+        }
+
         @JavascriptInterface
         fun setColorMode(mode: String) {
             applySystemBarColorMode(mode)
         }
 
         @JavascriptInterface
-        fun submitBleRnodePin(operationToken: String, nativeGeneration: String, pin: String): Boolean {
-            if (!BLE_OPERATION_RE.matches(operationToken)) return false
-            val generation = nativeGeneration.toLongOrNull()?.takeIf { it >= 0 } ?: return false
-            if (!RatspeakMobilePolicy.validBleRnodePin(pin)) return false
-            return RatspeakBleRnodeSupervisor.submitPin(operationToken, generation, pin)
-        }
+        fun networkAppDownloadUrl(): String = this@MainActivity.networkAppDownloadUrl()
 
-        @JavascriptInterface
-        fun exportIdentityBackup(fileName: String, backupBase64: String) {
-            val safeName = sanitizeIdentityBackupFileName(fileName)
-            val bytes = try {
-                Base64.decode(backupBase64, Base64.DEFAULT)
-            } catch (_: Throwable) {
-                dispatchIdentityExportResult(false, null, "Invalid identity backup data")
-                return
-            }
-
-            // The payload is a JSON envelope, but the public file type is
-            // Ratspeak's .rsi backup. Android document providers commonly
-            // append ".json" to application/json save targets, producing
-            // confusing .rsi.json names.
-            launchIdentityDocumentSave(safeName, bytes, "application/octet-stream")
-        }
 
         @JavascriptInterface
         fun saveIdentityDocument(fileName: String, dataBase64: String, mimeType: String) {
@@ -1700,6 +959,38 @@ class MainActivity : TauriActivity() {
                 bytes,
                 mimeType.ifBlank { "application/octet-stream" }
             )
+        }
+
+        /** Android's share sheet for a PNG the page made (a contact or room QR). */
+        @JavascriptInterface
+        fun shareImage(fileName: String, dataBase64: String, title: String): Boolean {
+            val bytes = try {
+                Base64.decode(dataBase64, Base64.DEFAULT)
+            } catch (_: Throwable) {
+                return false
+            }
+            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "ratspeak-qr.png" }
+            return try {
+                val dir = File(cacheDir, "shared-images").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val file = File(dir, safeName).apply { writeBytes(bytes) }
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "$packageName.fileprovider",
+                    file,
+                )
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_TITLE, title)
+                    clipData = android.content.ClipData.newRawUri(title, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runOnUiThread { startActivity(Intent.createChooser(send, title)) }
+                true
+            } catch (_: Throwable) {
+                false
+            }
         }
 
         @JavascriptInterface
@@ -1763,78 +1054,12 @@ class MainActivity : TauriActivity() {
             }
         }
 
-        @JavascriptInterface
-        fun importIdentityBackup() {
-            handler.post {
-                try {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        // Do not filter by MIME here. Android document providers
-                        // report .rsi files as application/json, octet-stream, or
-                        // vendor-specific types depending on where they were saved.
-                        // The Rust preview/import path validates the bytes.
-                        type = "*/*"
-                    }
-                    identityImportDocumentLauncher.launch(intent)
-                } catch (_: ActivityNotFoundException) {
-                    dispatchIdentityImportResult(
-                        false,
-                        null,
-                        null,
-                        null,
-                        null,
-                        "No file picker available on this device"
-                    )
-                } catch (e: Throwable) {
-                    dispatchIdentityImportResult(
-                        false,
-                        null,
-                        null,
-                        null,
-                        null,
-                        e.message ?: "Unable to open identity backup picker"
-                    )
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun requestBlePermissions() {
-            if (hasBlePermissions()) {
-                // Already granted — notify immediately
-                handler.post {
-                    webViewRef?.evaluateJavascript(
-                        "if(typeof window._onBlePermissionResult==='function')window._onBlePermissionResult(true);",
-                        null
-                    )
-                }
-                return
-            }
-            handler.post {
-                ActivityCompat.requestPermissions(
-                    this@MainActivity,
-                    getBlePermissions(),
-                    BLE_PERMISSION_REQUEST_CODE
-                )
-            }
-        }
-
-        @JavascriptInterface
-        fun hasBlePermissions(): Boolean {
-            return this@MainActivity.hasBlePermissions()
-        }
 
         @JavascriptInterface
         fun hasMediaPermissions(audio: Boolean, camera: Boolean): Boolean {
             return this@MainActivity.hasMediaPermissions(audio, camera)
         }
 
-        /** Exact-token fence evaluated in the WebView immediately before interruption cleanup. */
-        @JavascriptInterface
-        fun isVoiceMemoAudioSessionActive(sessionToken: String): Boolean {
-            return RatspeakMobilePolicy.validCallSessionToken(sessionToken) &&
-                RatspeakVoiceMemoAudio.isSessionActive(sessionToken)
-        }
 
         @JavascriptInterface
         fun notificationDashboardReady() {
@@ -1847,7 +1072,7 @@ class MainActivity : TauriActivity() {
 
         @JavascriptInterface
         fun notificationAuthorizationStatus(): String {
-            val status = RatspeakNativeBridge.notificationAuthorizationStatus()
+            val status = RatspeakUiBridge.notificationAuthorizationStatus()
             if (status != "denied" || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 return status
             }
@@ -1858,17 +1083,12 @@ class MainActivity : TauriActivity() {
 
         @JavascriptInterface
         fun openNotificationSettings(): Boolean {
-            return RatspeakNativeBridge.openNotificationSettings()
-        }
-
-        @JavascriptInterface
-        fun openBluetoothSettings(): Boolean {
-            return RatspeakNativeBridge.openBluetoothSettings()
+            return RatspeakUiBridge.openNotificationSettings()
         }
 
         @JavascriptInterface
         fun openAppPermissionSettings(): Boolean {
-            return RatspeakNativeBridge.openAppPermissionSettings()
+            return RatspeakUiBridge.openAppPermissionSettings()
         }
 
         @JavascriptInterface
@@ -1885,19 +1105,15 @@ class MainActivity : TauriActivity() {
                 ActivityCompat.requestPermissions(
                     this@MainActivity,
                     arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    1002,
+                    NOTIFICATION_PERMISSION_REQUEST_CODE,
                 )
             }
         }
 
+        /** "ring", "call" or "default": the stream the volume keys adjust. */
         @JavascriptInterface
-        fun batteryOptimizationStatus(): String {
-            return RatspeakNativeBridge.batteryOptimizationStatus()
-        }
-
-        @JavascriptInterface
-        fun requestBatteryOptimizationExemption(): Boolean {
-            return RatspeakNativeBridge.requestBatteryOptimizationExemption()
+        fun setCallVolumeStream(stream: String) {
+            applyCallVolumeStream(stream)
         }
 
         @JavascriptInterface
@@ -1924,188 +1140,6 @@ class MainActivity : TauriActivity() {
             return this@MainActivity.buildQrScannerEnvironment()
         }
 
-        @JavascriptInterface
-        fun playCallRingtone(mode: String): Boolean {
-            return this@MainActivity.runOnMainForBoolean {
-                this@MainActivity.startNativeCallRingtone(mode)
-            }
-        }
-
-        @JavascriptInterface
-        fun stopCallRingtone() {
-            handler.post {
-                this@MainActivity.stopNativeCallRingtone()
-            }
-        }
-
-        @JavascriptInterface
-        fun playCallTimeoutCue(): Boolean {
-            return this@MainActivity.runOnMainForBoolean {
-                this@MainActivity.startNativeCallRingtone("timeout")
-            }
-        }
-
-        @JavascriptInterface
-        fun primeCallAudioRoute(role: String) {
-            handler.post {
-                this@MainActivity.primeNativeCallAudioRoute(role)
-            }
-        }
-
-        @JavascriptInterface
-        fun startCallAudioRoute(role: String, sessionToken: String) {
-            handler.post {
-                this@MainActivity.updateNativeCallAudioRoute(role, sessionToken)
-            }
-        }
-
-        @JavascriptInterface
-        fun stopCallAudioRoute() {
-            handler.post {
-                this@MainActivity.stopNativeCallAudioRoute()
-            }
-        }
-
-        /**
-         * Start a native BLE scan. Results are delivered via window._onNativeBleScanResult(data).
-         * This uses BluetoothManager (modern API), not the deprecated getDefaultAdapter().
-         */
-        @JavascriptInterface
-        fun scanBleDevices(timeoutMs: Long) {
-            if (!this@MainActivity.hasBlePermissions()) {
-                sendBleScanResult(error = "Bluetooth permissions not granted")
-                return
-            }
-            handler.post {
-                startNativeBleScan(timeoutMs)
-            }
-        }
-
-        // ---- USB-OTG permission bridge ----
-        //
-        // USB permissions are requested only from this visible user action;
-        // the process Service owns the non-exported result receiver and OS
-        // attach/detach observation. The flow is:
-        //   1. JS calls hasUsbPermission(deviceName) — synchronous probe.
-        //   2. If false, JS calls requestUsbPermission(deviceName).
-        //   3. The system shows a permission dialog.
-        //   4. We broadcast the result back via window._onUsbPermissionResult.
-        //   5. JS then posts /api/android/usb/connect to the Rust backend,
-        //      which claims the device via JNI (see android_usb.rs).
-
-        @JavascriptInterface
-        fun hasUsbPermission(deviceName: String): Boolean {
-            val um = getSystemService(Context.USB_SERVICE) as? UsbManager ?: return false
-            val device = um.deviceList[deviceName] ?: return false
-            return um.hasPermission(device)
-        }
-
-        @JavascriptInterface
-        fun requestUsbPermission(deviceName: String) {
-            handler.post { RatspeakPlatformSupervisor.requestUsbPermission(deviceName) }
-        }
-
-        @JavascriptInterface
-        fun listUsbDevices(): String {
-            // Mirror android_usb::enumerate_usb_devices, but expose to JS
-            // directly so the modal can show a device list without a round
-            // trip through the Rust backend.
-            val um = getSystemService(Context.USB_SERVICE) as? UsbManager
-                ?: return "[]"
-            val arr = JSONArray()
-            for ((name, dev) in um.deviceList) {
-                val obj = JSONObject().apply {
-                    put("device_name", name)
-                    put("vid", dev.vendorId)
-                    put("pid", dev.productId)
-                    put("manufacturer", dev.manufacturerName ?: "")
-                    put("product", dev.productName ?: "")
-                    put("has_permission", um.hasPermission(dev))
-                }
-                arr.put(obj)
-            }
-            return arr.toString()
-        }
-    }
-
-    /** Post a USB permission result to the WebView. */
-    private fun dispatchUsbResult(deviceName: String, granted: Boolean, error: String?) {
-        val json = JSONObject().apply {
-            put("device_name", deviceName)
-            put("granted", granted)
-            if (error != null) put("error", error)
-        }
-        handler.post {
-            webViewRef?.evaluateJavascript(
-                "if(typeof window._onUsbPermissionResult==='function')window._onUsbPermissionResult($json);",
-                null
-            )
-        }
-    }
-
-    internal fun onNativeBlePinRequest(token: String, generation: Long): Boolean {
-        if (!BLE_OPERATION_RE.matches(token) || generation < 0) return false
-        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return false
-        if (webViewRef == null) return false
-        val payload = JSONObject()
-            .put("activity_operation", token)
-            .put("native_generation", generation.toString())
-        handler.post {
-            webViewRef?.evaluateJavascript(
-                "if(typeof window._onBleRnodePinRequest==='function')window._onBleRnodePinRequest($payload);",
-                null,
-            )
-        }
-        return true
-    }
-
-    internal fun onNativeBleProgress(token: String, generation: Long, phase: String) {
-        if (!BLE_OPERATION_RE.matches(token) || generation < 0) return
-        val payload = JSONObject()
-            .put("activity_operation", token)
-            .put("native_generation", generation.toString())
-            .put("phase", phase)
-        handler.post {
-            webViewRef?.evaluateJavascript(
-                "if(typeof window._onBleConnectProgress==='function')window._onBleConnectProgress($payload);",
-                null,
-            )
-        }
-    }
-
-    internal fun onNativeVoiceMemoAudioInterruption(sessionToken: String): Boolean {
-        if (!RatspeakMobilePolicy.validCallSessionToken(sessionToken) || webViewRef == null) {
-            return false
-        }
-        val encodedToken = JSONObject.quote(sessionToken)
-        handler.post {
-            webViewRef?.evaluateJavascript(
-                "(function(token){" +
-                    "if(!window.RatspeakAndroid||" +
-                    "!window.RatspeakAndroid.isVoiceMemoAudioSessionActive(token))return;" +
-                    "var vm=window.RS&&window.RS.voiceMemos;" +
-                    "if(vm&&typeof vm.handleAudioInterruption==='function')" +
-                    "vm.handleAudioInterruption();" +
-                    "})($encodedToken);",
-                null,
-            )
-        }
-        return true
-    }
-
-    internal fun onNativeUsbPermission(deviceName: String, granted: Boolean, error: String?) {
-        dispatchUsbResult(deviceName, granted, error)
-    }
-
-    internal fun onNativeUsbSelectorPermission(granted: Boolean, errorCode: String?) {
-        val payload = JSONObject().put("granted", granted)
-        if (errorCode != null) payload.put("error_code", errorCode)
-        handler.post {
-            webViewRef?.evaluateJavascript(
-                "if(typeof window._onUsbSelectorPermissionResult==='function')window._onUsbSelectorPermissionResult($payload);",
-                null,
-            )
-        }
     }
 
     private fun dispatchMediaPermissionResult(

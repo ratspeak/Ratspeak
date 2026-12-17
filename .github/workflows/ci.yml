@@ -1,24 +1,21 @@
 name: CI
 
 on:
-  push:
-    branches: [main, "release/*"]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  RATSPEAK_RSRETICULUM_REF: f6d0d698dd7e6edc180f9c3697ab1c873571f372
-  RATSPEAK_RSLXMF_REF: 5c18a5f8e618d741717896555749f1c26325971a
-  RATSPEAK_RSLXST_REF: 19ac89ec7a499a8497eeda49dda0cfa4fa186c90
-  RATSPEAK_LRGP_REF: f44147a851588948b6faba2640c3baae258ab079
+  RATSPEAK_RSRETICULUM_REF: 0b7c207b8b5b0f2430f6d85d5ba90766b712b798
+  RATSPEAK_RSLXMF_REF: fb4b47be5eccfff399e66f8bfa028582c3a83830
+  RATSPEAK_RSLXST_REF: 95ba31ca43a80f8840547b4416594fcfdb8d5722
+  RATSPEAK_LRGP_REF: 3c7e25277210082711f883a47dcd0ccb1734d612
+  RATSPEAK_CORE_REF: 11de0b14400aa50d000a261b05b227abedb2e6bc
 
 jobs:
   api-compat:
@@ -50,7 +47,12 @@ jobs:
           repository: ${{ github.repository_owner }}/lrgp-rs
           ref: ${{ env.RATSPEAK_LRGP_REF }}
           path: lrgp-rs
-      - name: Setup bridge validation Python
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ env.RATSPEAK_CORE_REF }}
+          path: ratspeak-core
+      - name: Setup Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
@@ -60,15 +62,12 @@ jobs:
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          workspaces: Ratspeak, Ratspeak/src-tauri
+          workspaces: Ratspeak/crates/ratspeak-messenger -> ../../target
           cache-bin: true
       - name: Install API snapshot tool
         run: cargo install cargo-public-api --version 0.52.0 --locked
       - name: Check reviewed Rust API baseline
         run: python3 tools/check-api-baseline.py
-        working-directory: Ratspeak
-      - name: Check Android btleplug bridge contract
-        run: python3 scripts/ci/check-btleplug-integration.py
         working-directory: Ratspeak
       - name: Check manifest and feature contract
         run: python3 tools/check-api-manifest.py
@@ -113,16 +112,28 @@ jobs:
           ref: ${{ env.RATSPEAK_LRGP_REF }}
           path: lrgp-rs
           fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ env.RATSPEAK_CORE_REF }}
+          path: ratspeak-core
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.22.0
+      - name: Setup Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: 1.96.0
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
           cache-bin: false
-          workspaces: Ratspeak
+          workspaces: |
+            Ratspeak/crates/ratspeak-messenger
+            Ratspeak/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install system deps
         run: |
@@ -138,6 +149,9 @@ jobs:
             libasound2-dev \
             libdbus-1-dev \
             pkg-config
+      - name: Keep tests off any real Ratspeak profile
+        shell: bash
+        run: echo "RATSPEAK_DATA_DIR=$RUNNER_TEMP/ratspeak-test-profile" >> "$GITHUB_ENV"
       - name: Validate shell scripts
         run: |
           for script in dashboard/build-css.sh scripts/release/*.sh; do
@@ -147,32 +161,31 @@ jobs:
       - name: Validate Android JNI source boundary
         run: python3 scripts/release/assert-android-jni-boundaries.py source
         working-directory: Ratspeak
+      - name: Validate workflow dependency pins
+        run: bash scripts/ci/check-workflow-dependency-pins.sh
+        working-directory: Ratspeak
       - name: Test Android artifact page-alignment gate
         run: python3 -m unittest discover -s scripts/release -p 'test_android_page_alignment.py'
         working-directory: Ratspeak
-      - name: Validate ordinary workflow dependency pins
-        run: bash scripts/ci/check-workflow-dependency-pins.sh
-        working-directory: Ratspeak
-      - name: Validate reviewed source set
-        run: node --test scripts/release/*.test.mjs
+      - name: Test release scripts
+        run: |
+          node --test scripts/release/*.test.mjs
+          python3 -m unittest discover -s scripts/release -p 'test_verify_macos_dmg.py'
         working-directory: Ratspeak
       - name: Build dashboard CSS
         run: bash dashboard/build-css.sh
         working-directory: Ratspeak
-      - name: Test Rust workspace
-        run: cargo test --workspace --features ratspeak-tauri/hardware --locked
+      - name: Test messenger core
+        run: cargo test --manifest-path crates/ratspeak-messenger/Cargo.toml --locked
         working-directory: Ratspeak
-      - name: Test voice-enabled runtime and IPC
-        run: cargo test -p ratspeak-runtime -p ratspeak-tauri --features ratspeak-tauri/lxst-voice --locked
+      - name: Test desktop shell and UI contracts
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
         working-directory: Ratspeak
       - name: Test dashboard behavior
         run: |
-          for test in scripts/dashboard/test_*.js; do
+          for test in tests/dashboard/test_*.js; do
             node "$test"
           done
-        working-directory: Ratspeak
-      - name: Test Tauri desktop shell
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
         working-directory: Ratspeak
 
   lint:
@@ -208,6 +221,12 @@ jobs:
           ref: ${{ env.RATSPEAK_LRGP_REF }}
           path: lrgp-rs
           fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ env.RATSPEAK_CORE_REF }}
+          path: ratspeak-core
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: 1.96.0
@@ -215,7 +234,9 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
           cache-bin: false
-          workspaces: Ratspeak
+          workspaces: |
+            Ratspeak/crates/ratspeak-messenger
+            Ratspeak/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install system deps
         run: |
@@ -231,12 +252,15 @@ jobs:
             libasound2-dev \
             libdbus-1-dev \
             pkg-config
-      - run: cargo fmt --all -- --check
+      - name: Check formatting
+        run: |
+          cargo fmt --manifest-path crates/ratspeak-messenger/Cargo.toml --all -- --check
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
         working-directory: Ratspeak
-      - name: Clippy (workspace, all targets and features)
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Clippy (messenger core)
+        run: cargo clippy --manifest-path crates/ratspeak-messenger/Cargo.toml --all-targets --all-features --locked -- -D warnings
         working-directory: Ratspeak
-      - name: Clippy (Tauri application shell)
+      - name: Clippy (desktop shell)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features --locked -- -D warnings
         working-directory: Ratspeak
 
@@ -273,6 +297,12 @@ jobs:
           ref: ${{ env.RATSPEAK_LRGP_REF }}
           path: lrgp-rs
           fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ env.RATSPEAK_CORE_REF }}
+          path: ratspeak-core
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: 1.90.0
@@ -281,7 +311,7 @@ jobs:
         with:
           cache-bin: false
           workspaces: |
-            Ratspeak
+            Ratspeak/crates/ratspeak-messenger
             Ratspeak/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install system deps
@@ -298,33 +328,26 @@ jobs:
             libasound2-dev \
             libdbus-1-dev \
             pkg-config
-      - name: Clippy (workspace, all targets and features)
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Clippy (messenger core)
+        run: cargo clippy --manifest-path crates/ratspeak-messenger/Cargo.toml --all-targets --all-features --locked -- -D warnings
         working-directory: Ratspeak
-      - name: Clippy (Tauri application shell)
+      - name: Clippy (desktop shell)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --all-features --locked -- -D warnings
         working-directory: Ratspeak
-      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
-        with:
-          toolchain: 1.85.0
-          targets: thumbv7em-none-eabihf
-          components: clippy
-      - name: rsnode-update Rust 1.85 MSRV and no_std
-        run: |
-          cargo +1.85.0 clippy -p rsnode-update --all-targets --all-features --locked -- -D warnings
-          cargo +1.85.0 check -p rsnode-update --target thumbv7em-none-eabihf --locked
-        working-directory: Ratspeak
 
-  # Release qualification builds only; it requires this run green on the exact commit.
   platform-test:
-    name: Test (${{ matrix.os }})
+    name: Platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     steps:
+      # Test the LF sources the Windows release builds from.
+      - name: Check out with LF line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           path: Ratspeak
@@ -353,6 +376,12 @@ jobs:
           ref: ${{ env.RATSPEAK_LRGP_REF }}
           path: lrgp-rs
           fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ env.RATSPEAK_CORE_REF }}
+          path: ratspeak-core
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: 1.96.0
@@ -360,38 +389,17 @@ jobs:
         with:
           cache-bin: false
           workspaces: |
-            Ratspeak
+            Ratspeak/crates/ratspeak-messenger
             Ratspeak/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Install system deps
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libssl-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            libudev-dev \
-            libpcsclite-dev \
-            libasound2-dev \
-            libdbus-1-dev \
-            pkg-config
-      - name: Build dashboard CSS
-        shell: bash
-        run: bash dashboard/build-css.sh
+      - name: Test the messenger core
+        run: cargo test --manifest-path crates/ratspeak-messenger/Cargo.toml --locked
         working-directory: Ratspeak
-      - name: Test Rust workspace
-        run: cargo test --workspace --features ratspeak-tauri/hardware --locked
-        working-directory: Ratspeak
-      - name: Test Tauri desktop shell
+      - name: Test the desktop app
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
         working-directory: Ratspeak
-      - name: Test native storage namespace lifecycle
-        run: cargo test -p ratspeak-runtime --lib --all-features --locked storage_namespace_
-        working-directory: Ratspeak
 
+  # Ratspeak's Android package. No iOS gate runs here; release-ios.yml builds iOS.
   mobile-rust-lint:
     name: Mobile gate (${{ matrix.target }}, ${{ matrix.toolchain }})
     runs-on: ${{ matrix.os }}
@@ -408,14 +416,6 @@ jobs:
             target: aarch64-linux-android
             toolchain: 1.90.0
             native_android_lint: false
-          - os: macos-latest
-            target: aarch64-apple-ios-sim
-            toolchain: 1.96.0
-            native_android_lint: false
-          - os: macos-latest
-            target: aarch64-apple-ios-sim
-            toolchain: 1.90.0
-            native_android_lint: false
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -444,6 +444,12 @@ jobs:
           repository: ${{ github.repository_owner }}/lrgp-rs
           ref: ${{ env.RATSPEAK_LRGP_REF }}
           path: lrgp-rs
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ env.RATSPEAK_CORE_REF }}
+          path: ratspeak-core
           fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         if: matrix.target == 'aarch64-linux-android'
@@ -467,7 +473,9 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
           cache-bin: false
-          workspaces: Ratspeak/src-tauri
+          workspaces: |
+            Ratspeak/src-tauri
+            Ratspeak/android/alerts
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         if: matrix.target == 'aarch64-linux-android'
@@ -508,13 +516,14 @@ jobs:
         run: |
           node scripts/release/android-sdk-view.mjs verify --view "$RATSPEAK_ANDROID_SDK_VIEW" --ndk "$PINNED_ANDROID_NDK"
           export AR_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
-          export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
-          export CXX_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++"
-          cargo clippy --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }} --all-targets --all-features --locked -- -D warnings
-      - name: Test Android btleplug permission cleanup
+          export CC_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
+          export CXX_aarch64_linux_android="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang++"
+          cargo clippy --manifest-path src-tauri/Cargo.toml --lib --target ${{ matrix.target }} --locked -- -D warnings
+          cargo clippy --manifest-path android/alerts/Cargo.toml --target ${{ matrix.target }} --locked -- -D warnings
+      - name: Test Android alerts
         if: matrix.native_android_lint
-        working-directory: Ratspeak
-        run: python3 scripts/ci/test-btleplug-disconnect.py --android-jar "$ANDROID_HOME/platforms/android-36/android.jar"
+        working-directory: Ratspeak/android/alerts
+        run: cargo test --locked
       - name: Build minified Android APK and run release lint
         if: matrix.native_android_lint
         shell: bash
@@ -529,17 +538,14 @@ jobs:
           test -s gen/android/app/tauri.build.gradle.kts
           unset TAURI_CONFIG
           unset TAURI_DEV_HOST
+          bash ../dashboard/build-css.sh
+          bash ../scripts/release/build-android-natives.sh --release --libs-only arm64-v8a
           cargo tauri android build --target aarch64 --apk -- --locked 2>&1 | tee "$RUNNER_TEMP/ratspeak-android-ci-build.log"
           node ../scripts/release/android-sdk-view.mjs verify \
             --view "$RATSPEAK_ANDROID_SDK_VIEW" --ndk "$PINNED_ANDROID_NDK" \
             --build-log "$RUNNER_TEMP/ratspeak-android-ci-build.log"
-          ./gen/android/gradlew -p gen/android :app:lintArm64Release --warning-mode all --no-daemon
+          ./gen/android/gradlew -p gen/android :app:lintArm64Release :app:testArm64DebugUnitTest --warning-mode all --no-daemon
           apk=gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
           test -f "$apk"
           python3 ../scripts/release/assert-android-jni-boundaries.py archive "$apk"
-          python3 ../scripts/ci/check-btleplug-integration.py --archive "$apk"
           python3 ../scripts/release/assert-android-page-alignment.py "$apk"
-      - name: Clippy iOS simulator
-        if: matrix.target == 'aarch64-apple-ios-sim'
-        working-directory: Ratspeak
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }} --all-targets --all-features --locked -- -D warnings

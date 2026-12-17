@@ -1,24 +1,79 @@
+// Android's alerts come from `:alerts` and iOS's from Ratspeak Core.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod alerts;
+#[cfg(any(target_os = "android", test))]
+mod android_audio;
+#[cfg(any(target_os = "android", test))]
+mod android_calls;
+#[cfg(any(target_os = "android", test))]
+mod android_client;
 #[cfg(any(target_os = "android", test))]
 mod android_lifecycle;
+#[cfg(target_os = "android")]
+mod android_native;
+#[cfg(target_os = "android")]
+mod android_standalone;
+#[cfg(any(target_os = "android", target_os = "ios", test))]
+mod audio_device;
 mod channel_deep_link;
+mod channel_links;
 #[cfg(target_os = "linux")]
 mod clipboard_image;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod close_button;
 #[cfg(target_os = "windows")]
 mod close_prompt;
-#[cfg(any(target_os = "android", target_os = "ios", test))]
-#[cfg_attr(
-    all(test, not(any(target_os = "android", target_os = "ios"))),
-    allow(dead_code)
-)]
-mod mobile_native;
+mod core_off;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod diagnostic_log;
+mod hide_callers;
+#[cfg(any(target_os = "ios", test))]
+mod ios_alerts;
+#[cfg(any(target_os = "ios", test))]
+mod ios_audio;
+#[cfg(any(target_os = "ios", test))]
+mod ios_calls;
+#[cfg(any(target_os = "ios", test))]
+mod ios_client;
+#[cfg(target_os = "ios")]
+mod ios_standalone;
+mod link_hold;
+#[cfg(target_os = "ios")]
+mod local_image;
+mod login_item;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod network_app;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod network_autostart;
 mod paper_deep_link;
-mod paths;
-mod secret_clipboard;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod preferences;
+#[cfg(any(not(target_os = "android"), test))]
+mod profile;
+#[cfg(not(target_os = "ios"))]
+mod shut_down;
+// A POSIX lock: Android uses it, Unix tests cover it.
+#[cfg(any(target_os = "android", all(test, unix)))]
+mod standalone_lock;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod stored_attachment;
+#[cfg(any(target_os = "android", test))]
 mod text_share;
 
+pub(crate) const PRODUCT_NAME: &str = ratspeak_messenger::alerts::PRODUCT_NAME;
+
+use ratspeak_ipc_client::CallReply;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use ratspeak_shell::ClientKind;
+use ratspeak_shell::{Shell, ShellError};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri::webview::DownloadEvent;
 use tauri::Manager;
+
+/// PINs pass through this process; freed memory keeps none of them.
+#[global_allocator]
+static ALLOCATOR: ratspeak_shell::ZeroizingAllocator =
+    ratspeak_shell::ZeroizingAllocator(std::alloc::System);
 
 #[cfg(all(
     not(any(target_os = "android", target_os = "ios")),
@@ -30,98 +85,30 @@ const TRAY_SHOW_ID: &str = "ratspeak_tray_show";
     not(target_os = "macos")
 ))]
 const TRAY_QUIT_ID: &str = "ratspeak_tray_quit";
-
-/// Set while the tray icon exists; without it, closing the window quits.
 #[cfg(all(
     not(any(target_os = "android", target_os = "ios")),
     not(target_os = "macos")
 ))]
-static DESKTOP_TRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const TRAY_ID: &str = "ratspeak";
 
-// Initialize btleplug before any adapter access. Keep the existing JNI 0.19
-// JVM registrations for native BLE Peer/RNode, RFCOMM, and USB independent.
-#[cfg(target_os = "android")]
-#[no_mangle]
-pub extern "system" fn JNI_OnLoad(
-    vm: jni::JavaVM,
-    _reserved: *mut std::ffi::c_void,
-) -> jni::sys::jint {
-    // SAFETY: JNI_OnLoad receives a live process JavaVM. Both wrappers borrow
-    // that same stable JNI ABI pointer; neither owns or destroys the VM. JNI
-    // objects/Env values never cross between the 0.19 native and 0.22 btleplug
-    // APIs. The scoped attachment retains this loader thread's class context
-    // and handles pending exceptions/local references before returning.
-    let btle_vm = unsafe { jni_btleplug::JavaVM::from_raw(vm.get_java_vm_pointer().cast()) };
-    match btle_vm.attach_current_thread_for_scope(btleplug::platform::init) {
-        Ok(()) => {
-            rns_interface::ble_rnode::mark_btleplug_initialized();
-            tracing::debug!("btleplug initialized from JNI_OnLoad");
-        }
-        Err(_) => {
-            tracing::debug!(
-                reason = "btleplug_init_failed",
-                "btleplug init failed from JNI_OnLoad"
-            );
-        }
-    }
-
-    if let Ok(vm2) = unsafe { jni::JavaVM::from_raw(vm.get_java_vm_pointer()) } {
-        rns_interface::ble_peer::init_android_jvm(vm2);
-    }
-
-    if let Ok(vm3) = unsafe { jni::JavaVM::from_raw(vm.get_java_vm_pointer()) } {
-        rns_interface::android_usb::init_vm(vm3);
-        tracing::debug!("android_usb JVM initialized from JNI_OnLoad");
-    }
-
-    jni::sys::JNI_VERSION_1_6
-}
-
-fn env_flag(name: &str) -> bool {
-    std::env::var(name)
-        .ok()
-        .map(|v| {
-            matches!(
-                v.trim().to_ascii_lowercase().as_str(),
-                "1" | "true" | "yes" | "on"
-            )
-        })
-        .unwrap_or(false)
-}
-
-fn diagnostics_enabled() -> bool {
-    env_flag("RATSPEAK_DIAGNOSTICS")
-}
-
-fn process_diagnostics_enabled() -> bool {
-    process_diagnostics_enabled_for_build(
-        env_flag("RATSPEAK_DIAGNOSTICS"),
-        cfg!(all(target_os = "ios", debug_assertions)),
+/// The messenger's own display version, from its release tag or `VERSION`
+/// (embedded by build.rs); Ratspeak Core has its own.
+fn display_version() -> &'static str {
+    ratspeak_shell::version::from_build(
+        option_env!("RATSPEAK_DISPLAY_VERSION"),
+        env!("CARGO_PKG_VERSION"),
     )
 }
 
-const fn process_diagnostics_enabled_for_build(
-    explicit_opt_in: bool,
-    ios_debug_build: bool,
-) -> bool {
-    explicit_opt_in || ios_debug_build
-}
-
 #[cfg(test)]
-mod process_diagnostics_tests {
-    use super::process_diagnostics_enabled_for_build;
-
+mod display_version_tests {
     #[test]
-    fn only_explicit_opt_in_or_an_ios_debug_build_enables_process_logs() {
-        assert!(!process_diagnostics_enabled_for_build(false, false));
-        assert!(process_diagnostics_enabled_for_build(true, false));
-        assert!(process_diagnostics_enabled_for_build(false, true));
-        assert!(process_diagnostics_enabled_for_build(true, true));
+    fn the_messenger_reports_its_own_version() {
+        assert_eq!(
+            super::display_version(),
+            include_str!("../../VERSION").trim()
+        );
     }
-}
-
-fn diagnostic_metadata_allowed(metadata: &tracing::Metadata<'_>) -> bool {
-    ratspeak_tauri::diagnostics::metadata_allowed(metadata)
 }
 
 #[cfg(any(target_os = "android", target_os = "ios", test))]
@@ -142,12 +129,101 @@ mod mobile_webview_devtools_tests {
     }
 }
 
+/// The window shows only the app's own document; links leave through `open_external_url`.
+fn is_app_navigation(url: &tauri::Url) -> bool {
+    is_app_url(url, cfg!(any(target_os = "windows", target_os = "android")))
+}
+
+/// Tauri serves the app at `http://tauri.localhost` on Windows and Android, else at `tauri://localhost`.
+fn is_app_url(url: &tauri::Url, http_origin: bool) -> bool {
+    if url.scheme() == "blob" {
+        // Downloads are object URLs the page made, so their origin is the app's.
+        return tauri::Url::parse(url.path())
+            .is_ok_and(|inner| inner.scheme() != "blob" && is_app_url(&inner, http_origin));
+    }
+    let (scheme, host) = if http_origin {
+        ("http", "tauri.localhost")
+    } else {
+        ("tauri", "localhost")
+    };
+    url.scheme() == scheme
+        && url.host_str() == Some(host)
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::{is_app_navigation, is_app_url};
+
+    fn url(text: &str) -> tauri::Url {
+        text.parse().expect(text)
+    }
+
+    #[test]
+    fn only_the_apps_own_origin_loads() {
+        for http_origin in [false, true] {
+            let own = if http_origin {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            };
+            let other = if http_origin {
+                "tauri://localhost"
+            } else {
+                "http://tauri.localhost"
+            };
+            for allowed in [
+                format!("{own}/"),
+                format!("{own}/index.html#peers"),
+                format!("blob:{own}/7d1c6b1e-0b1a-4c38-9a53-8d3f3c0d5e21"),
+            ] {
+                assert!(is_app_url(&url(&allowed), http_origin), "{allowed}");
+            }
+            for denied in [
+                format!("{other}/"),
+                format!("blob:{other}/x"),
+                format!("blob:blob:{own}/x"),
+                "https://tauri.localhost/".into(),
+                "http://tauri.localhost:8080/".into(),
+                "tauri://localhost:1/".into(),
+                "tauri://user@localhost/".into(),
+                "http://tauri.localhost.evil.example/".into(),
+                "https://example.com/".into(),
+                "blob:https://example.com/x".into(),
+                "file:///etc/passwd".into(),
+                "data:text/html,<p>x".into(),
+                "about:blank".into(),
+                "lxm://abc".into(),
+                "javascript:alert(1)".into(),
+            ] {
+                assert!(!is_app_url(&url(&denied), http_origin), "{denied}");
+            }
+        }
+    }
+
+    #[test]
+    fn this_platform_allows_the_document_tauri_serves() {
+        let own = if cfg!(any(target_os = "windows", target_os = "android")) {
+            "http://tauri.localhost/index.html"
+        } else {
+            "tauri://localhost/index.html"
+        };
+        assert!(is_app_navigation(&url(own)));
+        assert!(!is_app_navigation(&url("https://example.com/")));
+    }
+}
+
 /// Build the same application document for cold start and Android reattachment.
-/// Reattaching a window must never initialize another protocol or database owner.
 fn main_window_builder(
     handle: &tauri::AppHandle,
 ) -> tauri::WebviewWindowBuilder<'_, tauri::Wry, tauri::AppHandle> {
-    let platform_script = if cfg!(any(target_os = "android", target_os = "ios")) {
+    let platform_script = if cfg!(target_os = "ios") {
+        // The page releases the hold once it knows whether a call link opened it (`lxmf.js`).
+        "window.__RATSPEAK_MOBILE__ = true; window.__RATSPEAK_IOS__ = true; \
+         document.documentElement.classList.add('rs-boot-hold');"
+    } else if cfg!(target_os = "android") {
         "window.__RATSPEAK_MOBILE__ = true;"
     } else if cfg!(any(target_os = "windows", target_os = "macos")) {
         "window.__RATSPEAK_DESKTOP__ = true; window.__RATSPEAK_NATIVE_THEME_AUTO__ = true;"
@@ -155,32 +231,28 @@ fn main_window_builder(
         // GTK/Tao's None means light rather than removing an override.
         "window.__RATSPEAK_DESKTOP__ = true; window.__RATSPEAK_NATIVE_THEME_AUTO__ = false;"
     };
-    let diagnostics_script = if diagnostics_enabled() {
+    let diagnostics_script = if ratspeak_diagnostics::diagnostics_enabled() {
         "window.__RATSPEAK_DIAGNOSTICS__ = true;"
     } else {
         ""
     };
-    // A core that failed to start manages no command state; the page says why.
-    let startup_script = handle
-        .try_state::<ratspeak_tauri::StartupError>()
-        .and_then(|error| serde_json::to_string(error.inner()).ok())
-        .map(|error| format!("window.__RATSPEAK_STARTUP_ERROR__ = {error};"))
-        .unwrap_or_default();
     let window = tauri::WebviewWindowBuilder::new(
         handle,
         "main",
         tauri::WebviewUrl::App("index.html".into()),
     )
-    .initialization_script(format!(
-        "{platform_script}{diagnostics_script}{startup_script}"
-    ));
+    .initialization_script(format!("{platform_script}{diagnostics_script}"))
+    .on_navigation(is_app_navigation);
+    // A force-click preview would fetch a peer's link without the leaving-app warning.
+    #[cfg(target_os = "macos")]
+    let window = window.allow_link_preview(false);
     // The devtools Cargo feature is needed for desktop field diagnostics, but
     // leaves inspection enabled by default on mobile too. Set the mobile policy
     // explicitly for every window, including Android session reattachment.
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let window = window.devtools(mobile_webview_devtools_enabled(
         cfg!(debug_assertions),
-        diagnostics_enabled(),
+        ratspeak_diagnostics::diagnostics_enabled(),
     ));
     window
 }
@@ -213,11 +285,11 @@ fn should_disable_webkit_dmabuf(
 fn apply_linux_webkit_rendering_workarounds() -> bool {
     #[cfg(target_os = "linux")]
     {
-        let session = ratspeak_tauri::window_prefs::detect_session_env();
+        let session = ratspeak_shell::window_prefs::detect_session_env();
         if should_disable_webkit_dmabuf(
             webkit_runtime_version(),
             session.wayland_session,
-            env_flag("RATSPEAK_DISABLE_WEBKIT_DMABUF_WORKAROUND"),
+            ratspeak_diagnostics::env_flag("RATSPEAK_DISABLE_WEBKIT_DMABUF_WORKAROUND"),
             std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some(),
         ) {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
@@ -242,7 +314,7 @@ fn print_webview_diagnostics() {
     {
         let (major, minor) = webkit_runtime_version();
         eprintln!("webkitgtk_runtime: {major}.{minor}");
-        let session = ratspeak_tauri::window_prefs::detect_session_env();
+        let session = ratspeak_shell::window_prefs::detect_session_env();
         eprintln!(
             "wayland_session: {}  tiling_compositor: {}",
             session.wayland_session, session.tiling_compositor
@@ -276,59 +348,73 @@ fn print_webview_diagnostics() {
         }
         eprintln!(
             "decorations_auto_resolution: {}",
-            ratspeak_tauri::window_prefs::resolve_window_decorations(
-                ratspeak_tauri::window_prefs::DecorationsPref::Auto,
+            ratspeak_shell::window_prefs::resolve_window_decorations(
+                ratspeak_shell::window_prefs::DecorationsPref::Auto,
                 session
             )
         );
     }
 }
 
-/// Window decorations preference (auto/on/off). Persisted in SQLite; re-applied
-/// live to the running window on Linux (auto = hide under tiling Wayland).
+/// How long a starting window waits for host-owned settings before it opens
+/// with defaults.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const HOST_SETTINGS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Settings the window needs before it exists (decorations, developer mode).
+/// `Null` when the host is absent, mismatched or slower than the timeout.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn host_app_settings(app: &tauri::AppHandle) -> serde_json::Value {
+    let link = app.state::<Shell>().link.clone();
+    let settings = tauri::async_runtime::block_on(async move {
+        let settings = async {
+            let mut state = link.subscribe_state();
+            let _ = state
+                .wait_for(|state| *state != ratspeak_shell::HostState::Connecting)
+                .await;
+            link.call("api_app_settings", serde_json::Value::Null).await
+        };
+        tokio::time::timeout(HOST_SETTINGS_TIMEOUT, settings).await
+    });
+    match settings {
+        Ok(Ok(CallReply::Json(settings))) => settings,
+        _ => serde_json::Value::Null,
+    }
+}
+
+/// Window decorations preference (auto/on/off). The host persists it for
+/// every app; each app re-applies it live to its own window on Linux.
 #[tauri::command]
 async fn set_window_decorations(
     app: tauri::AppHandle,
-    state: tauri::State<'_, std::sync::Arc<ratspeak_tauri::state::AppState>>,
+    shell: tauri::State<'_, Shell>,
     mode: String,
-) -> Result<serde_json::Value, String> {
-    let mode = mode.trim().to_ascii_lowercase();
-    if !matches!(mode.as_str(), "auto" | "on" | "off") {
-        return Err("window decorations mode must be auto, on, or off".into());
-    }
+) -> Result<serde_json::Value, ShellError> {
+    let reply = shell
+        .link
+        .call(
+            "set_window_decorations_setting",
+            serde_json::json!({ "mode": mode }),
+        )
+        .await?;
+    let CallReply::Json(mut reply) = reply else {
+        return Err(ShellError::internal(
+            "window decorations reply was not JSON",
+        ));
+    };
 
-    let stored = mode.clone();
-    ratspeak_tauri::db::spawn_db(state.db.clone(), move |p| {
-        ratspeak_tauri::db::try_set_setting(&p, "window_decorations", &stored)
-    })
-    .await
-    .map_err(|_| "set_window_decorations db task panicked".to_string())?
-    .map_err(|e| format!("Failed to save window decorations: {e}"))?;
-
-    #[allow(unused_mut)]
-    let mut restart_required = false;
     #[cfg(target_os = "linux")]
-    if let Some(window) = app.get_webview_window("main") {
-        use ratspeak_tauri::window_prefs::{self, DecorationsPref};
-        let session = window_prefs::detect_session_env();
-        let decorations = window_prefs::resolve_window_decorations(
-            DecorationsPref::from_setting(Some(&mode)),
-            session,
-        );
-        if window.is_decorated().ok() != Some(decorations) {
-            // Tao fixes Wayland decorations at creation (server-side when
-            // offered, an empty titlebar when undecorated); X11 toggles live.
-            if session.wayland_session {
-                restart_required = true;
-            } else {
-                let _ = window.set_decorations(decorations);
-            }
-        }
-    }
+    let restart_required = app.get_webview_window("main").is_some_and(|window| {
+        ratspeak_shell::window_prefs::apply_live(&window, reply["window_decorations"].as_str())
+    });
     #[cfg(not(target_os = "linux"))]
-    let _ = &app;
+    let restart_required = {
+        let _ = &app;
+        false
+    };
+    reply["restart_required"] = serde_json::json!(restart_required);
 
-    Ok(serde_json::json!({ "window_decorations": mode, "restart_required": restart_required }))
+    Ok(reply)
 }
 
 fn validate_http_url(raw: &str) -> Result<String, String> {
@@ -371,78 +457,11 @@ mod mailto_tests {
     }
 }
 
-// The WebView's suggested destination keeps a link's `download` name, which a
-// `blob:` URL cannot carry. Stored files drop their "1693824532000_" prefix.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn download_dialog_name(url: &tauri::Url, destination: &std::path::Path) -> String {
-    let name = destination
-        .file_name()
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty())
-        .or_else(|| {
-            url.path_segments()
-                .and_then(|mut segments| segments.next_back())
-        })
-        .filter(|name| !name.is_empty())
-        .unwrap_or("download");
-    name.split_once('_')
-        .filter(|(stamp, rest)| {
-            !stamp.is_empty() && !rest.is_empty() && stamp.bytes().all(|b| b.is_ascii_digit())
-        })
-        .map_or(name, |(_, rest)| rest)
-        .to_string()
-}
-
-#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
-mod download_dialog_name_tests {
-    use super::download_dialog_name;
-
-    fn name(url: &str, destination: &str) -> String {
-        download_dialog_name(
-            &tauri::Url::parse(url).unwrap(),
-            std::path::Path::new(destination),
-        )
-    }
-
-    #[test]
-    fn blob_downloads_keep_the_links_file_name() {
-        assert_eq!(
-            name(
-                "blob:tauri://localhost/5f0c2a",
-                "/Users/me/Downloads/0123456789abcdef-reticulum-identity.identity"
-            ),
-            "0123456789abcdef-reticulum-identity.identity"
-        );
-        assert_eq!(
-            name(
-                "blob:http://tauri.localhost/5f0c2a",
-                "/home/me/Downloads/0123456789abcdef-ratspeak-identity.rsi"
-            ),
-            "0123456789abcdef-ratspeak-identity.rsi"
-        );
-    }
-
-    #[test]
-    fn only_a_numeric_stored_file_prefix_is_dropped() {
-        assert_eq!(
-            name(
-                "asset://localhost/files/1693824532000_doc.pdf",
-                "/d/1693824532000_doc.pdf"
-            ),
-            "doc.pdf"
-        );
-        assert_eq!(
-            name("blob:tauri://localhost/1", "/d/my_notes.txt"),
-            "my_notes.txt"
-        );
-        assert_eq!(name("blob:tauri://localhost/1", "/d/2026_"), "2026_");
-    }
-
-    #[test]
-    fn without_a_suggestion_the_url_then_download_names_the_file() {
-        assert_eq!(name("asset://localhost/files/report.pdf", ""), "report.pdf");
-        assert_eq!(name("blob:tauri://localhost/1", ""), "download");
-    }
+/// The unread count the sidebar shows, on the app icon (macOS Dock, Linux
+/// launchers that show one); the page sends it on each change.
+#[tauri::command]
+fn set_unread_badge(app: tauri::AppHandle, count: u64) {
+    ratspeak_shell::badge::set_unread(&app, count);
 }
 
 #[tauri::command]
@@ -521,11 +540,8 @@ async fn open_platform_url(app: tauri::AppHandle, clean: String) -> Result<(), S
     ))]
     {
         let _ = app;
-        std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", &clean])
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("Failed to open link: {e}"))
+        shell_open(clean);
+        Ok(())
     }
 
     #[cfg(all(
@@ -534,12 +550,109 @@ async fn open_platform_url(app: tauri::AppHandle, clean: String) -> Result<(), S
     ))]
     {
         let _ = app;
-        std::process::Command::new("xdg-open")
+        let mut command = std::process::Command::new("xdg-open");
+        #[cfg(target_os = "linux")]
+        ratspeak_shell::appimage::clean_env(&mut command);
+        command
             .arg(&clean)
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("Failed to open link: {e}"))
     }
+}
+
+/// Ratspeak's agreement, then Start at login's default, held until now as
+/// Ratspeak Core holds its own.
+#[tauri::command]
+fn accept_agreement(
+    app: tauri::AppHandle,
+    documents: serde_json::Value,
+) -> Result<serde_json::Value, ShellError> {
+    let accepted = ratspeak_shell::agreement::accept_agreement(app.clone(), documents)?;
+    apply_login_default(&app);
+    Ok(accepted)
+}
+
+fn apply_login_default(app: &tauri::AppHandle) {
+    if let Some(marker) = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(ratspeak_shell::autostart::DEFAULT_MARKER))
+    {
+        tauri::async_runtime::spawn(async move {
+            login_item::apply_default(&marker).await;
+        });
+    }
+}
+
+/// The Start menu shortcut's AppUserModelID (the bundle identifier), so the
+/// taskbar and alerts know this process as the installed app however it started.
+#[cfg(target_os = "windows")]
+fn set_app_user_model_id(id: &str) {
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SetCurrentProcessExplicitAppUserModelID(id: *const u16) -> i32;
+    }
+    let id: Vec<u16> = id.encode_utf16().chain([0]).collect();
+    // SAFETY: a NUL-terminated string, copied by the call.
+    if unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) } < 0 {
+        tracing::warn!(reason = "app_user_model_id", "could not name the process");
+    }
+}
+
+/// The shell opens it as Explorer would: `rundll32 url.dll` cuts a long
+/// `mailto:` short. On a thread of its own, as a handler may be slow or need COM.
+#[cfg(target_os = "windows")]
+fn shell_open(url: String) {
+    use std::ffi::c_void;
+    use std::ptr::{null, null_mut};
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            window: *mut c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show: i32,
+        ) -> *mut c_void;
+    }
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn CoInitializeEx(reserved: *const c_void, model: u32) -> i32;
+        fn CoUninitialize();
+    }
+    const COINIT_APARTMENTTHREADED: u32 = 0x2;
+    const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
+    const SW_SHOWNORMAL: i32 = 1;
+
+    std::thread::spawn(move || {
+        let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (operation, file) = (wide("open"), wide(&url));
+        // SAFETY: NUL-terminated strings that outlive the call; COM is
+        // initialized and uninitialized on this thread alone.
+        let opened = unsafe {
+            let com =
+                CoInitializeEx(null(), COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) >= 0;
+            let result = ShellExecuteW(
+                null_mut(),
+                operation.as_ptr(),
+                file.as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            ) as isize;
+            if com {
+                CoUninitialize();
+            }
+            result > 32
+        };
+        if !opened {
+            tracing::warn!(reason = "shell_execute_failed", "could not open a link");
+        }
+    });
 }
 
 #[cfg(target_os = "ios")]
@@ -582,19 +695,15 @@ fn open_external_url_ios(url: &str, reply: std::sync::mpsc::Sender<Result<(), St
             let _ = reply.send(Err("UIApplication unavailable".into()));
             return;
         }
-        let can_open: Bool = msg_send![app, canOpenURL: ns_url];
-        if !can_open.as_bool() {
-            let _ = reply.send(Err("No application can open this link".into()));
-            return;
-        }
         let options: *mut AnyObject = msg_send![ns_dictionary_class, dictionary];
         if options.is_null() {
             let _ = reply.send(Err("Could not prepare link options".into()));
             return;
         }
 
-        // The modern API confirms whether iOS actually handed the URL to an
-        // application. Retain the block until UIKit invokes it.
+        // No `canOpenURL` gate: it answers NO for schemes missing from
+        // `LSApplicationQueriesSchemes`, and this completion already says whether
+        // iOS handed the URL to an app. Retain the block until UIKit invokes it.
         let completion = RcBlock::new(move |opened: Bool| {
             let result = if opened.as_bool() {
                 Ok(())
@@ -626,11 +735,19 @@ async fn open_mobile_app_settings(app: tauri::AppHandle) -> Result<(), String> {
     }
 }
 
+// Async, so Photos' blocking save and its prompt never run on the main thread.
 #[tauri::command]
-fn save_image_to_photos(filename: String, mime: String, data_base64: String) -> Result<(), String> {
+async fn save_image_to_photos(
+    filename: String,
+    mime: String,
+    data_base64: String,
+) -> Result<(), String> {
     #[cfg(target_os = "ios")]
     {
-        save_image_to_photos_ios(&filename, &mime, &data_base64)
+        let _ = filename;
+        tauri::async_runtime::spawn_blocking(move || save_image_to_photos_ios(&mime, &data_base64))
+            .await
+            .map_err(|_| "Could not save image to Photos".to_string())?
     }
 
     #[cfg(not(target_os = "ios"))]
@@ -640,14 +757,9 @@ fn save_image_to_photos(filename: String, mime: String, data_base64: String) -> 
     }
 }
 
-#[tauri::command]
-async fn save_stored_attachment_native(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, std::sync::Arc<ratspeak_tauri::state::AppState>>,
-    stored_name: String,
-    prefer_photos: bool,
-    request_id: String,
-) -> Result<String, String> {
+/// A request id names one file in this process's cache.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn native_save_request(request_id: &str) -> Result<(), String> {
     if request_id.len() > 128
         || request_id.is_empty()
         || !request_id
@@ -656,73 +768,115 @@ async fn save_stored_attachment_native(
     {
         return Err("Invalid native save request".into());
     }
-    let (path, filename, mime) =
-        ratspeak_tauri::commands::messaging::received_file_export(&state, &stored_name)
-            .map_err(|_| "Stored attachment is unavailable".to_string())?;
+    Ok(())
+}
 
-    #[cfg(target_os = "android")]
-    {
-        let _ = app;
-        if mobile_native::save_stored_file(&path, &filename, &mime, prefer_photos, &request_id) {
-            Ok("pending".into())
-        } else {
-            Ok("unsupported".into())
-        }
-    }
-
-    #[cfg(target_os = "ios")]
-    {
-        if prefer_photos && mime.starts_with("image/") {
-            save_image_file_to_photos_ios(&path)?;
-            return Ok("complete".into());
-        }
-        let export_path = prepare_file_export_ios(&path, &filename)?;
-        let (tx, rx) = std::sync::mpsc::channel();
-        app.run_on_main_thread(move || {
-            let _ = tx.send(present_file_export_ios(&export_path));
-        })
-        .map_err(|error| format!("Could not open the file exporter: {error}"))?;
-        tauri::async_runtime::spawn_blocking(move || {
-            rx.recv_timeout(std::time::Duration::from_secs(10))
-        })
+/// Android: the host streams the file into this process's cache, and the
+/// system's save flow takes it from there.
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn save_stored_attachment_native(
+    app: tauri::AppHandle,
+    shell: tauri::State<'_, ratspeak_shell::Shell>,
+    stored_name: String,
+    prefer_photos: bool,
+    request_id: String,
+) -> Result<String, String> {
+    native_save_request(&request_id)?;
+    let unavailable = |_| "Stored attachment is unavailable".to_string();
+    let metadata = ratspeak_messenger::files::metadata(&shell.link, &stored_name)
         .await
-        .map_err(|_| "File exporter task failed".to_string())?
-        .map_err(|_| "File exporter did not open".to_string())??;
-        Ok("complete".into())
-    }
-
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        let _ = (mime, prefer_photos);
-        let dialog_filename = filename.clone();
-        let (tx, rx) = std::sync::mpsc::channel();
-        app.run_on_main_thread(move || {
-            let selection = rfd::FileDialog::new()
-                .set_file_name(dialog_filename)
-                .save_file();
-            let _ = tx.send(selection);
-        })
-        .map_err(|error| format!("Could not open the save dialog: {error}"))?;
-        let selection = tauri::async_runtime::spawn_blocking(move || {
-            rx.recv_timeout(std::time::Duration::from_secs(600))
-        })
+        .map_err(unavailable)?;
+    let filename = ratspeak_messenger::files::suggested_name(&metadata).to_owned();
+    let exports = app
+        .path()
+        .app_cache_dir()
+        .map_err(|_| "Stored attachment is unavailable".to_string())?
+        .join("exports");
+    tokio::fs::create_dir_all(&exports)
         .await
-        .map_err(|_| "Save dialog task failed".to_string())?
-        .map_err(|_| "Save dialog did not respond".to_string())?;
-        let Some(destination) = selection else {
-            return Ok("cancelled".into());
-        };
-        tauri::async_runtime::spawn_blocking(move || std::fs::copy(path, destination))
-            .await
-            .map_err(|_| "File export task failed".to_string())?
-            .map_err(|_| "Could not save the stored file".to_string())?;
-        Ok("complete".into())
+        .map_err(|_| "Stored attachment is unavailable".to_string())?;
+    let path = exports.join(&request_id);
+    ratspeak_messenger::files::save(&shell.link, &stored_name, &metadata, &path)
+        .await
+        .map_err(unavailable)?;
+    if android_native::save_stored_file(
+        &path,
+        &filename,
+        &metadata.mime,
+        prefer_photos,
+        &request_id,
+    ) {
+        Ok("pending".into())
+    } else {
+        let _ = tokio::fs::remove_file(&path).await;
+        Ok("unsupported".into())
     }
 }
 
+/// iOS: the host streams the file into this process's temporary folder,
+/// under its own name, and Photos or the system's exporter takes it from there.
+#[cfg(target_os = "ios")]
 #[tauri::command]
-async fn request_microphone_permission(_app: tauri::AppHandle) -> Result<bool, String> {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+async fn save_stored_attachment_native(
+    app: tauri::AppHandle,
+    shell: tauri::State<'_, ratspeak_shell::Shell>,
+    stored_name: String,
+    prefer_photos: bool,
+    request_id: String,
+) -> Result<String, String> {
+    native_save_request(&request_id)?;
+    let unavailable = |_| "Stored attachment is unavailable".to_string();
+    let metadata = ratspeak_messenger::files::metadata(&shell.link, &stored_name)
+        .await
+        .map_err(unavailable)?;
+    let path = prepare_file_export_ios(ratspeak_messenger::files::suggested_name(&metadata))?;
+    ratspeak_messenger::files::save(&shell.link, &stored_name, &metadata, &path)
+        .await
+        .map_err(unavailable)?;
+    if prefer_photos && metadata.mime.starts_with("image/") {
+        let saved = tauri::async_runtime::spawn_blocking(move || {
+            let saved = save_image_file_to_photos_ios(&path);
+            if let Some(folder) = path.parent() {
+                let _ = std::fs::remove_dir_all(folder);
+            }
+            saved
+        })
+        .await
+        .map_err(|_| "Could not save image to Photos".to_string())?;
+        saved?;
+        return Ok("complete".into());
+    }
+    // The exporter copies the file once a place is picked; exports go after a day.
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(present_file_export_ios(&path));
+    })
+    .map_err(|error| format!("Could not open the file exporter: {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+    })
+    .await
+    .map_err(|_| "File exporter task failed".to_string())?
+    .map_err(|_| "File exporter did not open".to_string())??;
+    Ok("complete".into())
+}
+
+/// Whether the microphone may record, and whether the system asked the user
+/// for this answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+struct MicrophonePermission {
+    granted: bool,
+    asked: bool,
+}
+
+/// iOS asks in this process. On desktop the host records calls and voice
+/// messages, so the page asks it (`voice_microphone_access`) instead.
+#[tauri::command]
+async fn request_microphone_permission(
+    _app: tauri::AppHandle,
+) -> Result<MicrophonePermission, String> {
+    #[cfg(target_os = "ios")]
     {
         use std::time::Duration;
 
@@ -736,18 +890,23 @@ async fn request_microphone_permission(_app: tauri::AppHandle) -> Result<bool, S
             .map_err(|_| "Timed out waiting for microphone permission".to_string())?
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    #[cfg(not(target_os = "ios"))]
     {
-        Ok(true)
+        Ok(MicrophonePermission {
+            granted: true,
+            asked: false,
+        })
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "ios")]
 #[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-fn request_microphone_permission_apple(reply: std::sync::mpsc::Sender<Result<bool, String>>) {
+#[cfg(target_os = "ios")]
+fn request_microphone_permission_apple(
+    reply: std::sync::mpsc::Sender<Result<MicrophonePermission, String>>,
+) {
     use block2::RcBlock;
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
@@ -779,24 +938,31 @@ fn request_microphone_permission_apple(reply: std::sync::mpsc::Sender<Result<boo
             capture_device_class,
             authorizationStatusForMediaType: media_type_audio
         ];
+        let decided = |granted| MicrophonePermission {
+            granted,
+            asked: false,
+        };
         match status {
             AV_AUTHORIZATION_STATUS_AUTHORIZED => {
-                let _ = reply.send(Ok(true));
+                let _ = reply.send(Ok(decided(true)));
                 return;
             }
             AV_AUTHORIZATION_STATUS_DENIED | AV_AUTHORIZATION_STATUS_RESTRICTED => {
-                let _ = reply.send(Ok(false));
+                let _ = reply.send(Ok(decided(false)));
                 return;
             }
             AV_AUTHORIZATION_STATUS_NOT_DETERMINED => {}
             _ => {
-                let _ = reply.send(Ok(false));
+                let _ = reply.send(Ok(decided(false)));
                 return;
             }
         }
 
         let completion = RcBlock::new(move |granted: Bool| {
-            let _ = reply.send(Ok(granted.as_bool()));
+            let _ = reply.send(Ok(MicrophonePermission {
+                granted: granted.as_bool(),
+                asked: true,
+            }));
         });
         let _: () = msg_send![
             capture_device_class,
@@ -812,13 +978,11 @@ fn request_microphone_permission_apple(reply: std::sync::mpsc::Sender<Result<boo
 unsafe extern "C" {}
 
 #[cfg(target_os = "ios")]
-fn save_image_to_photos_ios(_filename: &str, mime: &str, data_base64: &str) -> Result<(), String> {
+fn save_image_to_photos_ios(mime: &str, data_base64: &str) -> Result<(), String> {
     use base64::engine::general_purpose::STANDARD as B64;
     use base64::Engine;
-    use block2::RcBlock;
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
-    use std::ptr;
 
     if !mime.to_ascii_lowercase().starts_with("image/") {
         return Err("Only images can be saved to Photos".into());
@@ -827,7 +991,7 @@ fn save_image_to_photos_ios(_filename: &str, mime: &str, data_base64: &str) -> R
         .decode(data_base64)
         .map_err(|_| "Invalid image data".to_string())?;
 
-    unsafe {
+    objc2::rc::autoreleasepool(|_| unsafe {
         let ns_data_class =
             AnyClass::get(c"NSData").ok_or_else(|| "NSData class not found".to_string())?;
         let ui_image_class =
@@ -841,263 +1005,145 @@ fn save_image_to_photos_ios(_filename: &str, mime: &str, data_base64: &str) -> R
         if image.is_null() {
             return Err("Could not create image".into());
         }
-
-        let photo_library_class = AnyClass::get(c"PHPhotoLibrary")
-            .ok_or_else(|| "PHPhotoLibrary class not found".to_string())?;
-        let asset_request_class = AnyClass::get(c"PHAssetChangeRequest")
-            .ok_or_else(|| "PHAssetChangeRequest class not found".to_string())?;
-        let library: *mut AnyObject = msg_send![photo_library_class, sharedPhotoLibrary];
-        if library.is_null() {
-            return Err("Photo library unavailable".into());
-        }
-
-        let changes = RcBlock::new(move || {
+        add_to_photos_ios(move |request_class| {
             let _: *mut AnyObject =
-                msg_send![asset_request_class, creationRequestForAssetFromImage: image];
-        });
-        let mut error: *mut AnyObject = ptr::null_mut();
-        let ok: bool = msg_send![
-            library,
-            performChangesAndWait: &*changes,
-            error: &mut error
-        ];
-        if !ok {
-            return Err(if error.is_null() {
-                "Could not save image to Photos".into()
-            } else {
-                "Photo library denied or failed the save".into()
-            });
-        }
-    }
-    Ok(())
+                msg_send![request_class, creationRequestForAssetFromImage: image];
+        })
+    })
 }
 
 #[cfg(target_os = "ios")]
 fn save_image_file_to_photos_ios(path: &std::path::Path) -> Result<(), String> {
-    use block2::RcBlock;
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
     use std::ffi::CString;
-    use std::ptr;
 
     let path = path
         .to_str()
         .ok_or_else(|| "Stored image path is unavailable".to_string())?;
     let path = CString::new(path).map_err(|_| "Stored image path is invalid".to_string())?;
-    unsafe {
+    objc2::rc::autoreleasepool(|_| unsafe {
         let string_class =
             AnyClass::get(c"NSString").ok_or_else(|| "NSString class not found".to_string())?;
         let url_class =
             AnyClass::get(c"NSURL").ok_or_else(|| "NSURL class not found".to_string())?;
-        let library_class = AnyClass::get(c"PHPhotoLibrary")
-            .ok_or_else(|| "PHPhotoLibrary class not found".to_string())?;
-        let request_class = AnyClass::get(c"PHAssetChangeRequest")
-            .ok_or_else(|| "PHAssetChangeRequest class not found".to_string())?;
         let string: *mut AnyObject = msg_send![
             string_class,
             stringWithUTF8String: path.as_ptr()
         ];
         let url: *mut AnyObject = msg_send![url_class, fileURLWithPath: string];
-        let library: *mut AnyObject = msg_send![library_class, sharedPhotoLibrary];
-        if string.is_null() || url.is_null() || library.is_null() {
+        if string.is_null() || url.is_null() {
             return Err("Photo library unavailable".into());
         }
-        let changes = RcBlock::new(move || {
+        add_to_photos_ios(move |request_class| {
             let _: *mut AnyObject = msg_send![
                 request_class,
                 creationRequestForAssetFromImageAtFileURL: url
             ];
+        })
+    })
+}
+
+/// Adds one asset with add-only access (asked first, so Photos never asks for the whole
+/// library). Blocks: never on the main thread, and inside an autorelease pool.
+#[cfg(target_os = "ios")]
+fn add_to_photos_ios(request: impl Fn(&objc2::runtime::AnyClass) + 'static) -> Result<(), String> {
+    use block2::RcBlock;
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use std::ptr;
+
+    const ADD_ONLY: isize = 1;
+    const NOT_DETERMINED: isize = 0;
+    const AUTHORIZED: isize = 3;
+    const LIMITED: isize = 4;
+
+    let library_class = AnyClass::get(c"PHPhotoLibrary")
+        .ok_or_else(|| "PHPhotoLibrary class not found".to_string())?;
+    let request_class = AnyClass::get(c"PHAssetChangeRequest")
+        .ok_or_else(|| "PHAssetChangeRequest class not found".to_string())?;
+
+    let mut status: isize =
+        unsafe { msg_send![library_class, authorizationStatusForAccessLevel: ADD_ONLY] };
+    if status == NOT_DETERMINED {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let handler = RcBlock::new(move |granted: isize| {
+            let _ = tx.send(granted);
         });
-        let mut error: *mut AnyObject = ptr::null_mut();
-        let ok: bool = msg_send![
+        let _: () = unsafe {
+            msg_send![
+                library_class,
+                requestAuthorizationForAccessLevel: ADD_ONLY,
+                handler: &*handler
+            ]
+        };
+        status = rx
+            .recv_timeout(std::time::Duration::from_secs(300))
+            .unwrap_or(NOT_DETERMINED);
+    }
+    if status != AUTHORIZED && status != LIMITED {
+        return Err("Turn on Photos for Ratspeak in Settings to save images.".into());
+    }
+
+    let library: *mut AnyObject = unsafe { msg_send![library_class, sharedPhotoLibrary] };
+    if library.is_null() {
+        return Err("Photo library unavailable".into());
+    }
+    let changes = RcBlock::new(move || request(request_class));
+    let mut error: *mut AnyObject = ptr::null_mut();
+    let ok: bool = unsafe {
+        msg_send![
             library,
             performChangesAndWait: &*changes,
             error: &mut error
-        ];
-        if ok {
-            Ok(())
-        } else {
-            Err("Photo library denied or failed the save".into())
-        }
+        ]
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err("Photo library denied or failed the save".into())
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn diagnostic_file_enabled() -> bool {
-    diagnostics_enabled() && env_flag("RATSPEAK_DIAGNOSTIC_FILE")
-}
-
-#[derive(Default)]
-struct TracingGuard {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    file: Option<ratspeak_tauri::diagnostic_writer::DiagnosticFileRuntime>,
-}
-
-impl TracingGuard {
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    fn dropped_counter(&self) -> Option<ratspeak_tauri::diagnostic_writer::DroppedLogLines> {
-        self.file.as_ref().map(|file| file.dropped_counter())
-    }
-
-    fn shutdown(&mut self) {
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        if let Some(file) = self.file.take() {
-            let _ = file.shutdown();
-        }
-    }
-}
-
-// Silent in production by default. Source/dev support diagnostics require
-// RATSPEAK_DIAGNOSTICS=1, except local iOS debug builds where reviewed unified
-// logging is enabled at compile time because a manually launched installed app
-// does not inherit the host shell environment. Desktop file logs additionally
-// require RATSPEAK_DIAGNOSTIC_FILE=1. RUST_LOG only selects the filter after
-// opt-in.
-fn init_tracing() -> TracingGuard {
-    #[allow(unused_mut)]
-    let mut tracing_guard = TracingGuard::default();
-    if !process_diagnostics_enabled() {
-        return tracing_guard;
-    }
-
-    use tracing_subscriber::EnvFilter;
-
-    #[cfg(any(target_os = "ios", target_os = "android"))]
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-
-    #[cfg(target_os = "ios")]
-    {
-        use tracing_subscriber::filter::filter_fn;
-        use tracing_subscriber::layer::SubscriberExt;
-        use tracing_subscriber::util::SubscriberInitExt;
-        let _ = tracing_subscriber::registry()
-            .with(filter)
-            .with(filter_fn(diagnostic_metadata_allowed))
-            .with(tracing_oslog::OsLogger::new(
-                "org.ratspeak.apple",
-                "default",
-            ))
-            .try_init();
-    }
-
-    #[cfg(target_os = "android")]
-    {
-        use tracing_subscriber::filter::filter_fn;
-        use tracing_subscriber::layer::SubscriberExt;
-        use tracing_subscriber::util::SubscriberInitExt;
-        match tracing_android::layer("RatspeakRust") {
-            Ok(layer) => {
-                let _ = tracing_subscriber::registry()
-                    .with(filter)
-                    .with(filter_fn(diagnostic_metadata_allowed))
-                    .with(layer)
-                    .try_init();
-            }
-            Err(_) => {
-                let _ = tracing_subscriber::registry()
-                    .with(filter)
-                    .with(filter_fn(diagnostic_metadata_allowed))
-                    .with(
-                        tracing_subscriber::fmt::layer()
-                            .with_target(false)
-                            .with_ansi(false),
-                    )
-                    .try_init();
-            }
-        }
-    }
-
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        use tracing_subscriber::filter::filter_fn;
-        use tracing_subscriber::layer::SubscriberExt;
-        use tracing_subscriber::util::SubscriberInitExt;
-
-        let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-
-        if diagnostic_file_enabled() {
-            let file_runtime = dirs::data_local_dir()
-                .ok_or_else(|| std::io::Error::other("local data directory unavailable"))
-                .and_then(|dir| {
-                    ratspeak_tauri::diagnostic_writer::DiagnosticFileRuntime::start(
-                        &dir.join("Ratspeak").join("logs"),
-                    )
-                });
-            match file_runtime {
-                Ok(file_runtime) => {
-                    let file_writer = file_runtime.make_writer();
-                    let _ = tracing_subscriber::registry()
-                        .with(filter)
-                        .with(filter_fn(diagnostic_metadata_allowed))
-                        .with(
-                            tracing_subscriber::fmt::layer()
-                                .with_target(false)
-                                .with_ansi(true)
-                                .with_writer(std::io::stderr),
-                        )
-                        .with(
-                            tracing_subscriber::fmt::layer()
-                                .with_target(true)
-                                .with_ansi(false)
-                                .with_writer(move || file_writer.record_writer()),
-                        )
-                        .try_init();
-                    tracing_guard.file = Some(file_runtime);
-                }
-                Err(_) => {
-                    let _ = tracing_subscriber::registry()
-                        .with(filter)
-                        .with(filter_fn(diagnostic_metadata_allowed))
-                        .with(
-                            tracing_subscriber::fmt::layer()
-                                .with_target(false)
-                                .with_ansi(true)
-                                .with_writer(std::io::stderr),
-                        )
-                        .try_init();
-                    tracing::warn!(
-                        reason = "file_writer_unavailable",
-                        "diagnostic file logging unavailable; continuing with stderr"
-                    );
-                }
-            }
-        } else {
-            let _ = tracing_subscriber::registry()
-                .with(filter)
-                .with(filter_fn(diagnostic_metadata_allowed))
-                .with(
-                    tracing_subscriber::fmt::layer()
-                        .with_target(false)
-                        .with_ansi(true)
-                        .with_writer(std::io::stderr),
-                )
-                .try_init();
-        }
-    }
-
-    tracing_guard
+// The shared ratspeak-diagnostics policy, as Ratspeak Core's processes: on
+// desktop stderr and the file log are opt-in; Android logs to logcat
+// (`Ratspeak-messenger`) and iOS to unified logging (subsystem `org.ratspeak`,
+// category `messenger`), both allow-listed at info, so one capture holds both apps.
+fn init_tracing() -> ratspeak_diagnostics::TracingGuard {
+    ratspeak_diagnostics::init("messenger")
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    ratspeak_tauri::process::harden();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if std::env::args().any(|arg| arg == "--webview-diag") {
         print_webview_diagnostics();
         std::process::exit(0);
     }
+    // launchd's login job only hands the launch to LaunchServices, so that
+    // turning Start at login off never ends a running app.
+    #[cfg(target_os = "macos")]
+    if ratspeak_shell::autostart::relaunch_from_login() {
+        return;
+    }
+    let background = ratspeak_shell::autostart::to_tray(std::env::args());
 
     let linux_webkit_dmabuf_workaround = apply_linux_webkit_rendering_workarounds();
 
     let builder = tauri::Builder::default()
         .manage(channel_deep_link::NativeChannelShareInbox::default())
         .manage(paper_deep_link::NativePaperLinkInbox::default());
+    #[cfg(target_os = "ios")]
+    let builder = builder.manage(ios_alerts::NativeAlertLinkInbox::default());
 
     // Tauri requires single-instance to be the first plugin when it forwards
     // secondary-process deep-link arguments into the primary process.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-        show_main_window(app);
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        // A login launch that finds Ratspeak running changes nothing.
+        if !ratspeak_shell::autostart::to_tray(&argv) {
+            show_main_window(app);
+        }
     }));
 
     let builder = builder
@@ -1136,426 +1182,208 @@ pub fn run() {
         context
     };
 
+    // Everything else the WebView calls is forwarded by `host_call`; the
+    // host's registry decides what may run.
     let app = builder
-        .invoke_handler(ratspeak_tauri::invoke_gate::gated(
-            tauri::generate_handler![
-                #[cfg(not(target_os = "ios"))]
-                shut_down_app,
-                #[cfg(all(
-                    not(any(target_os = "android", target_os = "ios")),
-                    not(target_os = "macos")
-                ))]
-                set_tray_icon,
-                open_external_url,
-                open_support_email,
-                set_window_decorations,
-                save_image_to_photos,
-                save_stored_attachment_native,
-                request_microphone_permission,
-                secret_clipboard::copy_secret,
-                #[cfg(target_os = "linux")]
-                clipboard_image::read_clipboard_image,
-                channel_deep_link::peek_native_channel_share,
-                channel_deep_link::ack_native_channel_share,
-                paper_deep_link::peek_native_paper_link,
-                paper_deep_link::ack_native_paper_link,
-                text_share::list_text_shares,
-                text_share::edit_text_share,
-                ratspeak_tauri::commands::system::api_version,
-                ratspeak_tauri::commands::system::api_startup_progress,
-                ratspeak_tauri::commands::system::get_network_migration_status,
-                ratspeak_tauri::commands::system::retry_network_migration,
-                ratspeak_tauri::commands::system::skip_network_migration,
-                ratspeak_tauri::commands::system::api_setup_status,
-                ratspeak_tauri::commands::identity::api_identity,
-                ratspeak_tauri::commands::network::api_announces,
-                ratspeak_tauri::commands::network::api_alerts,
-                ratspeak_tauri::commands::network::api_propagation,
-                ratspeak_tauri::commands::network::api_propagation_nodes,
-                ratspeak_tauri::commands::interfaces::migrate_interface_ifac_units,
-                ratspeak_tauri::commands::network::api_hub_interfaces,
-                ratspeak_tauri::commands::activity::activity_status,
-                ratspeak_tauri::commands::activity::activity_start,
-                ratspeak_tauri::commands::activity::activity_stop,
-                ratspeak_tauri::commands::activity::activity_resume,
-                ratspeak_tauri::commands::activity::activity_set_profile,
-                ratspeak_tauri::commands::activity::activity_replay,
-                ratspeak_tauri::commands::activity::activity_clear,
-                ratspeak_tauri::commands::activity::activity_detail,
-                ratspeak_tauri::commands::activity::activity_reveal,
-                ratspeak_tauri::commands::activity::activity_safe_copy,
-                ratspeak_tauri::commands::activity::activity_message_token,
-                ratspeak_tauri::commands::channels::api_channels,
-                ratspeak_tauri::commands::channels::api_channel_history,
-                ratspeak_tauri::commands::channels::api_channel_participants,
-                ratspeak_tauri::commands::channels::api_channel_unread,
-                ratspeak_tauri::commands::channels::mark_channel_room_read,
-                ratspeak_tauri::commands::channels::set_channel_room_notification_level,
-                ratspeak_tauri::commands::channels::discover_channel_hubs,
-                ratspeak_tauri::commands::channels::refresh_channel_directory,
-                ratspeak_tauri::commands::channels::api_channel_share,
-                ratspeak_tauri::commands::channels::api_preview_channel_share,
-                ratspeak_tauri::commands::channels::connect_channel_hub,
-                ratspeak_tauri::commands::channels::disconnect_channel_hub,
-                ratspeak_tauri::commands::channels::join_channel,
-                ratspeak_tauri::commands::channels::part_channel,
-                ratspeak_tauri::commands::channels::send_channel_message,
-                ratspeak_tauri::commands::channels::api_saved_channel_hubs,
-                ratspeak_tauri::commands::channels::save_channel_hub,
-                ratspeak_tauri::commands::channels::remove_saved_channel_hub,
-                ratspeak_tauri::commands::channels::api_saved_channel_rooms,
-                ratspeak_tauri::commands::channels::api_channel_room_index,
-                ratspeak_tauri::commands::channels::save_channel_room,
-                ratspeak_tauri::commands::channels::remove_saved_channel_room,
-                ratspeak_tauri::commands::channel_hub::api_channel_hub,
-                ratspeak_tauri::commands::channel_hub::api_channel_hub_admin,
-                ratspeak_tauri::commands::channel_hub::channel_hub_admin_mutate,
-                ratspeak_tauri::commands::channel_hub::channel_hub_start,
-                ratspeak_tauri::commands::channel_hub::channel_hub_stop,
-                ratspeak_tauri::commands::channel_hub::set_channel_hosting_enabled,
-                ratspeak_tauri::commands::channel_hub::channel_hub_set_config,
-                ratspeak_tauri::commands::messaging::api_conversation,
-                ratspeak_tauri::commands::messaging::api_lxmf_conversations,
-                ratspeak_tauri::commands::messaging::api_search_messages,
-                ratspeak_tauri::commands::messaging::api_files,
-                ratspeak_tauri::commands::messaging::api_lxmf_limits,
-                ratspeak_tauri::commands::messaging::api_file_metadata,
-                ratspeak_tauri::commands::messaging::api_file_read_chunk,
-                ratspeak_tauri::commands::messaging::send_lxmf_message,
-                ratspeak_tauri::commands::paper::create_paper_message,
-                ratspeak_tauri::commands::paper::get_paper_uri,
-                ratspeak_tauri::commands::paper::preview_paper_message,
-                ratspeak_tauri::commands::paper::add_paper_message,
-                ratspeak_tauri::commands::rsnode::rsnode_update_start,
-                ratspeak_tauri::commands::rsnode::rsnode_update_cancel,
-                ratspeak_tauri::commands::rsnode::rsnode_update_state,
-                ratspeak_tauri::commands::messaging::send_reaction,
-                ratspeak_tauri::commands::messaging::send_lxmf_reply,
-                ratspeak_tauri::commands::messaging::send_lxmf_propagated,
-                ratspeak_tauri::commands::messaging::send_lxmf_with_attachment,
-                ratspeak_tauri::commands::messaging::begin_attachment_stage,
-                ratspeak_tauri::commands::messaging::append_attachment_stage,
-                ratspeak_tauri::commands::messaging::cancel_attachment_stage,
-                ratspeak_tauri::commands::messaging::inspect_image_attachment_stage,
-                ratspeak_tauri::commands::messaging::prepare_image_attachment_stage,
-                ratspeak_tauri::commands::messaging::mark_image_attachment_stage_as_file,
-                ratspeak_tauri::commands::messaging::send_lxmf_with_staged_attachment,
-                ratspeak_tauri::commands::messaging::cancel_lxmf_message,
-                ratspeak_tauri::commands::messaging::retry_lxmf_message,
-                ratspeak_tauri::commands::messaging::try_waiting_now,
-                ratspeak_tauri::commands::messaging::get_conversation,
-                ratspeak_tauri::commands::messaging::mark_read,
-                ratspeak_tauri::commands::messaging::get_conversation_threads,
-                ratspeak_tauri::commands::messaging::create_conversation_thread,
-                ratspeak_tauri::commands::messaging::rename_conversation_thread,
-                ratspeak_tauri::commands::messaging::hide_conversation,
-                ratspeak_tauri::commands::messaging::set_conversation_muted,
-                ratspeak_tauri::commands::messaging::delete_conversation,
-                ratspeak_tauri::commands::messaging::delete_messages,
-                ratspeak_tauri::commands::contacts::api_contacts,
-                ratspeak_tauri::commands::contacts::api_blocked_contacts,
-                ratspeak_tauri::commands::peers::api_get_peers_snapshot,
-                ratspeak_tauri::commands::contact_card::api_contact_card,
-                ratspeak_tauri::commands::contact_card::api_preview_contact_card,
-                ratspeak_tauri::commands::contact_card::import_contact_card,
-                ratspeak_tauri::commands::contacts::add_contact,
-                ratspeak_tauri::commands::contacts::resolve_lxmf_address,
-                ratspeak_tauri::commands::contacts::remove_contact,
-                ratspeak_tauri::commands::contacts::block_contact,
-                ratspeak_tauri::commands::contacts::unblock_contact,
-                ratspeak_tauri::commands::contacts::get_blackhole,
-                ratspeak_tauri::commands::contacts::clear_system_blackholes,
-                ratspeak_tauri::commands::contacts::purge_unverified_blackholes,
-                ratspeak_tauri::commands::contacts::check_contact_status,
-                ratspeak_tauri::commands::system::dismiss_alert,
-                ratspeak_tauri::commands::network::set_propagation_node,
-                ratspeak_tauri::commands::network::set_propagation_mode,
-                ratspeak_tauri::commands::network::set_propagation_hosting,
-                ratspeak_tauri::commands::network::recover_propagation_host,
-                ratspeak_tauri::commands::network::retry_deferred_propagation,
-                ratspeak_tauri::commands::network::set_stamp_settings,
-                ratspeak_tauri::commands::network::refresh_propagation_nodes,
-                ratspeak_tauri::commands::network::enable_propagation,
-                ratspeak_tauri::commands::network::sync_propagation,
-                ratspeak_tauri::commands::network::get_propagation_status,
-                ratspeak_tauri::commands::network::trigger_announce,
-                ratspeak_tauri::commands::network::request_path,
-                ratspeak_tauri::commands::network::request_all_paths,
-                ratspeak_tauri::commands::identity::switch_identity,
-                ratspeak_tauri::commands::interfaces::set_transport_mode,
-                ratspeak_tauri::commands::interfaces::network_type_changed,
-                ratspeak_tauri::commands::interfaces::set_auto_announce,
-                ratspeak_tauri::commands::interfaces::api_app_settings,
-                ratspeak_tauri::commands::interfaces::set_peers_sort,
-                ratspeak_tauri::commands::interfaces::set_hardware_lock_timeout,
-                ratspeak_tauri::commands::interfaces::set_developer_mode,
-                ratspeak_tauri::commands::network_ownership::api_network_ownership,
-                ratspeak_tauri::commands::network_ownership::test_shared_instance,
-                ratspeak_tauri::commands::network_ownership::set_network_ownership,
-                ratspeak_tauri::commands::network_ownership::export_shared_access,
-                ratspeak_tauri::commands::network_ownership::import_shared_access,
-                ratspeak_tauri::commands::network_settings::api_network_settings,
-                ratspeak_tauri::commands::network_settings::set_network_settings,
-                ratspeak_tauri::commands::network_settings::api_restart_impact,
-                ratspeak_tauri::commands::network_settings::api_discovered_interfaces,
-                ratspeak_tauri::commands::network_settings::connect_discovered_interface,
-                ratspeak_tauri::commands::network_settings::keep_joined_interface,
-                ratspeak_tauri::commands::network_identity::api_network_identity,
-                ratspeak_tauri::commands::network_identity::create_network_identity,
-                ratspeak_tauri::commands::network_identity::import_network_identity,
-                ratspeak_tauri::commands::network_identity::export_network_identity,
-                ratspeak_tauri::commands::network_identity::remove_network_identity,
-                ratspeak_tauri::commands::interfaces::set_announce_ratspeak_usage,
-                ratspeak_tauri::commands::interfaces::set_android_ble_rnode_auto_resume,
-                ratspeak_tauri::commands::interfaces::set_activity_identity_protection,
-                ratspeak_tauri::commands::interfaces::set_hide_known_spam_peers,
-                ratspeak_tauri::commands::interfaces::set_paper_messages_enabled,
-                ratspeak_tauri::commands::interfaces::set_close_button_action,
-                ratspeak_tauri::commands::interfaces::set_lxmf_limit_1mb,
-                ratspeak_tauri::commands::interfaces::set_lxmf_keep_trying,
-                ratspeak_tauri::commands::interfaces::set_ui_state,
-                ratspeak_tauri::commands::interfaces::accept_public_channel_consent,
-                ratspeak_tauri::commands::interfaces::set_appearance,
-                ratspeak_tauri::commands::interfaces::set_native_theme,
-                ratspeak_tauri::commands::interfaces::set_text_scale,
-                ratspeak_tauri::commands::interfaces::api_trusted_link_hosts,
-                ratspeak_tauri::commands::interfaces::trust_link_host,
-                ratspeak_tauri::commands::interfaces::untrust_link_host,
-                ratspeak_tauri::commands::interfaces::clear_trusted_link_hosts,
-                ratspeak_tauri::commands::interfaces::api_notification_settings,
-                ratspeak_tauri::commands::interfaces::set_desktop_notifications,
-                ratspeak_tauri::commands::interfaces::set_notification_preview,
-                open_mobile_app_settings,
-                ratspeak_tauri::commands::interfaces::add_lora_interface,
-                ratspeak_tauri::commands::interfaces::update_lora_interface,
-                ratspeak_tauri::commands::interfaces::remove_lora_interface,
-                ratspeak_tauri::commands::interfaces::pause_interface,
-                ratspeak_tauri::commands::interfaces::resume_interface,
-                ratspeak_tauri::commands::interfaces::pause_all_interfaces,
-                ratspeak_tauri::commands::interfaces::resume_all_interfaces,
-                ratspeak_tauri::commands::interfaces::api_interface_lifecycle,
-                ratspeak_tauri::commands::interfaces::request_android_usb_permission,
-                ratspeak_tauri::commands::interfaces::enable_auto_interface,
-                ratspeak_tauri::commands::interfaces::disable_auto_interface,
-                ratspeak_tauri::commands::interfaces::api_list_network_interfaces,
-                ratspeak_tauri::commands::interfaces::add_tcp_connection,
-                ratspeak_tauri::commands::interfaces::update_tcp_connection,
-                ratspeak_tauri::commands::interfaces::remove_tcp_connection,
-                ratspeak_tauri::commands::interfaces::add_tcp_server,
-                ratspeak_tauri::commands::interfaces::update_tcp_server,
-                ratspeak_tauri::commands::interfaces::remove_tcp_server,
-                ratspeak_tauri::commands::interfaces::add_backbone_connection,
-                ratspeak_tauri::commands::interfaces::update_backbone_connection,
-                ratspeak_tauri::commands::interfaces::remove_backbone_connection,
-                ratspeak_tauri::commands::interfaces::add_backbone_server,
-                ratspeak_tauri::commands::interfaces::update_backbone_server,
-                ratspeak_tauri::commands::interfaces::remove_backbone_server,
-                ratspeak_tauri::commands::interfaces::api_rnode_presets,
-                ratspeak_tauri::commands::interfaces::api_serial_ports,
-                ratspeak_tauri::commands::interfaces::api_ble_available,
-                ratspeak_tauri::commands::interfaces::api_ble_scan,
-                ratspeak_tauri::commands::interfaces::api_ble_peer_available,
-                ratspeak_tauri::commands::interfaces::api_ble_peer_status,
-                ratspeak_tauri::commands::interfaces::api_connection_history,
-                ratspeak_tauri::commands::interfaces::api_delete_connection_history,
-                ratspeak_tauri::commands::network::api_network_blackhole,
-                ratspeak_tauri::commands::network::api_path_query,
-                ratspeak_tauri::commands::identity::api_list_identities,
-                ratspeak_tauri::commands::identity::api_create_identity,
-                ratspeak_tauri::commands::identity::api_import_identity,
-                ratspeak_tauri::commands::identity::api_import_identity_base64,
-                // `seed` is enabled on every target (desktop via `hardware`, mobile explicitly).
-                ratspeak_tauri::commands::identity::restore_seed_identity,
-                ratspeak_tauri::commands::identity::set_identity_passcode,
-                ratspeak_tauri::commands::identity::remove_identity_passcode,
-                ratspeak_tauri::commands::identity::reveal_identity_mnemonic,
-                ratspeak_tauri::commands::identity::unlock_identity,
-                ratspeak_tauri::commands::identity::api_preview_identity_import_base64,
-                ratspeak_tauri::commands::identity::api_activate_identity,
-                ratspeak_tauri::commands::identity::api_export_identity_backup_base64,
-                ratspeak_tauri::commands::identity::api_export_identity_reticulum_base64,
-                ratspeak_tauri::commands::identity::api_export_identity_reticulum_base32,
-                ratspeak_tauri::commands::identity::api_update_identity,
-                ratspeak_tauri::commands::identity::api_delete_identity,
-                ratspeak_tauri::commands::identity::api_set_display_name,
-                ratspeak_tauri::commands::identity::set_identity_status,
-                ratspeak_tauri::commands::system::api_setup_complete,
-                ratspeak_tauri::commands::system::api_setup_restart,
-                ratspeak_tauri::commands::system::api_set_foreground,
-                ratspeak_tauri::commands::system::api_unread_count,
-                ratspeak_tauri::commands::system::api_system_restart,
-                ratspeak_tauri::commands::system::api_system_shutdown,
-                ratspeak_tauri::commands::system::api_database_stats,
-                ratspeak_tauri::commands::system::api_clear_paths,
-                ratspeak_tauri::commands::system::get_path_index,
-                ratspeak_tauri::commands::system::api_clear_announces,
-                ratspeak_tauri::commands::system::api_clear_messages,
-                ratspeak_tauri::commands::system::api_clear_contacts,
-                ratspeak_tauri::commands::system::api_reset_database,
-                ratspeak_tauri::commands::system::api_factory_reset,
-                ratspeak_tauri::commands::games::send_game_action,
-                ratspeak_tauri::commands::games::resend_last_game_action,
-                ratspeak_tauri::commands::games::get_active_games,
-                ratspeak_tauri::commands::games::get_all_game_sessions,
-                ratspeak_tauri::commands::games::mark_game_read,
-                ratspeak_tauri::commands::games::delete_game_session,
-                ratspeak_tauri::commands::games::get_game_session_detail,
-                ratspeak_tauri::commands::games::get_available_games,
-                ratspeak_tauri::commands::ble::enable_ble_peer_interface,
-                ratspeak_tauri::commands::ble::disable_ble_peer_interface,
-                ratspeak_tauri::commands::ble::set_ble_peer_duration,
-                ratspeak_tauri::commands::ble::disconnect_ble_peer,
-                ratspeak_tauri::commands::ble::scan_ble_mesh_peers,
-                ratspeak_tauri::commands::ble::scan_ble_devices,
-                ratspeak_tauri::commands::ble::ble_rnode_bridge_ready,
-                ratspeak_tauri::commands::ble::ble_rnode_bridge_failed,
-                ratspeak_tauri::commands::ble::cancel_ble_connect,
-                ratspeak_tauri::commands::ble::disconnect_ble_rnode,
-                ratspeak_tauri::commands::ble::submit_ble_rnode_passkey,
-                ratspeak_tauri::commands::ble::cancel_ble_rnode_pairing,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_start_service,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_stop_service,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_status,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_call,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_answer,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_reject,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_hangup,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_set_microphone_muted,
-                ratspeak_tauri::commands::voice::voice_set_talk,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_restart_speaker,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_start,
-                ratspeak_tauri::commands::voice::voice_memo_format,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_status,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_pause,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_stop,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_cancel,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::send_lxmf_voice_message,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_playback_start,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_playback_session_stop,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_decode_data,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_decode_stored,
-                #[cfg(feature = "lxst-voice")]
-                ratspeak_tauri::commands::voice::voice_memo_inspect_stored,
-                // Hardware (PIV) identity commands — desktop only (pcsc).
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_detect,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_provision_recoverable,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_provision_hardware_only,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_import_existing,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_restore,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_reset_piv,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_change_pin,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_remove,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_unlock,
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                ratspeak_tauri::commands::hardware::hw_activate_and_unlock,
-            ],
-        ))
-        .setup(|app| {
-            let handle = app.handle().clone();
-
-            let (data_dir, default_data_dir) = paths::resolve_data_dir(&handle);
-            tracing::debug!("resolved Ratspeak data directory");
-
-            // setup() has no Tokio runtime; leak one for process-lifetime tasks.
-            let rt = tokio::runtime::Runtime::new().expect("Failed to create Tokio runtime");
-            let tauri_handle = handle.clone();
-            // Without AppState no command runs; the window shows the failure.
-            let state = match rt.block_on(ratspeak_tauri::init_core(
-                data_dir,
-                default_data_dir,
-                tauri_handle,
-            )) {
-                Ok(state) => Some(state),
-                Err(failure) => {
-                    tracing::error!(
-                        reason = failure.step,
-                        kind = ?failure.kind,
-                        screen = ?failure.error,
-                        "Ratspeak could not start"
-                    );
-                    #[cfg(target_os = "android")]
-                    mobile_native::report_startup_failure();
-                    app.manage(failure.error);
-                    None
-                }
-            };
-
-            // Window prefs must be read before the window is built.
+        .invoke_handler(tauri::generate_handler![
+            ratspeak_shell::agreement::agreement_state,
+            accept_agreement,
+            ratspeak_shell::commands::app_info,
+            ratspeak_shell::commands::host_call,
+            ratspeak_shell::commands::host_state,
+            ratspeak_shell::commands::host_reconnect,
+            core_off::host_continue_offline,
+            core_off::core_turn_on,
+            ratspeak_shell::old_app::quit_old_app,
+            ratspeak_shell::native_theme::set_native_theme,
+            set_window_decorations,
+            open_external_url,
+            open_support_email,
+            set_unread_badge,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
-            let (decorations_setting, developer_mode, tray_icon) = state
-                .as_ref()
-                .and_then(|state| {
-                    rt.block_on(ratspeak_tauri::db::spawn_db(state.db.clone(), |p| {
-                        (
-                            ratspeak_tauri::db::get_setting(&p, "window_decorations"),
-                            ratspeak_tauri::db::get_setting(&p, "developer_mode_enabled")
-                                .is_some_and(|v| v == "true"),
-                            ratspeak_tauri::window_prefs::tray_icon_shown(
-                                ratspeak_tauri::db::get_setting(
-                                    &p,
-                                    ratspeak_tauri::window_prefs::TRAY_ICON_SETTING,
-                                )
-                                .as_deref(),
-                            ),
-                        )
-                    }))
-                    .ok()
-                })
-                .unwrap_or((None, false, true));
-
-            std::mem::forget(rt);
-
-            if let Some(state) = &state {
-                app.manage(std::sync::Arc::clone(state));
-                #[cfg(any(target_os = "android", target_os = "ios"))]
-                mobile_native::install(state);
+            network_app::open_network_app,
+            #[cfg(target_os = "android")]
+            android_native::open_network_app,
+            #[cfg(target_os = "ios")]
+            ios_client::ios_use_on_its_own,
+            #[cfg(target_os = "ios")]
+            ios_client::ios_profile_summary,
+            #[cfg(target_os = "ios")]
+            ios_client::ios_standalone_retry,
+            #[cfg(target_os = "ios")]
+            ios_client::open_network_app,
+            #[cfg(target_os = "ios")]
+            ios_client::ios_client_state,
+            #[cfg(target_os = "ios")]
+            ios_client::ios_choose_standalone,
+            #[cfg(target_os = "ios")]
+            ios_client::ios_move_start,
+            #[cfg(target_os = "android")]
+            android_client::android_client_state,
+            #[cfg(target_os = "android")]
+            android_client::android_choose_standalone,
+            #[cfg(target_os = "android")]
+            android_client::android_standalone_retry,
+            #[cfg(target_os = "android")]
+            android_client::android_core_retry,
+            #[cfg(target_os = "ios")]
+            ios_alerts::peek_native_alert_link,
+            #[cfg(target_os = "ios")]
+            ios_alerts::ack_native_alert_link,
+            #[cfg(target_os = "ios")]
+            ios_calls::ios_call_ring_state,
+            #[cfg(target_os = "ios")]
+            ios_calls::ios_call_launch,
+            #[cfg(target_os = "ios")]
+            ios_calls::ios_call_answer,
+            #[cfg(target_os = "ios")]
+            ios_calls::ios_call_end,
+            login_item::login_item_state,
+            login_item::set_login_item,
+            #[cfg(not(target_os = "ios"))]
+            shut_down::shut_down_app,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            shut_down::quit_app,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            ratspeak_shell::tray::tray_icon_state,
+            #[cfg(all(
+                not(any(target_os = "android", target_os = "ios")),
+                not(target_os = "macos")
+            ))]
+            set_tray_icon,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            close_button::close_button_action,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            close_button::set_close_button_action,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            network_autostart::network_autostart_state,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            network_autostart::set_network_autostart,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            network_autostart::network_autostart_retry,
+            login_item::open_login_items,
+            open_mobile_app_settings,
+            save_image_to_photos,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            stored_attachment::save_stored_attachment_native,
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            save_stored_attachment_native,
+            request_microphone_permission,
+            #[cfg(target_os = "linux")]
+            clipboard_image::read_clipboard_image,
+            channel_deep_link::peek_native_channel_share,
+            channel_deep_link::ack_native_channel_share,
+            paper_deep_link::peek_native_paper_link,
+            paper_deep_link::ack_native_paper_link,
+            channel_links::api_channel_share,
+            channel_links::api_preview_channel_share,
+            #[cfg(target_os = "android")]
+            text_share::list_text_shares,
+            #[cfg(target_os = "android")]
+            text_share::edit_text_share,
+            #[cfg(target_os = "android")]
+            android_audio::device::voice_ringtone_play,
+            #[cfg(target_os = "android")]
+            android_audio::device::voice_ringtone_stop,
+            #[cfg(target_os = "android")]
+            android_audio::device::voice_call_audio_route,
+            #[cfg(target_os = "android")]
+            android_audio::device::voice_call_audio_outputs,
+            link_hold::hold_host_link,
+            link_hold::release_host_link,
+            #[cfg(target_os = "ios")]
+            local_image::inspect_image_locally,
+            #[cfg(target_os = "ios")]
+            local_image::prepare_image_locally,
+            #[cfg(target_os = "ios")]
+            local_image::discard_image_locally,
+            #[cfg(target_os = "ios")]
+            ios_calls::voice_ringtone_play,
+            #[cfg(target_os = "ios")]
+            ios_calls::voice_ringtone_stop,
+            #[cfg(target_os = "ios")]
+            ios_calls::voice_call_audio_route,
+            #[cfg(target_os = "ios")]
+            ios_calls::voice_call_audio_outputs,
+        ])
+        .setup(move |app| {
+            #[cfg(target_os = "windows")]
+            set_app_user_model_id(&app.config().identifier);
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            ratspeak_shell::install(
+                app.handle(),
+                ClientKind::Messenger,
+                &ratspeak_shell::data_root(app.handle()),
+                display_version(),
+            );
+            // Ratspeak Core's client, or Ratspeak's own host without it.
+            #[cfg(target_os = "android")]
+            android_client::install(app.handle(), display_version());
+            #[cfg(target_os = "ios")]
+            ios_client::install(app.handle(), display_version());
+            hide_callers::install(app.handle());
+            app.manage(link_hold::LinkHolds::default());
+            #[cfg(target_os = "ios")]
+            {
+                app.manage(local_image::LocalImages::default());
+                ios_audio::device::install(app.handle());
+                ios_alerts::install(app.handle());
+                ios_calls::install(app.handle());
+            }
+            #[cfg(target_os = "android")]
+            {
+                android_lifecycle::window_created();
+                android_audio::device::install(app.handle());
+                android_calls::install(app.handle());
+            }
+            // Android's alerts come from `:alerts`, which Ratspeak Core binds;
+            // iOS's from Ratspeak Core, which posts them for this app.
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            alerts::install(app.handle());
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                network_autostart::install(app.handle());
+                core_off::desktop::install(app.handle());
+                install_welcome_return(app.handle());
+            }
+            #[cfg(target_os = "macos")]
+            ratspeak_shell::autostart::disable_relaunch_on_login();
+            tauri::async_runtime::spawn(login_item::refresh());
+            // A login launch finds Start at login decided already; before the
+            // agreement, accepting it applies the default.
+            let agreed = !ratspeak_shell::agreement::stored(&ratspeak_shell::preferences::read(
+                app.handle(),
+            ))
+            .is_null();
+            if !background && agreed {
+                apply_login_default(app.handle());
             }
 
             // Programmatic window construction so we can attach on_download.
-            let window = main_window_builder(&handle);
+            let window = main_window_builder(app.handle());
+
+            // Window prefs live in the host and must be read before the build.
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let settings = host_app_settings(app.handle());
 
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             let window = window
-                .title("Ratspeak")
+                .title(PRODUCT_NAME)
                 .inner_size(1200.0, 800.0)
-                // Fits a 640×480 screen with its panel and title bar (issue 73).
-                .min_inner_size(600.0, 360.0)
+                .min_inner_size(
+                    ratspeak_shell::window_fit::MIN_INNER_SIZE.0,
+                    ratspeak_shell::window_fit::MIN_INNER_SIZE.1,
+                )
                 .disable_drag_drop_handler()
-                .devtools(diagnostics_enabled() || developer_mode);
+                .devtools(
+                    ratspeak_diagnostics::diagnostics_enabled()
+                        || settings["developer_mode"].as_bool().unwrap_or(false),
+                );
 
             #[cfg(target_os = "linux")]
             let window = {
-                use ratspeak_tauri::window_prefs::{self, DecorationsPref};
-                let pref = DecorationsPref::from_setting(decorations_setting.as_deref());
+                use ratspeak_shell::window_prefs::{self, DecorationsPref};
+                let pref = DecorationsPref::from_setting(settings["window_decorations"].as_str());
                 let decorations = window_prefs::resolve_window_decorations(
                     pref,
                     window_prefs::detect_session_env(),
@@ -1570,42 +1398,38 @@ pub fn run() {
             };
 
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            let window = window.on_download(|webview, event| {
-                // The page learns how its download ended, not that it began.
-                let report = |url: &tauri::Url, status: &str| {
-                    let _ = tauri::Emitter::emit(
-                        &webview,
-                        "download_result",
-                        serde_json::json!({ "url": url.as_str(), "status": status }),
-                    );
-                };
-                match event {
-                    DownloadEvent::Requested { url, destination } => {
-                        let name = download_dialog_name(&url, destination);
-                        if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
-                            *destination = path;
-                            true
-                        } else {
-                            report(&url, "cancelled");
-                            false
-                        }
-                    }
-                    DownloadEvent::Finished { url, success, .. } => {
-                        if !success {
-                            tracing::debug!(reason = "download_failed", "download failed");
-                        }
-                        report(&url, if success { "saved" } else { "failed" });
+            let window = window.on_download(|_webview, event| match event {
+                DownloadEvent::Requested { url, destination } => {
+                    let name = ratspeak_shell::download::dialog_name(&url, destination);
+                    if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
+                        *destination = path;
                         true
+                    } else {
+                        false
                     }
-                    _ => true,
                 }
+                DownloadEvent::Finished { success, .. } => {
+                    if !success {
+                        tracing::debug!(reason = "download_failed", "download failed");
+                    }
+                    true
+                }
+                _ => true,
             });
 
+            // A login launch keeps the window closed, as a reopen would find it.
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let window = window.visible(!background);
             let _window = window.build()?;
+            // The link starts unseen; a normal launch says its window is on screen.
+            ratspeak_shell::set_visible(app.handle(), !background);
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             {
-                maximize_if_larger_than_screen(&_window);
-                fit_desktop_layout(app.handle());
+                // A hidden login window must not be brought up by a maximize.
+                if !background {
+                    ratspeak_shell::window_fit::maximize_if_larger_than_screen(&_window);
+                }
+                ratspeak_shell::window_fit::fit_desktop_layout(app.handle());
             }
             channel_deep_link::install(app);
             #[cfg(target_os = "android")]
@@ -1615,11 +1439,11 @@ pub fn run() {
                 not(any(target_os = "android", target_os = "ios")),
                 not(target_os = "macos")
             ))]
-            if !tray_icon {
-                tracing::info!("tray icon off; closing the window quits Ratspeak");
-            } else if let Err(error) = install_desktop_tray(app.handle()) {
-                tracing::warn!(%error, "tray unavailable; closing the window quits Ratspeak");
-            }
+            ratspeak_shell::tray::install_if_wanted(
+                app.handle(),
+                PRODUCT_NAME,
+                install_desktop_tray,
+            );
 
             // iOS edge-to-edge: env(safe-area-inset-*) + viewport-fit=cover
             // drive the layout; disable WKWebView's automatic inset adjustment.
@@ -1673,12 +1497,11 @@ pub fn run() {
                     scroll_view.setContentInsetAdjustmentBehavior(
                         UIScrollViewContentInsetAdjustmentBehavior::Never,
                     );
+                    // A long-press preview would fetch a peer's link without the leaving-app warning.
+                    let _: () = objc2::msg_send![wk_webview, setAllowsLinkPreview: false];
                 });
 
-                // nw_path_monitor for wifi↔cellular handoff (WKWebView lacks
-                // navigator.connection).
-                unsafe { register_ios_network_observer() };
-                unsafe { register_ios_memory_warning_observer() };
+                unsafe { register_ios_memory_warning_observer(app.handle()) };
             }
 
             Ok(())
@@ -1689,16 +1512,14 @@ pub fn run() {
     // Initialize file diagnostics only after Builder::build has completed.
     // The desktop single-instance plugin may exit a secondary process during
     // build; that process must never touch or rotate the primary's logs.
-    // Tauri runs `setup`, which opens the profile, inside `run` below.
     let mut tracing_guard = init_tracing();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    if let Some(dropped) = tracing_guard.dropped_counter() {
-        app.manage(dropped);
-    }
+    diagnostic_log::follow(app.handle());
     if linux_webkit_dmabuf_workaround {
         tracing::info!("WebKitGTK < 2.46: disabled DMA-BUF renderer for Wayland startup");
     }
 
+    // Quitting closes only this window's process; Ratspeak Core keeps running.
     app.run(|app_handle, event| {
         #[cfg(target_os = "android")]
         android_lifecycle::on_run_event(app_handle, &event);
@@ -1706,35 +1527,17 @@ pub fn run() {
         #[cfg(any(target_os = "ios", target_os = "android"))]
         let _ = app_handle;
 
-        // Android uses generation-scoped native Activity callbacks, including
-        // resume before its replacement WebView exists. Tao's window fanout
-        // drops that edge when no window is present.
+        // iOS: the shell follows the app's own lifecycle (`ratspeak_shell::lifecycle`).
         #[cfg(target_os = "ios")]
-        match event {
-            tauri::RunEvent::WindowEvent {
-                event: tauri::WindowEvent::Suspended,
-                ..
-            } => mobile_native::submit_lifecycle(false),
-            tauri::RunEvent::WindowEvent {
-                event: tauri::WindowEvent::Resumed,
-                ..
-            } => mobile_native::submit_lifecycle(true),
-            _ => {}
-        }
+        let _ = event;
 
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         match event {
-            // Closing quits when nothing can bring the window back or the core never started.
             tauri::RunEvent::WindowEvent {
                 label,
                 event: tauri::WindowEvent::CloseRequested { api, .. },
                 ..
-            } if label == "main"
-                && close_hides_main_window(app_handle)
-                && app_handle
-                    .try_state::<ratspeak_tauri::StartupError>()
-                    .is_none() =>
-            {
+            } if label == "main" && ratspeak_shell::tray::close_hides_window(app_handle) => {
                 api.prevent_close();
                 close_main_window(app_handle);
             }
@@ -1743,11 +1546,12 @@ pub fn run() {
                 event:
                     tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. },
                 ..
-            } if label == "main" => fit_desktop_layout(app_handle),
-            tauri::RunEvent::ExitRequested { .. } => {
-                shutdown_desktop_core_for_exit(app_handle);
-            }
-            tauri::RunEvent::Exit => secret_clipboard::forget_now(),
+            } if label == "main" => ratspeak_shell::window_fit::fit_desktop_layout(app_handle),
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Focused(true),
+                ..
+            } if label == "main" => alerts::focused(app_handle),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen {
                 has_visible_windows,
@@ -1761,127 +1565,6 @@ pub fn run() {
     tracing_guard.shutdown();
 }
 
-#[cfg(target_os = "macos")]
-fn close_hides_main_window(_app: &tauri::AppHandle) -> bool {
-    true
-}
-
-#[cfg(all(
-    not(any(target_os = "android", target_os = "ios")),
-    not(target_os = "macos")
-))]
-fn close_hides_main_window(_app: &tauri::AppHandle) -> bool {
-    DESKTOP_TRAY.load(std::sync::atomic::Ordering::Acquire)
-}
-
-/// The 1200×800 first window would overflow small screens; fill the work area instead.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn maximize_if_larger_than_screen(window: &tauri::WebviewWindow) {
-    let (Ok(Some(monitor)), Ok(size)) = (window.current_monitor(), window.outer_size()) else {
-        return;
-    };
-    let area = monitor.work_area().size;
-    if size.width > area.width || size.height > area.height {
-        let _ = window.maximize();
-    }
-}
-
-/// Narrower windows zoom the desktop layout out instead of falling into the phone
-/// layout, which drops navigation on short screens (issue 73). 769 px is the
-/// dashboard's desktop breakpoint.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn fit_desktop_layout(app: &tauri::AppHandle) {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static ZOOM_PERMILLE: AtomicU32 = AtomicU32::new(1000);
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else {
-        return;
-    };
-    let width = size.to_logical::<f64>(scale).width;
-    if width < 1.0 {
-        return; // minimized
-    }
-    // Floor keeps the zoomed CSS width at or above the breakpoint.
-    let permille = ((width / 769.0).min(1.0) * 1000.0).floor() as u32;
-    if ZOOM_PERMILLE.swap(permille, Ordering::Relaxed) != permille {
-        let _ = window.set_zoom(f64::from(permille) / 1000.0);
-    }
-}
-
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn hide_main_window(app: &tauri::AppHandle) {
-    set_desktop_foreground(app, false);
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
-    }
-}
-
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
-fn close_main_window(app: &tauri::AppHandle) {
-    hide_main_window(app);
-}
-
-/// Windows follows the stored close-button choice and asks when there is none.
-#[cfg(target_os = "windows")]
-fn close_main_window(app: &tauri::AppHandle) {
-    use ratspeak_tauri::commands::interfaces::{
-        remember_close_button_action, stored_close_button_action,
-    };
-    use ratspeak_tauri::window_prefs::CloseButtonAction;
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    static PROMPT_OPEN: AtomicBool = AtomicBool::new(false);
-    let Some(state) = app.try_state::<std::sync::Arc<ratspeak_tauri::state::AppState>>() else {
-        hide_main_window(app);
-        return;
-    };
-    if PROMPT_OPEN.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    let state = std::sync::Arc::clone(state.inner());
-    let parent = app
-        .get_webview_window("main")
-        .and_then(|window| window.hwnd().ok())
-        .map_or(0, |hwnd| hwnd.0 as isize);
-    let handle = app.clone();
-    // The settings read and the modal prompt both block; keep them off the event loop.
-    let spawned = std::thread::Builder::new()
-        .name("close-prompt".into())
-        .spawn(move || {
-            let action = match stored_close_button_action(&state) {
-                CloseButtonAction::Ask => match close_prompt::ask(parent) {
-                    (close_prompt::Choice::Cancel, _) => None,
-                    (choice, remember) => {
-                        let action = if choice == close_prompt::Choice::Quit {
-                            CloseButtonAction::Quit
-                        } else {
-                            CloseButtonAction::Tray
-                        };
-                        if remember {
-                            if let Err(error) = remember_close_button_action(&state, action) {
-                                tracing::warn!(%error, "close button choice not saved");
-                            }
-                        }
-                        Some(action)
-                    }
-                },
-                stored => Some(stored),
-            };
-            PROMPT_OPEN.store(false, Ordering::Release);
-            match action {
-                Some(CloseButtonAction::Quit) => handle.exit(0),
-                Some(CloseButtonAction::Tray | CloseButtonAction::Ask) => hide_main_window(&handle),
-                None => {}
-            }
-        });
-    if spawned.is_err() {
-        PROMPT_OPEN.store(false, Ordering::Release);
-        hide_main_window(app);
-    }
-}
-
 #[cfg(all(
     not(any(target_os = "android", target_os = "ios")),
     not(target_os = "macos")
@@ -1890,13 +1573,25 @@ fn install_desktop_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-    let show = MenuItem::with_id(app, TRAY_SHOW_ID, "Show Ratspeak", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, TRAY_QUIT_ID, "Quit Ratspeak", true, None::<&str>)?;
+    let show = MenuItem::with_id(
+        app,
+        TRAY_SHOW_ID,
+        format!("Show {PRODUCT_NAME}"),
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(
+        app,
+        TRAY_QUIT_ID,
+        format!("Quit {PRODUCT_NAME}"),
+        true,
+        None::<&str>,
+    )?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
-    let mut tray = TrayIconBuilder::with_id("ratspeak")
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        .tooltip("Ratspeak")
+        .tooltip(PRODUCT_NAME)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
             if event.id() == TRAY_SHOW_ID {
@@ -1920,11 +1615,10 @@ fn install_desktop_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         tray = tray.icon(icon);
     }
     tray.build(app)?;
-    DESKTOP_TRAY.store(true, std::sync::atomic::Ordering::Release);
     Ok(())
 }
 
-/// Linux's tray icon switch, applied at once: off removes the icon, so closing
+/// Linux's Tray icon switch, applied at once: off removes the icon, so closing
 /// the window quits; on brings it back where a tray exists.
 #[cfg(all(
     not(any(target_os = "android", target_os = "ios")),
@@ -1933,37 +1627,15 @@ fn install_desktop_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 #[tauri::command]
 async fn set_tray_icon(
     app: tauri::AppHandle,
-    state: tauri::State<'_, std::sync::Arc<ratspeak_tauri::state::AppState>>,
     shown: bool,
-) -> Result<serde_json::Value, String> {
-    use std::sync::atomic::Ordering;
-    let present = DESKTOP_TRAY.load(Ordering::Acquire);
-    if shown && !present {
-        install_desktop_tray(&app)
-            .map_err(|_| "No system tray is available on this desktop".to_string())?;
-    } else if !shown && present {
-        DESKTOP_TRAY.store(false, Ordering::Release);
-        app.remove_tray_by_id("ratspeak");
-    }
-    let stored = if shown { "on" } else { "off" };
-    ratspeak_tauri::db::spawn_db(state.db.clone(), move |p| {
-        ratspeak_tauri::db::try_set_setting(
-            &p,
-            ratspeak_tauri::window_prefs::TRAY_ICON_SETTING,
-            stored,
-        )
-    })
-    .await
-    .map_err(|_| "set_tray_icon db task panicked".to_string())?
-    .map_err(|e| format!("Failed to save the tray icon setting: {e}"))?;
-    Ok(serde_json::json!({ "shown": shown }))
+) -> Result<serde_json::Value, ShellError> {
+    ratspeak_shell::tray::set_shown(&app, TRAY_ID, shown, install_desktop_tray)
 }
 
+/// A fresh private folder for one export, named as the file will be saved;
+/// exports older than a day are removed first.
 #[cfg(target_os = "ios")]
-fn prepare_file_export_ios(
-    source: &std::path::Path,
-    filename: &str,
-) -> Result<std::path::PathBuf, String> {
+fn prepare_file_export_ios(filename: &str) -> Result<std::path::PathBuf, String> {
     use std::os::unix::fs::PermissionsExt;
 
     let root = std::env::temp_dir().join("ratspeak-native-exports");
@@ -1997,14 +1669,12 @@ fn prepare_file_export_ios(
         .map_err(|_| "Could not prepare the file exporter".to_string())?;
     std::fs::set_permissions(&export_dir, std::fs::Permissions::from_mode(0o700))
         .map_err(|_| "Could not secure the file exporter".to_string())?;
-    let export_path = export_dir.join(filename);
-    if std::fs::hard_link(source, &export_path).is_err() {
-        std::fs::copy(source, &export_path)
-            .map_err(|_| "Could not prepare the stored file for export".to_string())?;
-    }
-    std::fs::set_permissions(&export_path, std::fs::Permissions::from_mode(0o600))
-        .map_err(|_| "Could not secure the exported file".to_string())?;
-    Ok(export_path)
+    // The sender names the file; only its last component names it here.
+    let name = std::path::Path::new(filename)
+        .file_name()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(std::ffi::OsStr::new("download"));
+    Ok(export_dir.join(name))
 }
 
 /// The key window of a connected window scene (else its first window);
@@ -2075,6 +1745,10 @@ fn present_file_export_ios(path: &std::path::Path) -> Result<(), String> {
         let urls: *mut AnyObject = msg_send![array_class, arrayWithObject: url];
         let allocated: *mut AnyObject = msg_send![picker_class, alloc];
         let picker: *mut AnyObject = msg_send![allocated, initForExportingURLs: urls, asCopy: true];
+        // `init` returns it retained; presenting retains it again, so this one is ours to release.
+        let Some(picker) = objc2::rc::Retained::from_raw(picker) else {
+            return Err("File exporter is unavailable".to_string());
+        };
         let application: *mut AnyObject = msg_send![application_class, sharedApplication];
         let window = scene_key_window(application);
         let mut controller: *mut AnyObject = if window.is_null() {
@@ -2082,12 +1756,7 @@ fn present_file_export_ios(path: &std::path::Path) -> Result<(), String> {
         } else {
             msg_send![window, rootViewController]
         };
-        if string.is_null()
-            || url.is_null()
-            || urls.is_null()
-            || picker.is_null()
-            || controller.is_null()
-        {
+        if string.is_null() || url.is_null() || urls.is_null() || controller.is_null() {
             return Err("File exporter is unavailable".to_string());
         }
         for _ in 0..8 {
@@ -2100,7 +1769,7 @@ fn present_file_export_ios(path: &std::path::Path) -> Result<(), String> {
         let completion: *mut AnyObject = ptr::null_mut();
         let _: () = msg_send![
             controller,
-            presentViewController: picker,
+            presentViewController: &*picker,
             animated: true,
             completion: completion
         ];
@@ -2109,187 +1778,101 @@ fn present_file_export_ios(path: &std::path::Path) -> Result<(), String> {
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn show_main_window(app: &tauri::AppHandle) {
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn hide_main_window(app: &tauri::AppHandle) {
+    ratspeak_shell::set_visible(app, false);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "windows")))]
+fn close_main_window(app: &tauri::AppHandle) {
+    hide_main_window(app);
+}
+
+/// Windows follows the stored close-button choice and asks when there is none.
+#[cfg(target_os = "windows")]
+fn close_main_window(app: &tauri::AppHandle) {
+    use close_button::CloseButtonAction;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static PROMPT_OPEN: AtomicBool = AtomicBool::new(false);
+    if PROMPT_OPEN.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let parent = app
+        .get_webview_window("main")
+        .and_then(|window| window.hwnd().ok())
+        .map_or(0, |hwnd| hwnd.0 as isize);
+    let handle = app.clone();
+    // The preference read and the modal prompt both block; keep them off the event loop.
+    let spawned = std::thread::Builder::new()
+        .name("close-prompt".into())
+        .spawn(move || {
+            let action = match close_button::stored(&handle) {
+                CloseButtonAction::Ask => match close_prompt::ask(parent) {
+                    (close_prompt::Choice::Cancel, _) => None,
+                    (choice, remember) => {
+                        let action = if choice == close_prompt::Choice::Quit {
+                            CloseButtonAction::Quit
+                        } else {
+                            CloseButtonAction::Tray
+                        };
+                        if remember && close_button::remember(&handle, action).is_err() {
+                            tracing::warn!(
+                                reason = "close_choice_not_saved",
+                                "close button choice not saved"
+                            );
+                        }
+                        Some(action)
+                    }
+                },
+                stored => Some(stored),
+            };
+            PROMPT_OPEN.store(false, Ordering::Release);
+            match action {
+                Some(CloseButtonAction::Quit) => handle.exit(0),
+                Some(CloseButtonAction::Tray | CloseButtonAction::Ask) => hide_main_window(&handle),
+                None => {}
+            }
+        });
+    if spawned.is_err() {
+        PROMPT_OPEN.store(false, Ordering::Release);
+        hide_main_window(app);
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(crate) fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
-    set_desktop_foreground(app, true);
+    ratspeak_shell::set_visible(app, true);
 }
 
+/// Ratspeak Core hands the welcome back here (the connect step ends, or a
+/// restore is abandoned); this window comes forward and the page takes the route.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn set_desktop_foreground(app: &tauri::AppHandle, foreground: bool) {
-    if let Some(state) = app.try_state::<std::sync::Arc<ratspeak_tauri::state::AppState>>() {
-        let state = std::sync::Arc::clone(state.inner());
-        let transition = state.begin_foreground_transition();
-        // Window visibility owns notification attention synchronously. The
-        // transport lifecycle transition may await Activity housekeeping.
-        state.set_notification_foreground(foreground);
-        if foreground {
-            tauri::async_runtime::spawn(async move {
-                // Ending a Trace is a profile change; most foreground edges have none.
-                let expiry = if state.activity.trace_expiry_due() {
-                    let _identity_lifecycle = state.identity_switch_lock.lock().await;
-                    let _activity_control = state.activity_control_lock.lock().await;
-                    state.activity.expire_trace_if_due().await.map(drop)
-                } else {
-                    Ok(())
-                };
-                if expiry.is_ok() {
-                    let _ = ratspeak_tauri::commands::system::set_foreground_state_if_current(
-                        &state, true, true, transition,
-                    );
-                } else {
-                    tracing::error!(
-                        reason = "activity_lifecycle_unavailable",
-                        "foreground resume held because Activity expiry could not be checked"
-                    );
-                }
-            });
-        } else {
-            let _ = ratspeak_tauri::commands::system::set_foreground_state_if_current(
-                &state, false, false, transition,
-            );
+fn install_welcome_return(app: &tauri::AppHandle) {
+    ratspeak_shell::observe(app, |app, event| {
+        if event.name == "app_route"
+            && matches!(
+                event.payload.get("route").and_then(|r| r.as_str()),
+                Some("tour" | "welcome")
+            )
+        {
+            show_main_window(app);
         }
-    }
-}
-
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn shutdown_desktop_core_for_exit(app: &tauri::AppHandle) {
-    tauri::async_runtime::block_on(shutdown_core(app));
-}
-
-/// Settings › Shut down: every network service stops and Ratspeak closes. iOS has
-/// none; the system suspends the app there.
-#[cfg(not(target_os = "ios"))]
-#[tauri::command]
-async fn shut_down_app(app: tauri::AppHandle) {
-    #[cfg(target_os = "android")]
-    {
-        shutdown_core(&app).await;
-        mobile_native::shut_down();
-    }
-    // Desktop's exit runs the same shutdown on its way out.
-    #[cfg(not(target_os = "android"))]
-    app.exit(0);
-}
-
-/// Stop the network, messaging, and Activity within bounded time.
-#[cfg(not(target_os = "ios"))]
-async fn shutdown_core(app: &tauri::AppHandle) {
-    if let Some(state) = app.try_state::<std::sync::Arc<ratspeak_tauri::state::AppState>>() {
-        let state = std::sync::Arc::clone(state.inner());
-        let shutdown = async {
-            let _identity_lifecycle = state.identity_switch_lock.lock().await;
-            ratspeak_tauri::shutdown_rns_lxmf(&state).await?;
-            let _activity_control = state.activity_control_lock.lock().await;
-            state.activity.shutdown().await
-        };
-        match tokio::time::timeout(std::time::Duration::from_secs(5), shutdown).await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => {
-                tracing::error!(%error, "shutdown lifecycle boundary failed");
-            }
-            Err(_) => {
-                tracing::error!(
-                    reason = "lifecycle_timeout",
-                    "shutdown lifecycle boundary timed out"
-                );
-            }
-        }
-    }
-
-    // Release the WinRT GattServiceProvider before exit so Windows does
-    // not leave a short-lived stale BLE advertisement behind.
-    #[cfg(not(target_os = "android"))]
-    let _ = tokio::time::timeout(
-        std::time::Duration::from_secs(2),
-        ratspeak_tauri::shutdown_ble_peer_for_exit(),
-    )
-    .await;
-}
-
-// NWPathMonitor is Swift-only (no ObjC class); bind the C ABI directly.
-// nw_path_monitor_t / nw_path_t are opaque libdispatch-backed handles.
-#[cfg(target_os = "ios")]
-#[link(name = "Network", kind = "framework")]
-extern "C" {
-    fn nw_path_monitor_create() -> *mut std::ffi::c_void;
-    fn nw_path_monitor_set_update_handler(
-        monitor: *mut std::ffi::c_void,
-        handler: *const std::ffi::c_void,
-    );
-    fn nw_path_monitor_set_queue(monitor: *mut std::ffi::c_void, queue: *mut std::ffi::c_void);
-    fn nw_path_monitor_start(monitor: *mut std::ffi::c_void);
-    fn nw_path_get_status(path: *mut std::ffi::c_void) -> i32;
-    fn nw_path_uses_interface_type(path: *mut std::ffi::c_void, interface_type: i32) -> bool;
-}
-
-// dispatch_get_main_queue() expands to &_dispatch_main_q.
-#[cfg(target_os = "ios")]
-extern "C" {
-    static _dispatch_main_q: u8;
-}
-
-// NWPath.h / NWInterface.h enum values.
-#[cfg(target_os = "ios")]
-const NW_PATH_STATUS_SATISFIED: i32 = 1;
-#[cfg(target_os = "ios")]
-const NW_INTERFACE_TYPE_WIFI: i32 = 1;
-#[cfg(target_os = "ios")]
-const NW_INTERFACE_TYPE_CELLULAR: i32 = 2;
-#[cfg(target_os = "ios")]
-const NW_INTERFACE_TYPE_WIRED: i32 = 3;
-
-#[cfg(target_os = "ios")]
-unsafe fn classify_path(path: *mut std::ffi::c_void) -> &'static str {
-    let status = nw_path_get_status(path);
-    if status != NW_PATH_STATUS_SATISFIED {
-        return "none";
-    }
-    if nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_WIFI) {
-        return "wifi";
-    }
-    if nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_CELLULAR) {
-        return "cellular";
-    }
-    if nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_WIRED) {
-        return "ethernet";
-    }
-    "unknown"
-}
-
-#[cfg(target_os = "ios")]
-unsafe fn register_ios_network_observer() {
-    use block2::RcBlock;
-
-    let monitor = nw_path_monitor_create();
-    if monitor.is_null() {
-        tracing::debug!("nw_path_monitor_create returned nil");
-        return;
-    }
-
-    // Network.framework retains the block; RcBlock can drop at end of fn.
-    let block = RcBlock::new(|path: *mut std::ffi::c_void| {
-        if path.is_null() {
-            return;
-        }
-        let network_type = unsafe { classify_path(path) };
-        mobile_native::submit_native_network(network_type);
     });
-    nw_path_monitor_set_update_handler(monitor, &*block as *const _ as *const std::ffi::c_void);
-
-    // Main queue keeps Network.framework callback ordering deterministic.
-    let main_queue = std::ptr::addr_of!(_dispatch_main_q) as *mut std::ffi::c_void;
-    nw_path_monitor_set_queue(monitor, main_queue);
-
-    nw_path_monitor_start(monitor);
-    // Dispatch queue retains the monitor; no nw_release needed.
 }
 
+/// This window's own memory warnings reach its page, as Android's activity
+/// hands them over; the host reports its own.
 #[cfg(target_os = "ios")]
-unsafe fn register_ios_memory_warning_observer() {
+unsafe fn register_ios_memory_warning_observer(app: &tauri::AppHandle) {
     use block2::RcBlock;
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
@@ -2316,8 +1899,14 @@ unsafe fn register_ios_memory_warning_observer() {
     if center.is_null() || name.is_null() {
         return;
     }
-    let block = RcBlock::new(|_notification: *mut AnyObject| {
-        mobile_native::submit_memory_pressure(true);
+    let app = app.clone();
+    let block = RcBlock::new(move |_notification: *mut AnyObject| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.eval(
+                "window._rsAttachmentMemoryPressure && window._rsAttachmentMemoryPressure(true)",
+            );
+        }
+        ios_client::memory_warning();
     });
     let observer: *mut AnyObject = msg_send![
         center,

@@ -18,10 +18,19 @@ import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Application-context delivery for the existing Rust notification policy. */
+/**
+ * The messenger's alerts and their taps. `:alerts` posts them
+ * ([RatspeakAlertService]); a tap always opens [MainActivity] at its route.
+ * Channels keep Ratspeak 1.x's ids, so a user's channel settings survive.
+ */
 object RatspeakNotifications {
+    const val MSG_CHANNEL_ID = "ratspeak_messages"
+    // Ratspeak 1.x's network service ran in this package; Ratspeak Core's now posts its card.
+    internal const val LEGACY_SERVICE_CHANNEL = "ratspeak_service"
     internal const val ACTION_OPEN = "org.ratspeak.android.OPEN_NOTIFICATION"
     internal const val ROUTE_EXTRA = "notification_route"
+    internal const val ACTION_DISMISSED = "org.ratspeak.android.ALERT_DISMISSED"
+    internal const val EXTRA_ID = "alert_id"
     internal const val SENT = 0
     internal const val PERMISSION_DENIED = 1
     internal const val INVALID_PAYLOAD = 2
@@ -30,39 +39,36 @@ object RatspeakNotifications {
     private val generatedId = AtomicInteger(5_000_000)
     private val hashPattern = Regex("^[0-9a-f]{32}$")
     private val sessionPattern = Regex("^[0-9a-f]{16}$")
+    private val threadPattern = Regex("^(?:[0-9a-f]{2}){1,64}$")
     private val roomPattern = Regex("^(?:[0-9a-f]{2}){1,256}$")
-    private val alertChannels = setOf(RatspeakService.MSG_CHANNEL_ID, RatspeakService.CALL_CHANNEL_ID)
-
-    @JvmStatic
-    fun initialize(context: Context) {
-        try {
-            // The pre-super Activity bootstrap can precede System.loadLibrary.
-            // MainActivity repeats this after super.onCreate. Native OnceLock
-            // makes subsequent Activity/service initialization harmless.
-            nativeInitialize(context.applicationContext)
-        } catch (_: UnsatisfiedLinkError) {
-            // No fallback through Wry or an Activity-owned plugin.
-        }
-    }
-
-    @JvmStatic
-    private external fun nativeInitialize(context: Context)
+    private val alertChannels = setOf(
+        MSG_CHANNEL_ID,
+        RatspeakCallPolicy.RINGING_CHANNEL,
+        RatspeakCallPolicy.MISSED_CHANNEL,
+        RatspeakCallPolicy.LEGACY_CALL_CHANNEL,
+    )
+    // Without a group of its own Android files an alert under the call's card.
+    private const val ALERT_GROUP = "ratspeak_alerts"
 
     @JvmStatic
     fun show(context: Context, serialized: String): Int =
         deliver(context.applicationContext, serialized, AndroidDelivery)
 
-    /** Cancels the message and call alerts still shown; the service's own card stays. */
+    /** Cancels one alert: a call's ringing ended. */
+    @JvmStatic
+    fun withdraw(context: Context, id: Int): Int = try {
+        context.applicationContext.getSystemService(NotificationManager::class.java).cancel(id)
+        SENT
+    } catch (_: Exception) {
+        DELIVERY_FAILED
+    }
+
+    /** Cancels the message, ringing and missed call alerts still shown; an ongoing call's card stays. */
     @JvmStatic
     fun withdrawAll(context: Context): Int = try {
         val manager = context.applicationContext.getSystemService(NotificationManager::class.java)
         for (shown in manager.activeNotifications) {
-            val alert = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                shown.notification.channelId in alertChannels
-            } else {
-                shown.id != RatspeakService.NOTIFICATION_ID
-            }
-            if (alert) manager.cancel(shown.tag, shown.id)
+            if (shown.notification.channelId in alertChannels) manager.cancel(shown.tag, shown.id)
         }
         SENT
     } catch (_: Exception) {
@@ -75,7 +81,14 @@ object RatspeakNotifications {
         val route: String?,
         val id: Int?,
         val channel: String,
+        /** A counted message alert: a swipe starts its count over. */
+        val counted: Boolean = false,
+        /** A new message, game move or channel post: it sounds, though it replaces its id's alert. */
+        val alert: Boolean = false,
     )
+
+    /** Only an update that adds nothing new (a recount, a repost, a refresh) stays quiet. */
+    internal fun onlyAlertOnce(payload: Payload): Boolean = !payload.alert
 
     internal interface Delivery {
         fun permitted(context: Context): Boolean
@@ -101,7 +114,7 @@ object RatspeakNotifications {
         val payload = parsePayload(serialized) ?: return INVALID_PAYLOAD
         return try {
             if (!delivery.permitted(context)) return PERMISSION_DENIED
-            ensureChannel(context, payload.channel)
+            ensureChannel(context)
             val id = payload.id ?: generatedId.getAndUpdate { current ->
                 if (current == Int.MAX_VALUE) 5_000_000 else current + 1
             }
@@ -118,10 +131,20 @@ object RatspeakNotifications {
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setDefaults(Notification.DEFAULT_ALL)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setOnlyAlertOnce(true)
+                .setOnlyAlertOnce(onlyAlertOnce(payload))
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentIntent(pendingIntent)
-            payload.route?.let { builder.setGroup(it) }
+            builder.setGroup(payload.route ?: ALERT_GROUP)
+            if (payload.counted) {
+                builder.setDeleteIntent(
+                    PendingIntent.getBroadcast(
+                        context, id,
+                        Intent(context, RatspeakAlertDismissReceiver::class.java)
+                            .setAction(ACTION_DISMISSED).putExtra(EXTRA_ID, id),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                )
+            }
             delivery.post(context, id, builder.build())
             SENT
         } catch (_: SecurityException) {
@@ -132,26 +155,22 @@ object RatspeakNotifications {
         }
     }
 
-    private fun ensureChannel(context: Context, id: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    private fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(id) != null) return
-        val calls = id == RatspeakService.CALL_CHANNEL_ID
-        val channel = NotificationChannel(
-            id, if (calls) "Calls" else "Messages", NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = if (calls) "Incoming call notifications" else "New message notifications"
-            if (calls) {
-                enableVibration(true)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
+        if (manager.getNotificationChannel(LEGACY_SERVICE_CHANNEL) != null) {
+            manager.deleteNotificationChannel(LEGACY_SERVICE_CHANNEL)
         }
-        manager.createNotificationChannel(channel)
+        if (manager.getNotificationChannel(MSG_CHANNEL_ID) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(MSG_CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "New message notifications"
+            },
+        )
     }
 
     internal fun notificationIntent(context: Context, route: String?): Intent {
         require(route == null || validRoute(route))
-        return Intent(context, MainActivity::class.java).apply {
+        return RatspeakOwnIntents.alertOpen(context).apply {
             action = ACTION_OPEN
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -177,12 +196,16 @@ object RatspeakNotifications {
             val channel = json.opt("channel") as? String ?: return null
             if (title.codePointCount(0, title.length) > 512 ||
                 body.codePointCount(0, body.length) > 2048 ||
-                channel !in setOf(RatspeakService.MSG_CHANNEL_ID, RatspeakService.CALL_CHANNEL_ID)
+                channel != MSG_CHANNEL_ID
             ) return null
             val route = if (json.isNull("route")) null else json.opt("route") as? String ?: return null
             if (route != null && !validRoute(route)) return null
             val id = if (json.isNull("id")) null else json.opt("id") as? Int ?: return null
-            Payload(title, body, route, id, channel)
+            Payload(
+                title, body, route, id, channel,
+                counted = json.optBoolean("counted") && id != null,
+                alert = json.optBoolean("alert"),
+            )
         } catch (_: Exception) {
             null
         }
@@ -193,7 +216,15 @@ object RatspeakNotifications {
         val kind = route.substringBefore(':', "")
         val value = route.substringAfter(':', "")
         return when (kind) {
-            "lxmf", "lxst" -> hashPattern.matches(value)
+            "lxmf" -> hashPattern.matches(value.substringBefore(':')) &&
+                (!value.contains(':') || threadPattern.matches(value.substringAfter(':')))
+            "lxst" -> hashPattern.matches(value)
+            // The call notification's Answer, on the window's call screen.
+            "answer" -> hashPattern.matches(value)
+            // A call that rang out: the caller's conversation, else call history; Call back calls them.
+            "missed", "callback" -> hashPattern.matches(value)
+            // Counted messages from more than one conversation: the list of them.
+            "view" -> value == "messages"
             "lrgp" -> sessionPattern.matches(value)
             "channels" -> {
                 val hub = value.substringBefore(':', "")

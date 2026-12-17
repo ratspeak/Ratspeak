@@ -49,24 +49,34 @@ function isAndroid() {
 
 function isTauriMobile() { return window.__RATSPEAK_MOBILE__ === true; }
 function isTauriDesktop() { return window.__RATSPEAK_DESKTOP__ === true; }
-function supportsHardwareIdentities() {
-    if (isTauriMobile()) return false;
-    if (isTauriDesktop()) return true;
-    return !isIOS() && !isAndroid();
-}
 function hasAndroidBridge() {
     return isTauriMobile() && typeof window.RatspeakAndroid !== 'undefined';
 }
 
-// Global gesture handlers early-return on this so swipes can't translate
-// non-setup views into view during first-run setup or the network data move.
-function _isSetupActive() {
+// Global gesture and routing handlers early-return on this while the host
+// gate covers the window (Ratspeak Core is not ready, or moving its data).
+function _isHostGated() {
     var b = document.body;
-    return b && (b.classList.contains('checking-setup') || b.classList.contains('setup-active') ||
-        b.classList.contains('migrating-active'));
+    return !!b && (b.classList.contains('host-gated') || b.classList.contains('migrating-active'));
 }
 
 window.RS = window.RS || {};
+
+window.RS.isWeb = function() { return !!(RS.connection && RS.connection.kind === 'web'); };
+window.RS.supports = function(name) { return !RS.isWeb() || RS.connection.supports(name); };
+window.RS.privateStorage = (RS.connection && RS.connection.privateStorage) || {
+    getItem: function(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
+    setItem: function(key, value) { try { localStorage.setItem(key, value); } catch (_) {} },
+    removeItem: function(key) { try { localStorage.removeItem(key); } catch (_) {} },
+    clear: function() {
+        try {
+            for (var i = localStorage.length - 1; i >= 0; i--) {
+                var key = localStorage.key(i);
+                if (key && (key.indexOf('ratspeak_identity_') === 0 || key.indexOf('ratspeak_drafts_') === 0)) localStorage.removeItem(key);
+            }
+        } catch (_) {}
+    }
+};
 
 window.RS.diag = function(level) {
     if (window.__RATSPEAK_DIAGNOSTICS__ !== true) return;
@@ -94,8 +104,78 @@ window.RS.relativeTime = function(epochSeconds) {
     return window.RS.relativeTimeFrom(Date.now() / 1000, epochSeconds);
 };
 
-// Tauri IPC bridge. Resolves with the command return value; rejects with
-// an Error whose `.code` is the AppError code (snake_case).
+// Connection bridge: web bundles supply RS.connection; native uses Tauri.
+// Resolves with the command return value; rejects with
+// an Error whose `.code` is the AppError code (snake_case). The window answers
+// the commands below itself; every other name is forwarded to Ratspeak
+// Network, whose host registry decides what may run.
+var _RS_LOCAL_COMMANDS = Object.freeze([
+    'agreement_state',
+    'accept_agreement',
+    'app_info',
+    'host_state',
+    'host_reconnect',
+    'host_continue_offline',
+    'core_turn_on',
+    'quit_old_app',
+    'set_native_theme',
+    'set_unread_badge',
+    'set_window_decorations',
+    'open_external_url',
+    'open_support_email',
+    'open_network_app',
+    'login_item_state',
+    'set_login_item',
+    'close_button_action',
+    'set_close_button_action',
+    'network_autostart_state',
+    'set_network_autostart',
+    'network_autostart_retry',
+    'open_login_items',
+    'shut_down_app',
+    'quit_app',
+    'tray_icon_state',
+    'set_tray_icon',
+    'save_stored_attachment_native',
+    'save_image_to_photos',
+    'read_clipboard_image',
+    'request_microphone_permission',
+    'peek_native_channel_share',
+    'ack_native_channel_share',
+    'peek_native_paper_link',
+    'ack_native_paper_link',
+    'api_channel_share',
+    'api_preview_channel_share',
+    'list_text_shares',
+    'edit_text_share',
+    'open_mobile_app_settings',
+    'ios_use_on_its_own',
+    'ios_profile_summary',
+    'ios_standalone_retry',
+    'voice_ringtone_play',
+    'voice_ringtone_stop',
+    'voice_call_audio_route',
+    'voice_call_audio_outputs',
+    'ios_client_state',
+    'ios_choose_standalone',
+    'ios_move_start',
+    'android_client_state',
+    'android_choose_standalone',
+    'android_standalone_retry',
+    'android_core_retry',
+    'peek_native_alert_link',
+    'ack_native_alert_link',
+    'hold_host_link',
+    'release_host_link',
+    'inspect_image_locally',
+    'prepare_image_locally',
+    'discard_image_locally',
+    'ios_call_ring_state',
+    'ios_call_launch',
+    'ios_call_answer',
+    'ios_call_end'
+]);
+
 function _rsInvokeAvailable() {
     return typeof window.__TAURI_INTERNALS__ !== 'undefined'
         && typeof window.__TAURI_INTERNALS__.invoke === 'function';
@@ -120,22 +200,30 @@ function _rsWaitForInvoke() {
     });
 }
 
+// Runs `read` once Ratspeak Core is ready and on each return: a window can load before its link attaches.
+window.RS.eachHostReady = function(read) {
+    if (window.RS.hostState && typeof window.RS.hostState.eachReady === 'function') window.RS.hostState.eachReady(read);
+    else read();
+};
+
 window.RS.invoke = function(name, args) {
-    // A core that could not start has no command state; its screen is static.
-    if (window.__RATSPEAK_STARTUP_ERROR__) {
-        var refused = new Error('Ratspeak could not start');
-        refused.code = 'startup_error';
-        return Promise.reject(refused);
-    }
-    return _rsWaitForInvoke().then(function() {
-        return window.__TAURI_INTERNALS__.invoke(name, args || {});
-    }).catch(function(raw) {
-        // Preserve `.code` (and `.details`) for downstream `err.code === 'not_found'` checks.
+    var connected = window.RS.connection
+        ? Promise.resolve().then(function() { return window.RS.connection.invoke(name, args || {}); })
+        : _rsWaitForInvoke().then(function() {
+        if (_RS_LOCAL_COMMANDS.indexOf(name) !== -1) {
+            return window.__TAURI_INTERNALS__.invoke(name, args || {});
+        }
+        // Binary replies (attachment chunks) stay raw bytes through host_call.
+        return window.__TAURI_INTERNALS__.invoke('host_call', { name: name, args: args || {} });
+    });
+    return connected.catch(function(raw) {
+        // Preserve `.code` for downstream `err.code === 'not_found'` checks.
         var code = (raw && raw.code) || 'error';
         var message = (raw && raw.message) || (typeof raw === 'string' ? raw : 'Request failed');
         var err = new Error(message);
         err.code = code;
-        if (raw && raw.details && typeof raw.details === 'object') err.details = raw.details;
+        // Which app an update fixes, when one would.
+        if (raw && raw.update) err.update = raw.update;
         throw err;
     });
 };
@@ -189,17 +277,6 @@ window.RS.copyText = function(value) {
     return Promise.resolve(false);
 };
 
-// Keys and phrases. The native side keeps them out of clipboard history where
-// the platform allows and clears them after a minute unless something else
-// was copied since. A failed copy never falls back to one that stays.
-window.RS.copySecret = function(value) {
-    var text = String(value == null ? '' : value);
-    return RS.invoke('copy_secret', { text: text }).then(
-        function() { return true; },
-        function() { return false; }
-    );
-};
-
 var _rsAndroidMediaPermissionSeq = 0;
 var _rsAndroidMediaPermissionWaiters = {};
 
@@ -219,6 +296,8 @@ function _rsStopMediaStream(stream) {
     });
 }
 
+// Each broker answers { granted, asked }, asked when the system showed its
+// prompt for this request; null when it does not apply here.
 function _rsAndroidMediaPermission(audio, camera) {
     return new Promise(function(resolve) {
         if (!hasAndroidBridge()
@@ -229,16 +308,18 @@ function _rsAndroidMediaPermission(audio, camera) {
         }
         try {
             if (window.RatspeakAndroid.hasMediaPermissions(!!audio, !!camera)) {
-                resolve(true);
+                resolve({ granted: true, asked: false });
                 return;
             }
             var requestId = 'media-' + Date.now() + '-' + (++_rsAndroidMediaPermissionSeq);
-            _rsAndroidMediaPermissionWaiters[requestId] = resolve;
+            _rsAndroidMediaPermissionWaiters[requestId] = function(granted) {
+                resolve({ granted: granted, asked: true });
+            };
             window.RatspeakAndroid.requestMediaPermissions(!!audio, !!camera, requestId);
             setTimeout(function() {
                 if (!_rsAndroidMediaPermissionWaiters[requestId]) return;
                 delete _rsAndroidMediaPermissionWaiters[requestId];
-                resolve(false);
+                resolve({ granted: false, asked: true });
             }, 30000);
         } catch (err) {
             window.RS.diag('warn', '[media] Android permission bridge failed:', err);
@@ -264,42 +345,69 @@ function _rsBrowserMediaPermission(audio, camera) {
     });
 }
 
-function _rsNativeMicrophonePermission(audio) {
-    var nativeApple = typeof isTauriDesktop === 'function' && isTauriDesktop();
-    if (!nativeApple && typeof isTauriMobile === 'function' && isTauriMobile() &&
-        typeof isIOS === 'function' && isIOS()) {
-        nativeApple = true;
+// On desktop the host records calls and voice messages, so it asks, and the
+// system attributes the microphone to Ratspeak Core. This window never
+// opens the microphone itself there.
+function _rsHostMicrophonePermission(audio) {
+    if (!audio || typeof isTauriDesktop !== 'function' || !isTauriDesktop()) {
+        return Promise.resolve(null);
     }
+    if (!window.RS || typeof RS.invoke !== 'function') {
+        return Promise.resolve(false);
+    }
+    return RS.invoke('voice_microphone_access').then(function(reply) {
+        return { granted: !!(reply && reply.granted), asked: !!(reply && reply.asked) };
+    }).catch(function(err) {
+        window.RS.diag('warn', '[media] host microphone permission failed:', err);
+        return { granted: false, asked: false };
+    });
+}
+
+function _rsNativeMicrophonePermission(audio) {
+    var nativeApple = typeof isTauriMobile === 'function' && isTauriMobile() &&
+        typeof isIOS === 'function' && isIOS();
     if (!audio || !nativeApple) {
         return Promise.resolve(null);
     }
     if (!window.RS || typeof RS.invoke !== 'function') {
         return Promise.resolve(null);
     }
-    return RS.invoke('request_microphone_permission').then(function(granted) {
-        return !!granted;
+    return RS.invoke('request_microphone_permission').then(function(reply) {
+        return { granted: !!(reply && reply.granted), asked: !!(reply && reply.asked) };
     }).catch(function(err) {
         window.RS.diag('warn', '[media] native microphone permission probe failed:', err);
         return null;
     });
 }
 
-window.RS.mediaPermissions = {
-    ensure: function(opts) {
-        opts = opts || {};
-        var audio = !!opts.audio;
-        var camera = !!opts.camera;
-        if (!audio && !camera) return Promise.resolve(true);
-        return _rsAndroidMediaPermission(audio, camera).then(function(androidGranted) {
-            if (androidGranted !== null) return androidGranted;
-            return _rsNativeMicrophonePermission(audio).then(function(nativeMicGranted) {
-                if (nativeMicGranted === false) return false;
-                return _rsBrowserMediaPermission(audio && nativeMicGranted !== true, camera).then(function(browserGranted) {
-                    return browserGranted !== false;
-                });
-            });
+function _rsMediaPermission(opts) {
+    opts = opts || {};
+    var audio = !!opts.audio;
+    var camera = !!opts.camera;
+    if (!audio && !camera) return Promise.resolve({ granted: true, asked: false });
+    function withBrowser(native, browserAudio) {
+        return _rsBrowserMediaPermission(browserAudio, camera).then(function(browserGranted) {
+            return { granted: browserGranted !== false, asked: native.asked };
         });
     }
+    return _rsAndroidMediaPermission(audio, camera).then(function(android) {
+        if (android !== null) return android;
+        return _rsHostMicrophonePermission(audio).then(function(host) {
+            if (host !== null) return host.granted ? withBrowser(host, false) : host;
+            return _rsNativeMicrophonePermission(audio).then(function(native) {
+                if (native !== null && !native.granted) return native;
+                return withBrowser(native || { asked: false }, audio && native === null);
+            });
+        });
+    });
+}
+
+window.RS.mediaPermissions = {
+    ensure: function(opts) {
+        return _rsMediaPermission(opts).then(function(answer) { return answer.granted; });
+    },
+    // With `asked`: a request that showed the system's prompt.
+    request: _rsMediaPermission
 };
 
 var _rsAudioPlaybackContext = null;
@@ -309,10 +417,48 @@ var _rsAudioPlaybackUnlocked = false;
 var _rsAudioPlaybackPrimed = false;
 var _rsAudioPlaybackUnlockEvents = ['pointerdown', 'touchend', 'mousedown', 'keydown'];
 
+// Android and iOS play call tones and hold the call's route in this window's
+// process, beside the call's audio; its shell answers these commands itself.
+// On Android the volume keys belong to this window, so it names the stream they adjust.
+function _rsAndroidCallAudio() {
+    var bridge = window.RatspeakAndroid || (window.__RATSPEAK_IOS__ === true ? {} : null);
+    if (!bridge) return null;
+    var routeActive = false;
+    function ask(command, args) {
+        window.RS.invoke(command, args).catch(function(error) {
+            window.RS.diag('warn', '[voice] ' + command + ' failed:', error);
+        });
+    }
+    function volumeStream(stream) {
+        if (typeof bridge.setCallVolumeStream === 'function') bridge.setCallVolumeStream(stream);
+    }
+    function route(action, role, sessionToken) {
+        routeActive = action !== 'stop';
+        volumeStream(routeActive ? 'call' : 'default');
+        ask('voice_call_audio_route', { args: { action: action, role: role || null, session_token: sessionToken || null } });
+    }
+    return {
+        playCallRingtone: function(mode) {
+            var incoming = mode === 'incoming';
+            volumeStream(incoming ? 'ring' : 'call');
+            ask('voice_ringtone_play', { mode: incoming ? 'incoming' : 'outgoing' });
+            return true;
+        },
+        playCallTimeoutCue: function() { ask('voice_ringtone_play', { mode: 'timeout' }); return true; },
+        stopCallRingtone: function() {
+            if (!routeActive) volumeStream('default');
+            ask('voice_ringtone_stop', {});
+        },
+        primeCallAudioRoute: function(role) { route('prime', role); },
+        startCallAudioRoute: function(role, sessionToken) { route('start', role, sessionToken); },
+        stopCallAudioRoute: function() { route('stop'); }
+    };
+}
+window.RS = window.RS || {};
+window.RS.androidCallAudio = _rsAndroidCallAudio();
+
 function _rsNativeAndroidAudioAvailable() {
-    return !!(window.RatspeakAndroid &&
-        typeof window.RatspeakAndroid.playCallRingtone === 'function' &&
-        typeof window.RatspeakAndroid.startCallAudioRoute === 'function');
+    return !!window.RS.androidCallAudio;
 }
 
 function _rsAudioPlaybackCtor() {
@@ -423,12 +569,13 @@ window.RS.audioPlayback = {
     }
 };
 
-// Tauri event bridge. Returns Promise<unlisten-fn>; await before assuming
+// Connection event bridge. Returns Promise<unlisten-fn>; await before assuming
 // the handler is live. Required subscriptions reject with a static error so
 // callers such as Activity can retry a late iOS bridge instead of mistaking a
 // no-op unlisten function for a successfully installed listener.
 window.RS.listen = function(eventName, handler, options) {
     options = options || {};
+    if (window.RS.connection) return window.RS.connection.listen(eventName, handler, options);
     function attach() {
         return window.__TAURI__.event.listen(eventName, function(ev) {
             try { handler(ev && ev.payload); } catch (e) { window.RS.diag('error', '[RS.listen]', eventName, e); }
@@ -692,6 +839,12 @@ window.RS.saveDownloadedFile = function(file, opts) {
         var shared = _rsShareFile(file);
         if (shared) return shared;
     }
+    // An Android WebView ignores a download link, so saying "Saved" would be untrue.
+    if (hasAndroidBridge()) {
+        var unsaved = new Error('This file could not be saved');
+        unsaved.code = 'native_save_unsupported';
+        return Promise.reject(unsaved);
+    }
     return Promise.resolve().then(function() {
         var a = document.createElement('a');
         a.href = file.url;
@@ -797,6 +950,7 @@ window.rsNotify = {
     setEnabled: function(enabled) { _desktopNotifEnabled = !!enabled; },
     isEnabled: function() { return _desktopNotifEnabled; },
     available: function() {
+        if (window.RS && window.RS.isWeb && window.RS.isWeb()) return false;
         if (hasAndroidBridge()) return true;
         if (window.__TAURI_INTERNALS__) return true;
         return 'Notification' in window;
@@ -848,6 +1002,7 @@ window.rsNotify = {
     },
     send: function(opts) {
         if (!opts || !opts.title) return;
+        if (window.RS && window.RS.isWeb && window.RS.isWeb()) return;
         if (isTauriMobile()) return;
         if (!_desktopNotifEnabled) return;
         if (window.__TAURI_INTERNALS__) {
@@ -880,14 +1035,12 @@ function disableAutoCorrect(el) {
     el.setAttribute('spellcheck', 'false');
 }
 
-var _cachedIdentityHash = localStorage.getItem('ratspeak_identity_hash') || '';
-var _cachedIdentityName = localStorage.getItem('ratspeak_identity_name') || '';
+var _cachedIdentityHash = RS.privateStorage.getItem('ratspeak_identity_hash') || '';
+var _cachedIdentityName = RS.privateStorage.getItem('ratspeak_identity_name') || '';
 
-var events = [];
-var MAX_EVENTS = 200;
-var lastStats = null;
-var activeLogFilter = 'all';
-// null = no stats received yet (allow backend gate); false = confirmed zero online.
+// The host's `network_reach`: whether the network is up, and its path index's revision.
+var lastReach = null;
+// null = nothing heard yet (allow backend gate); false = confirmed offline.
 var _anyInterfaceOnline = null;
 
 
@@ -919,8 +1072,6 @@ function watchViewLayout(viewId, onLayout, onHeight) {
     return relayout;
 }
 
-var nodeNames = {};
-
 var lxmfIdentityHash = null;
 
 function prettySize(num) {
@@ -929,19 +1080,6 @@ function prettySize(num) {
     if (num < 1000000) return Math.round(num / 1000) + ' KB';
     if (num < 1000000000) return (num / 1000000).toFixed(1) + ' MB';
     return (num / 1000000000).toFixed(2) + ' GB';
-}
-
-function prettySpeed(bps) {
-    if (bps === null || bps === undefined || bps === 0) return '0 bps';
-    if (bps < 1000) return bps.toFixed(0) + ' bps';
-    if (bps < 1000000) return (bps / 1000).toFixed(1) + ' Kbps';
-    if (bps < 1000000000) return (bps / 1000000).toFixed(2) + ' Mbps';
-    return (bps / 1000000000).toFixed(2) + ' Gbps';
-}
-
-function prettyBitrate(bps) {
-    if (bps === null || bps === undefined) return '\u2014';
-    return prettySpeed(bps);
 }
 
 function prettyTime(seconds) {
@@ -1043,12 +1181,6 @@ function formatLastHeard(ts) {
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function friendlyNode(nodeName) {
-    if (!nodeName) return 'Unknown';
-    if (nodeNames[nodeName]) return nodeNames[nodeName];
-    return nodeName.replace('node_', 'Node ');
-}
-
 function escapeHtml(str) {
     if (!str) return '';
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -1095,11 +1227,6 @@ function appUsesMobileNavigation() {
 
 function appLandingView() {
     return appUsesMobileNavigation() ? 'peers' : 'dashboard';
-}
-
-function reloadToAppLanding() {
-    window.location.href = '/#' + appLandingView();
-    window.location.reload();
 }
 
 function waitForServerAndReload(maxRetries, targetPath) {
@@ -1215,14 +1342,8 @@ window.RS.isAttentionForeground = function() {
 function _refreshAfterResume() {
     if (typeof loadIdentities === 'function') loadIdentities();
     if (typeof loadConversations === 'function') loadConversations();
-    RS.invoke('api_announces').then(function(data) {
-        if (Array.isArray(data) && typeof window !== 'undefined') {
-            if (typeof announceCache !== 'undefined') announceCache = data;
-        }
-    }).catch(function() {});
-    if (typeof lxmfActiveContact !== 'undefined' && lxmfActiveContact) {
-        RS.invoke('get_conversation', { hash: lxmfActiveContact }).catch(function() {});
-    }
+    // The open conversation takes the host's rows; reading them also marks it read.
+    if (typeof reconcileActiveConversation === 'function') reconcileActiveConversation();
 }
 
 // visibilitychange doesn't fire on initial visible state.
@@ -1256,11 +1377,42 @@ if (!window.__RATSPEAK_DESKTOP__) {
     });
 }
 
-RS.listen('attachment_memory_pressure', function(payload) {
+// Pressure on the network's process arrives as an event; on Android this
+// window's own process reports its pressure through the same function.
+function _rsAttachmentMemoryPressure(critical) {
     if (typeof handleAttachmentMemoryPressure === 'function') {
-        handleAttachmentMemoryPressure(!!(payload && payload.critical));
+        handleAttachmentMemoryPressure(!!critical);
     }
     if (window.RS && RS.voiceMemos && typeof RS.voiceMemos.releaseInactiveMedia === 'function') {
-        RS.voiceMemos.releaseInactiveMedia(!!(payload && payload.critical));
+        RS.voiceMemos.releaseInactiveMedia(!!critical);
     }
+}
+window._rsAttachmentMemoryPressure = _rsAttachmentMemoryPressure;
+RS.listen('attachment_memory_pressure', function(payload) {
+    _rsAttachmentMemoryPressure(payload && payload.critical);
 }).catch(function() {});
+
+// This app's window shown or hidden (the shell's word; a hidden desktop window can still read
+// document.hidden as false): hidden, animations pause (CSS) and periodic refreshes skip.
+window.RS.windowShown = function() {
+    return !document.documentElement.hasAttribute('data-window-hidden') && !document.hidden;
+};
+(function() {
+    if (!window.__RATSPEAK_DESKTOP__) return;
+    function apply(shown) {
+        if (typeof shown !== 'boolean') return;
+        var was = window.RS.windowShown();
+        document.documentElement.toggleAttribute('data-window-hidden', !shown);
+        if (shown && !was) window.dispatchEvent(new Event('rs-window-shown'));
+    }
+    Promise.resolve(window.RS.listen('window_shown', function(payload) { apply(payload && payload.shown); })).catch(function() {});
+    // A focused window is on screen, whatever an earlier read said.
+    window.addEventListener('focus', function() { apply(true); });
+    Promise.resolve(window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke('host_state'))
+        .then(function(state) {
+            // A window that already has focus is on screen, even if a reload left the link unseen.
+            var shown = state && state.window_shown;
+            if (shown === false && typeof document.hasFocus === 'function' && document.hasFocus()) shown = true;
+            apply(shown);
+        }, function() {});
+})();

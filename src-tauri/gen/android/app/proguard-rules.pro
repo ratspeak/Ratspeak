@@ -5,35 +5,26 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# btleplug BLE Java bridge (JNI access from Rust via FindClass)
--keep class com.nonpolynomial.btleplug.android.impl.** { *; }
-
-# Rust JNI utility classes (futures, streams, callbacks)
--keep class io.github.gedgygedgy.rust.** { *; }
-
-# Ratspeak Android runtime boundaries. Rust resolves these classes and members
-# by their literal JVM names, while several classes also call exported native
-# methods by JNI convention. Keep the complete boundary shape under R8.
+# Ratspeak's boundaries. Its Rust resolves these classes and members by
+# their literal JVM names, and JNI binds their natives by name.
+# RatspeakHostClient is kept by :network-client's consumer rules.
 -keep class org.ratspeak.android.MainActivity { *; }
--keep class org.ratspeak.android.RatspeakService { *; }
--keep class org.ratspeak.android.RatspeakNativeBridge { *; }
--keep class org.ratspeak.android.RatspeakPlatformSupervisor { *; }
--keep class org.ratspeak.android.RatspeakBleServer { *; }
--keep class org.ratspeak.android.RatspeakGattCallback { *; }
--keep class org.ratspeak.android.RatspeakBlePeerClient { *; }
--keep class org.ratspeak.android.RatspeakBlePeerClient$Companion { *; }
--keep class org.ratspeak.android.RatspeakBleAvailability { *; }
--keep class org.ratspeak.android.RatspeakSharedSecrets { *; }
 -keep class org.ratspeak.android.RatspeakTextShares { *; }
+-keep class org.ratspeak.android.RatspeakMessengerBridge { *; }
 -keep class org.ratspeak.android.RatspeakNotifications { *; }
--keep class org.ratspeak.android.RatspeakAdvertiseCallback { *; }
+-keep class org.ratspeak.android.RatspeakUiBridge { *; }
+-keep class org.ratspeak.android.RatspeakAudioDevice { *; }
+-keep class org.ratspeak.android.RatspeakRingtone { *; }
+# Called from libratspeak_alerts.so in :alerts.
+-keep class org.ratspeak.android.RatspeakAlertService { *; }
+-keep class org.ratspeak.android.RatspeakAlertService$Companion { *; }
+# Its natives are libratspeak.so's (the call notification's Hang up, Core-Telecom).
+-keep class org.ratspeak.android.RatspeakCallService { *; }
+-keep class org.ratspeak.android.RatspeakCallService$Companion { *; }
+# Ratspeak's own host without Ratspeak Core (android_client.rs).
+-keep class org.ratspeak.android.RatspeakStandalone { *; }
 
-# LXST voice audio bridge (called from Rust JNI by class and method name)
--keep class org.ratspeak.android.RatspeakVoiceAudio { *; }
--keep class org.ratspeak.android.RatspeakCallAudio { *; }
--keep class org.ratspeak.android.RatspeakVoiceMemoAudio { *; }
-
-# BLE permission bridge (JavaScript interface)
--keepclassmembers class org.ratspeak.android.MainActivity$BlePermissionBridge {
+# The page's window.RatspeakAndroid (JavaScript interface)
+-keepclassmembers class org.ratspeak.android.MainActivity$MessengerBridge {
     @android.webkit.JavascriptInterface <methods>;
 }

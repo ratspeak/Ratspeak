@@ -1,84 +1,16 @@
-// Drives the post-connect summary toast (new paths / announces).
-var connectionWatcher = null;
-
 var _initialConnectDone = false;
 
-function showConnectionSummary() {
-    if (!connectionWatcher) return;
-    connectionWatcher.shown = true;
-    connectionWatcher = null;
-}
-
-// Shown in place of the app when the core could not start. It is static: no
-// command state exists, so nothing here may invoke. On a phone, closing the
-// app ends the failed process, so opening it again starts afresh.
-var _RS_STARTUP_ERROR_COPY = {
-    profile_in_use: {
-        title: 'Ratspeak is already open',
-        message: 'Another Ratspeak app is using this data. Quit it, then open Ratspeak again.',
-        mobile: 'Another Ratspeak app is using this data. Close Ratspeak and open it again.'
-    },
-    schema_newer: {
-        title: 'Update Ratspeak',
-        message: 'This data was saved by a newer version of Ratspeak. Install the latest version to open it.'
-    },
-    storage: {
-        title: "Ratspeak can't open its data",
-        message: "Make sure the drive with Ratspeak's data is connected, has free space and lets Ratspeak write to it. Then restart Ratspeak.",
-        mobile: 'Close Ratspeak and open it again. If this keeps happening, make sure this device has free space.'
-    }
-};
-
-function _rsShowStartupError(failure) {
-    var copy = _RS_STARTUP_ERROR_COPY[failure.code] || _RS_STARTUP_ERROR_COPY.storage;
-    var mobile = window.__RATSPEAK_MOBILE__ === true;
-    var overlay = document.createElement('div');
-    overlay.id = 'startup-error-overlay';
-    overlay.className = 'hw-unlock-overlay';
-    overlay.setAttribute('role', 'alert');
-    overlay.style.display = 'flex';
-    var card = document.createElement('div');
-    card.className = 'hw-unlock-card';
-    var icon = document.createElement('div');
-    icon.className = 'hw-unlock-icon';
-    icon.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" ' +
-        'stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6.5v7m0 4v.01"/></svg>';
-    var title = document.createElement('div');
-    title.className = 'hw-unlock-title';
-    title.textContent = copy.title;
-    var message = document.createElement('div');
-    message.className = 'hw-unlock-sub';
-    message.textContent = (mobile && copy.mobile) || copy.message;
-    card.appendChild(icon);
-    card.appendChild(title);
-    card.appendChild(message);
-    if (failure.code === 'schema_newer') {
-        var detail = document.createElement('div');
-        detail.className = 'inline-hint-sm font-mono';
-        detail.textContent = 'Data version ' + failure.found + ', supported up to ' + failure.supported;
-        card.appendChild(detail);
-    }
-    overlay.appendChild(card);
-    document.body.appendChild(overlay);
-}
-
-// One-shot bootstrap; subsequent updates arrive via push events.
+// One-shot bootstrap; subsequent updates arrive via push events. The host
+// gate re-runs it whenever Ratspeak Core becomes ready again.
 function _rsBootstrapOnLoad() {
-    if (window.__RATSPEAK_STARTUP_ERROR__) {
-        _rsShowStartupError(window.__RATSPEAK_STARTUP_ERROR__);
-        return;
-    }
-    if (window.RS && RS.audioPlayback && typeof RS.audioPlayback.installUnlock === 'function') {
-        RS.audioPlayback.installUnlock();
-    }
-    if (typeof loadIdentities === 'function') loadIdentities();
     // Race-free check for a locked protected identity at boot (the
-    // hardware_locked event can fire before this listener attaches). A
-    // locked identity's data waits for the unlock, which reloads the page.
-    RS.invoke('api_startup_progress').then(function(data) {
+    // hardware_locked event can fire before this listener attaches). The host
+    // refuses a locked identity's data; unlocking reloads the page.
+    RS.invoke('api_startup_progress').catch(function() { return null; }).then(function(data) {
         var locked = !!(data && data.stage === 'hw_locked');
+        if (data && data.stamp && !window._announceStamp) window._announceStamp = data.stamp;
         if (locked && typeof showHwUnlock === 'function') {
-            showHwUnlock(data.hw_locked, data.hw_locked_kind);
+            showHwUnlock(data.hw_locked_kind);
         }
         if (data && data.storage_warning && typeof showToast === 'function') {
             showToast(data.storage_warning, 'toast-warning', 5000);
@@ -87,22 +19,31 @@ function _rsBootstrapOnLoad() {
             showToast(data.profile_lock_warning, 'toast-warning', 5000);
         }
         if (!locked) _rsLoadIdentityViews();
-    }).catch(function() { _rsLoadIdentityViews(); });
+    });
+    if (window.RS && RS.audioPlayback && typeof RS.audioPlayback.installUnlock === 'function') {
+        RS.audioPlayback.installUnlock();
+    }
+    if (typeof loadAppSettings === 'function') loadAppSettings();
+    if (typeof loadIdentities === 'function') loadIdentities();
+    if (window.RS && RS.voiceMemos && typeof RS.voiceMemos.refreshAvailability === 'function') {
+        RS.voiceMemos.refreshAvailability();
+    }
 }
 
-// The active identity's announces, conversations, blocks and peers.
+// What the active identity holds: conversations, contacts, peers and the inbox.
 function _rsLoadIdentityViews() {
-    RS.invoke('api_announces').then(function(data) {
-        if (Array.isArray(data)) {
-            announceCache = data;
-        }
-    }).catch(function() {});
+    // Asked over the app's own views once there is something to be told
+    // about, never over the blank window of a first launch.
+    if (typeof requestNotificationPermissionIfEnabled === 'function') requestNotificationPermissionIfEnabled();
     if (typeof loadConversations === 'function') loadConversations();
+    if (typeof loadContacts === 'function') loadContacts();
     if (typeof updateBlockedCount === 'function') updateBlockedCount();
+    if (typeof loadPropagationStatus === 'function') loadPropagationStatus();
 
     // Hydrate from SQLite so the Peers tab paints without waiting on the poll loop.
     if (typeof PeersCache !== 'undefined' && PeersCache && typeof PeersCache.init === 'function') {
         PeersCache.init().catch(function() {});
+        if (typeof PeersCache.refreshPathIndex === 'function') PeersCache.refreshPathIndex();
     }
 
     var peersView = document.getElementById('view-peers');
@@ -111,9 +52,8 @@ function _rsLoadIdentityViews() {
     }
 
     // Wire order matches UI: sidebar list first, then active conversation body.
-    if (typeof lxmfActiveContact !== 'undefined' && lxmfActiveContact) {
-        RS.invoke('get_conversation', { hash: lxmfActiveContact }).catch(function() {});
-    }
+    // The open conversation takes the host's rows; reading them also marks it read.
+    if (typeof reconcileActiveConversation === 'function') reconcileActiveConversation();
 }
 
 if (document.readyState === 'complete' || document.readyState === 'interactive') {
@@ -182,8 +122,11 @@ function _routeNotificationTap(payload, isCurrent) {
     var id = route.slice(sep + 1);
     if (!id) return Promise.resolve(false);
     if (kind === 'lxmf') {
+        // `lxmf:<peer>` is Main; `lxmf:<peer>:<thread>` a side conversation.
+        var parts = /^([0-9a-f]{32})(?::((?:[0-9a-f]{2}){1,64}))?$/.exec(id);
+        if (!parts) return Promise.resolve(false);
         if (typeof openConversationWith === 'function') {
-            openConversationWith(id);
+            openConversationWith(parts[1], { thread: parts[2] || '' });
             return Promise.resolve(true);
         }
     } else if (kind === 'lrgp') {
@@ -191,25 +134,76 @@ function _routeNotificationTap(payload, isCurrent) {
             return Promise.resolve(window.openGameSession(id, isCurrent))
                 .then(function(applied) { return applied === true; }).catch(function() { return false; });
         }
-    } else if (kind === 'lxst') {
+    } else if (kind === 'lxst' || kind === 'answer') {
+        // The ringing call. On iOS the call screen already shows it from the link (`ios_call_launch`), and
+        // the page opens the caller's conversation under it, or Calls without one, where the call ends;
+        // elsewhere the call screen shows from the host's state. Only Android's Answer answers here.
+        if (!/^[0-9a-f]{32}$/.test(id)) return Promise.resolve(false);
+        var refreshed = typeof window.voiceRefreshStatus === 'function'
+            ? Promise.resolve(window.voiceRefreshStatus()).catch(function() {}) : Promise.resolve();
+        return refreshed.then(function() {
+            if (!isCurrent()) return false;
+            if (kind === 'answer') {
+                return typeof window.voiceAnswerFromAlert === 'function' && window.voiceAnswerFromAlert(id) === true;
+            }
+            if (window.__RATSPEAK_IOS__ !== true) return true;
+            var caller = typeof window.voiceCallerOf === 'function' ? window.voiceCallerOf(id) : null;
+            var known = caller && typeof lxmfConversations !== 'undefined' && Array.isArray(lxmfConversations) &&
+                lxmfConversations.some(function(c) { return c && c.hash === caller; });
+            if (known && typeof openConversationWith === 'function') {
+                openConversationWith(caller, { thread: '' });
+                return true;
+            }
+            if (typeof switchView === 'function') {
+                switchView('calls');
+                return true;
+            }
+            return false;
+        });
+    } else if (kind === 'view' && (id === 'channels' || id === 'games')) {
+        // A counted channel or game alert across rooms or games (iOS): that tab.
+        if (typeof switchView !== 'function') return Promise.resolve(false);
+        switchView(id);
         return Promise.resolve(true);
+    } else if (kind === 'view' && id === 'messages') {
+        // A counted message alert across conversations (iOS): the list of them, no conversation open.
+        if (typeof switchView !== 'function') return Promise.resolve(false);
+        switchView('message');
+        var top = RS.viewStack && typeof RS.viewStack.top === 'function' ? RS.viewStack.top() : null;
+        if (top && top.viewId === 'chat-detail') RS.viewStack.pop();
+        return Promise.resolve(true);
+    } else if (kind === 'callback') {
+        // A missed call's Call back: the conversation, and the call from it.
+        if (!/^[0-9a-f]{32}$/.test(id) || typeof window.voiceCallBack !== 'function') return Promise.resolve(false);
+        return Promise.resolve(window.voiceCallBack(id, isCurrent)).then(function(applied) { return applied === true; })
+            .catch(function() { return false; });
+    } else if (kind === 'missed') {
+        // A call that rang out: the caller's conversation, else call history.
+        if (!/^[0-9a-f]{32}$/.test(id)) return Promise.resolve(false);
+        var known = typeof lxmfConversations !== 'undefined' && Array.isArray(lxmfConversations) &&
+            lxmfConversations.some(function(c) { return c && c.hash === id; });
+        if (known && typeof openConversationWith === 'function') {
+            openConversationWith(id, { thread: '' });
+            return Promise.resolve(true);
+        }
+        if (typeof switchView === 'function') {
+            switchView('calls');
+            return Promise.resolve(true);
+        }
     }
-    // TODO(call menu): route kind === 'lxst' once the dedicated call menu exists;
-    // for now an unhandled kind just focuses the app, which is the desired behavior.
     return Promise.resolve(false);
 }
 
 // Android owns the pending route across document reloads. A parsed page is not
-// ready to consume it: setup/unlock and the initial navigation must settle too.
+// ready to consume it: the host gate, unlock and the initial navigation must
+// settle too.
 var _androidNotificationRouteAttempt = null;
 
 function _notificationDashboardCanNavigate() {
     return document.readyState !== 'loading' && !document.hidden &&
         typeof _navInitialLoad !== 'undefined' && !_navInitialLoad &&
         (typeof _navTransitioning === 'undefined' || !_navTransitioning) &&
-        !document.body.classList.contains('checking-setup') &&
-        !document.body.classList.contains('setup-active') &&
-        !document.body.classList.contains('migrating-active') &&
+        !(typeof _isHostGated === 'function' && _isHostGated()) &&
         !document.getElementById('hw-unlock-overlay');
 }
 
@@ -230,10 +224,9 @@ function _receiveAndroidNotificationRoute(route, token, remainingMs) {
     }
     if (attempt.pending || !current()) return false;
     attempt.pending = true;
-    Promise.all([RS.invoke('api_startup_progress'), RS.invoke('api_setup_status')])
-        .then(function(state) {
-            if (!current() || !state[0] || state[0].stage !== 'ready' ||
-                    state[0].hw_locked || !state[1] || state[1].needs_setup !== false) return false;
+    RS.invoke('api_startup_progress')
+        .then(function(progress) {
+            if (!current() || !progress || progress.stage !== 'ready' || progress.hw_locked) return false;
             return _routeNotificationTap({ extra: { route: route } }, current);
         }).then(function(applied) {
             if (_androidNotificationRouteAttempt === attempt) {
@@ -251,7 +244,7 @@ function _wakeAndroidNotificationRouting() {
     }
 }
 
-// Unlock/setup reload the same WebView, so there may be no new native view or
+// Unlock reloads the same WebView, so there may be no new native view or
 // onResume callback after the previous bounded readiness attempt expired.
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function() { setTimeout(_wakeAndroidNotificationRouting, 0); });
@@ -279,19 +272,38 @@ function _initNotificationTapRouting() {
     }, 50);
 })();
 
-RS.listen('stats_update', function(data) {
-    if (!data || typeof data !== 'object') return;
-    lastStats = data;
-    var ifaces = (data.interface_stats && Array.isArray(data.interface_stats.interfaces)) ? data.interface_stats.interfaces : null;
-    if (ifaces) {
-        _anyInterfaceOnline = ifaces.some(function(i) { return i && i.online === true; });
-        if (_anyInterfaceOnline && typeof scheduleFirstRunTooltip === 'function') {
-            scheduleFirstRunTooltip(600);
+// Desktop: a tapped alert brings the window forward and names its route. The
+// page opens it once it can navigate, within a few seconds.
+var DESKTOP_NOTIFICATION_ROUTE_WAIT_MS = 5000;
+
+function _receiveDesktopNotificationRoute(payload) {
+    var route = payload && payload.route;
+    if (typeof route !== 'string') return;
+    var deadline = performance.now() + DESKTOP_NOTIFICATION_ROUTE_WAIT_MS;
+    function current() { return performance.now() < deadline; }
+    (function attempt() {
+        if (!current()) return;
+        if (!_notificationDashboardCanNavigate()) {
+            setTimeout(attempt, 100);
+            return;
         }
-    }
-    if (typeof channelsNetworkChanged === 'function') channelsNetworkChanged();
+        _routeNotificationTap({ extra: { route: route } }, current);
+    })();
+}
+
+RS.listen('notification_route', _receiveDesktopNotificationRoute);
+
+// The full statistics are Ratspeak Core's; the messenger hears whether the
+// network is up and its path index's revision, when either changes.
+RS.listen('network_reach', function(data) {
+    if (!data || typeof data !== 'object') return;
+    lastReach = data;
+    _anyInterfaceOnline = data.connected === true;
     if (typeof PeersCache !== 'undefined' && PeersCache) PeersCache.syncPathIndex(data.path_index_revision);
-    renderStats(data);
+    if (typeof channelsNetworkChanged === 'function') channelsNetworkChanged();
+    if (_anyInterfaceOnline && typeof scheduleFirstRunTooltip === 'function') {
+        scheduleFirstRunTooltip(600);
+    }
 
     // path_age/hops/via change with path_table; renderer dirty-keys dedupe.
     if (typeof renderStandaloneContactList === 'function') renderStandaloneContactList();
@@ -301,23 +313,13 @@ RS.listen('stats_update', function(data) {
     if (dashView && dashView.classList.contains('active') && typeof renderDashboardSummaries === 'function') {
         renderDashboardSummaries(data);
     }
-
-
-    if (document.getElementById('node-modal').classList.contains('open')) {
-        if (typeof updateHubModalStatusDots === 'function') updateHubModalStatusDots();
-    }
-
 });
 
 // Single batched event per poll keeps WebView JNI global refs flat.
-// `peer_updated` (singular) kept as forward-compat shim.
 RS.listen('peers_updated', function(payload) {
     if (typeof PeersCache === 'undefined' || !PeersCache) return;
     var rows = (payload && Array.isArray(payload.peers)) ? payload.peers : null;
     if (rows) PeersCache.applyBatch(rows);
-});
-RS.listen('peer_updated', function(payload) {
-    if (typeof PeersCache !== 'undefined' && PeersCache) PeersCache.applyUpdated(payload);
 });
 RS.listen('peer_removed', function(payload) {
     if (typeof PeersCache !== 'undefined' && PeersCache) {
@@ -330,7 +332,6 @@ RS.listen('peers_removed', function(payload) {
     if (typeof PeersCache === 'undefined' || !PeersCache) return;
     if (payload && Array.isArray(payload.hashes)) PeersCache.applyRemovedBatch(payload.hashes);
 });
-
 // Route changes between polls; the stats that follow carry the revision.
 RS.listen('path_index_delta', function(delta) {
     if (typeof PeersCache !== 'undefined' && PeersCache) PeersCache.applyPathIndexDelta(delta);
@@ -338,12 +339,6 @@ RS.listen('path_index_delta', function(delta) {
 
 function _renderPathCacheCleared() {
     if (typeof PeersCache !== 'undefined' && PeersCache) PeersCache.clearPathIndex();
-    if (typeof lastStats !== 'undefined' && lastStats && typeof lastStats === 'object') {
-        lastStats.path_table = [];
-        lastStats.path_table_total = 0;
-        lastStats.path_table_truncated = false;
-        if (typeof renderStats === 'function') renderStats(lastStats);
-    }
     if (typeof updatePeersFromStats === 'function') updatePeersFromStats();
     if (typeof renderStandaloneContactList === 'function') renderStandaloneContactList();
 }
@@ -373,756 +368,14 @@ RS.listen('paths_cleared', function() {
 });
 
 RS.listen('announces_cleared', function() {
-    if (typeof announceCache !== 'undefined') announceCache = [];
     _reloadPeersAfterCacheClear();
 });
 
-function _remapOpStatus(step) {
-    return step || '';
-}
-
-RS.listen('node_operation_status', function(data) {
-    if (!data || typeof data !== 'object') return;
-    var displayStep = _remapOpStatus(data.step);
-    var prefixMap = {
-        'add_lora': 'Adding LoRa to',
-        'update_lora': 'Updating LoRa on',
-        'remove_lora': 'Removing LoRa from',
-        'enable_auto': 'Enabling Local Network on',
-        'disable_auto': 'Disabling Local Network on',
-        'add_tcp': 'Connecting',
-        'update_tcp': 'Updating',
-        'remove_tcp': 'Disconnecting',
-        'add_server': 'Starting server on',
-        'update_server': 'Updating server on',
-        'remove_server': 'Stopping server on',
-        'add_backbone': 'Connecting',
-        'update_backbone': 'Updating',
-        'remove_backbone': 'Disconnecting',
-        'add_backbone_server': 'Starting Backbone server on',
-        'update_backbone_server': 'Updating Backbone server on',
-        'remove_backbone_server': 'Stopping Backbone server on',
-        'pause_interface': 'Pausing',
-        'resume_interface': 'Resuming',
-        'transport': 'Updating',
-        'enable_ble_peer': 'Enabling Bluetooth Peer on',
-        'disable_ble_peer': 'Disabling Bluetooth Peer on',
-    };
-    var prefix = prefixMap[data.operation] || data.operation;
-    var nodeName = data.node ? friendlyNode(data.node) : '?';
-
-    if (data.done && data.operation === 'transport') {
-        var seg = document.getElementById('transport-mode-seg');
-        if (seg) seg.querySelectorAll('[role="radio"]').forEach(function(btn) { btn.disabled = false; });
-    }
-
-    var progressDialog = window._activeProgressDialog;
-    var progressHandling = progressDialog && progressDialog.isOpen() &&
-        (!progressDialog.operation || progressDialog.operation === data.operation);
-    // A connection dialog waiting on this operation shows its result itself.
-    var dialogResult = typeof connectionDialogOperation === 'function' ? connectionDialogOperation(data) : false;
-    // A server save that restarts the network reports its own refusal.
-    var commitReports = !!(RS.networkSettings && RS.networkSettings.busy) && /^(add|update)_(backbone_)?server$/.test(data.operation);
-
-    if (progressHandling) {
-        if (data.done) {
-            if (data.error) {
-                var detail = (typeof data.error === 'string') ? data.error : '';
-                progressDialog.error(detail ? (displayStep + ': ' + detail) : displayStep);
-            } else {
-                progressDialog.success(displayStep);
-            }
-            window._activeProgressDialog = null;
-        } else {
-            progressDialog.update(displayStep);
-        }
-    }
-
-    if (data.done && !progressHandling) {
-        // Successful lifecycle changes are reflected by the connection row.
-        // Only a failure needs to interrupt the user.
-        if (data.error && !dialogResult && !commitReports) showToast(displayStep, 'toast-error', 5000);
-
-        if (data.operation === 'add_lora' && !data.error) {
-            closeRnodeModal();
-        }
-        if (data.operation === 'resume_interface' && data.error && typeof clearConnectPublicPending === 'function') {
-            clearConnectPublicPending();
-        }
-    }
-    if (data.done && progressHandling) {
-        if (data.operation === 'add_lora' && !data.error) {
-            closeRnodeModal();
-        }
-    }
-
-    var hubModalVisible = document.getElementById('node-modal').classList.contains('open');
-    var modalStatus = document.getElementById('modal-op-status');
-    if (hubModalVisible && modalStatus) {
-        if (data.done) {
-            modalStatus.textContent = displayStep;
-            modalStatus.className = 'modal-op-status ' + (data.error ? 'error' : 'success');
-            document.querySelectorAll('#node-modal .danger-btn-sm').forEach(function(btn) {
-                btn.disabled = false;
-            });
-            setTimeout(function() {
-                if (typeof loadHubInterfaces === 'function') loadHubInterfaces();
-                modalStatus.style.display = 'none';
-                if (typeof loadSettingsInterfacesWithRetry === 'function') loadSettingsInterfacesWithRetry(3);
-                if (typeof renderMergedConnections === 'function') renderMergedConnections();
-            }, 2000);
-        } else {
-            modalStatus.style.display = 'block';
-            modalStatus.textContent = displayStep;
-            modalStatus.className = 'modal-op-status active';
-        }
-    }
-
-    var networkView2 = document.getElementById('view-network');
-    var settingsOpStatus = document.getElementById('settings-op-status');
-    if (networkView2 && networkView2.classList.contains('active') && settingsOpStatus && !progressHandling) {
-        if (data.done) {
-            settingsOpStatus.textContent = displayStep;
-            settingsOpStatus.className = 'settings-op-status ' + (data.error ? 'error' : 'success');
-            document.querySelectorAll('#panel-settings-connections .danger-btn-sm').forEach(function(btn) {
-                btn.disabled = false;
-            });
-            // Delay + retry rides out hub-restart timing.
-            setTimeout(function() {
-                if (typeof loadSettingsInterfacesWithRetry === 'function') loadSettingsInterfacesWithRetry(3);
-                if (typeof renderMergedConnections === 'function') renderMergedConnections();
-                settingsOpStatus.style.display = 'none';
-                settingsOpStatus.className = 'settings-op-status';
-            }, 2000);
-        } else {
-            settingsOpStatus.style.display = 'block';
-            settingsOpStatus.textContent = displayStep;
-            settingsOpStatus.className = 'settings-op-status active';
-        }
-    }
-    if (data.done && progressHandling) {
-        setTimeout(function() {
-            if (typeof loadSettingsInterfacesWithRetry === 'function') loadSettingsInterfacesWithRetry(3);
-            if (typeof renderMergedConnections === 'function') renderMergedConnections();
-        }, 2000);
-    }
-
-    if (dialogResult === 'added') {
-        connectionWatcher = {
-            startTime: Date.now(),
-            initialPathCount: lastStats && lastStats.path_table ? lastStats.path_table.length : 0,
-            initialAnnounceCount: typeof announceCache !== 'undefined' ? announceCache.length : 0,
-            shown: false,
-        };
-        setTimeout(function() {
-            if (connectionWatcher && !connectionWatcher.shown) {
-                showConnectionSummary();
-            }
-        }, 10000);
-    }
-
-});
-
-RS.listen('hub_interfaces_update', function(data) {
-    window._hubInterfacesCached = true;
-    // Public server matching and duplicate detection use the full payload.
-    if (typeof applyNetworkInterfacePayload === 'function') {
-        applyNetworkInterfacePayload(data, { render: isViewActive('network') });
-    } else {
-        window._hubInterfacesData = data || null;
-    }
-    window._autoEnabled = !!(data && data.auto && data.auto.some(function(entry) {
-        var enabled = entry && entry.enabled;
-        if (enabled === undefined || enabled === null) enabled = entry && entry.interface_enabled;
-        if (enabled === undefined || enabled === null) return true;
-        return !/^(false|no|0|off)$/i.test(String(enabled).trim());
-    }));
-    if (typeof updateFirstRunInterfaceHintGate === 'function') {
-        updateFirstRunInterfaceHintGate(data);
-    }
-    if (typeof channelsNetworkChanged === 'function') channelsNetworkChanged();
-    if (typeof updateAutoToggle === 'function') updateAutoToggle();
-    if (isViewActive('network')) {
-        if (typeof applyNetworkInterfacePayload !== 'function' && typeof renderMergedConnections === 'function') {
-            renderMergedConnections();
-        }
-    } else {
-        markViewDirty('network');
-    }
-    if (isViewActive('settings') && typeof loadSettingsInterfaces === 'function') {
-        loadSettingsInterfaces();
-    }
-});
-
-RS.listen('ble_peer_status_update', function(data) {
-    window._blePeerEnabled = !!(data && data.enabled);
-    if (data && data.paused !== undefined) window._blePeerPaused = !!data.paused;
-    if (data && data.expires_at !== undefined) window._blePeerExpiresAt = data.expires_at;
-    if (data && data.duration !== undefined) window._blePeerDuration = data.duration;
-    // After enabling, re-poll the probe-backed status so an adapter-off /
-    // permission-denied condition surfaces as a clear state instead of the UI
-    // sitting on "Scanning…". The per-peer event stream only carries on/starting.
-    if (window._blePeerEnabled && typeof window.refreshBlePeerStatus === 'function') {
-        setTimeout(function() { window.refreshBlePeerStatus(); }, 2500);
-    }
-    if (typeof updateBlePeerToggle === 'function') updateBlePeerToggle();
-    // Drop per-peer cache on disable so section reverts to "No active peers".
-    if (!window._blePeerEnabled) {
-        window._blePeers = {};
-        window._blePeersByIdentity = {};
-        window._bleOrphanIdentities = [];
-        window._blePeerState = null;
-        window._blePeerCount = 0;
-        // Re-enable should start clean; PeripheralUnavailable re-arms on recurrence.
-        window._blePeerPeripheralUnavailable = null;
-        if (typeof _renderConnectionsFromCache === 'function') _renderConnectionsFromCache();
-    }
-    if (typeof _refreshBlePeerSectionState === 'function') _refreshBlePeerSectionState();
-});
-
-function _bleRerender() {
-    if (typeof _renderConnectionsFromCache === 'function') _renderConnectionsFromCache();
-    if (typeof _refreshBlePeerSectionState === 'function') _refreshBlePeerSectionState();
-}
-
-// Re-render BLE rows when an announce lands after the row is on screen,
-// so display_name picks up the now-cached identity.
-if (typeof PeersCache !== 'undefined' && PeersCache && typeof PeersCache.subscribe === 'function') {
-    PeersCache.subscribe(function() {
-        if (!window._blePeers) return;
-        for (var addr in window._blePeers) {
-            var p = window._blePeers[addr];
-            if (p && p.connected) {
-                _bleRerender();
-                return;
-            }
-        }
-    });
-}
-
-// Counts only signed-identity-verified peers. A live GATT connection is not
-// message-ready until its announce has authenticated the Reticulum identity.
-function _bleConnectedPeerCount() {
-    if (typeof window._bleVisiblePeersFromCache === 'function') {
-        return window._bleVisiblePeersFromCache().length;
-    }
-    if (!window._blePeers) return 0;
-    var seenIdentities = {};
-    var addrs = Object.keys(window._blePeers);
-    for (var i = 0; i < addrs.length; i++) {
-        var p = window._blePeers[addrs[i]];
-        if (!p || !p.connected || p.routable !== true) continue;
-        if (p.identity_hash) {
-            seenIdentities[p.identity_hash] = true;
-        }
-    }
-    return Object.keys(seenIdentities).length;
-}
-window._bleConnectedPeerCount = _bleConnectedPeerCount;
-
-// States: off | starting | on | permission_needed | bluetooth_off |
-// unavailable | central_only. Fully-blocked explicit overrides win over
-// 'central_only'; peripheral-failed beats backend 'on'/'starting'.
-function _deriveBlePeerState() {
-    var explicit = window._blePeerState;
-    var blockedExplicit = explicit === 'off' || explicit === 'unavailable' ||
-                          explicit === 'permission_needed' || explicit === 'bluetooth_off';
-    if (explicit && explicit !== 'auto' && blockedExplicit) return explicit;
-    if (window._blePeerPeripheralUnavailable && window._blePeerEnabled) return 'central_only';
-    if (explicit && explicit !== 'auto') return explicit;
-    var enabled = !!window._blePeerEnabled;
-    var available = window._blePeerAvailable;
-    var peerCount = _bleConnectedPeerCount();
-    if (available === false) {
-        return window._blePeerPermissionHint ? 'permission_needed' : 'unavailable';
-    }
-    if (!enabled) return 'off';
-    return peerCount > 0 ? 'on' : 'starting';
-}
-
-// The Bluetooth Peer card reads its state from these caches; redraw Network.
-function _refreshBlePeerSectionState() {
-    if (RS.networkView) {
-        if (window._blePeerEnabled) RS.networkView.bleStarting = false;
-        RS.networkView.render();
-    }
-}
-window._refreshBlePeerSectionState = _refreshBlePeerSectionState;
-
-RS.listen('ble_peer_discovered', function(data) {
-    if (!data || !data.address) return;
-    window._blePeers = window._blePeers || {};
-    var existing = window._blePeers[data.address];
-    if (existing) {
-        existing.rssi = data.rssi;
-        if (data.protocol === 'Ratspeak') existing.protocol = 'Ratspeak';
-    }
-    // Section is active-only; cache discovery so protocol/rssi promote instantly.
-    if (!existing) {
-        window._blePeers[data.address] = {
-            address: data.address,
-            rssi: data.rssi,
-            protocol: data.protocol || 'Ratspeak',
-            connected: false,
-        };
-    }
-});
-
-// On disconnect we stash the identity for ORPHAN_IDENTITY_TTL_MS so a fresh
-// reconnect under a different BLE address (iOS RPA rotation) can adopt it
-// instantly instead of waiting for the next announce.
-window._bleOrphanIdentities = window._bleOrphanIdentities || [];
-var ORPHAN_IDENTITY_TTL_MS = 30000;
-
-function _pruneBleOrphanIdentities() {
-    var now = Date.now();
-    var src = window._bleOrphanIdentities || [];
-    window._bleOrphanIdentities = src.filter(function(o) {
-        return o && o.expires_at && o.expires_at > now;
-    });
-}
-
-RS.listen('ble_peer_connected', function(data) {
-    if (!data || !data.address) return;
-    window._blePeers = window._blePeers || {};
-    _pruneBleOrphanIdentities();
-    var prior = window._blePeers[data.address] || {};
-    var identity = data.identity_hash || '';
-    var provisionalIdentity = data.provisional_identity_hash ||
-        prior.provisional_identity_hash || '';
-    // Adopt the orphan identity only when exactly one is alive (avoids
-    // mis-attribution when multiple peers rotate inside the TTL window).
-    if (!identity && !provisionalIdentity && window._bleOrphanIdentities.length === 1) {
-        provisionalIdentity = window._bleOrphanIdentities[0].identity_hash;
-        window._bleOrphanIdentities = [];
-    }
-    window._blePeers[data.address] = {
-        address: data.address,
-        identity_hash: identity,
-        provisional_identity_hash: provisionalIdentity,
-        readiness: identity ? 'routable' : (data.readiness || 'connected'),
-        routable: !!identity && data.routable !== false,
-        protocol: data.protocol || prior.protocol || 'Ratspeak',
-        rssi: prior.rssi,
-        connected: true,
-        connected_at: prior.connected_at || Date.now(),
-    };
-    _bleRerender();
-});
-
-RS.listen('ble_peer_disconnected', function(data) {
-    if (!data || !data.address) return;
-    if (window._blePeers && window._blePeers[data.address]) {
-        var ident = window._blePeers[data.address].identity_hash;
-        delete window._blePeers[data.address];
-        // Drop identity from the dedup view when its last address goes.
-        if (ident && window._blePeersByIdentity && window._blePeersByIdentity[ident]) {
-            delete window._blePeersByIdentity[ident][data.address];
-            if (Object.keys(window._blePeersByIdentity[ident]).length === 0) {
-                delete window._blePeersByIdentity[ident];
-                window._bleOrphanIdentities = window._bleOrphanIdentities || [];
-                _pruneBleOrphanIdentities();
-                window._bleOrphanIdentities.push({
-                    identity_hash: ident,
-                    expires_at: Date.now() + ORPHAN_IDENTITY_TTL_MS,
-                });
-            }
-        }
-        _bleRerender();
-    }
-});
-
-RS.listen('ble_peer_rssi', function(data) {
-    if (!data || !data.address) return;
-    var peer = window._blePeers && window._blePeers[data.address];
-    if (peer) peer.rssi = data.rssi;
-});
-
-// Fires once per (interface lifetime, peer address) on first signed announce.
-// Dedups central + peripheral roles whose BLE addresses differ for the same
-// physical device (Apple without bonding).
-RS.listen('ble_peer_identity_resolved', function(data) {
-    if (!data || !data.address || !data.identity_hash) return;
-    window._blePeers = window._blePeers || {};
-    var peer = window._blePeers[data.address];
-    if (peer) {
-        peer.identity_hash = data.identity_hash;
-        peer.provisional_identity_hash = '';
-        peer.readiness = data.readiness || 'routable';
-        peer.routable = data.routable !== false;
-    }
-    if (!window._blePeersByIdentity) {
-        window._blePeersByIdentity = {};
-    }
-    var set = window._blePeersByIdentity[data.identity_hash];
-    if (!set) {
-        set = {};
-        window._blePeersByIdentity[data.identity_hash] = set;
-    }
-    set[data.address] = true;
-    _bleRerender();
-});
-
-RS.listen('ble_peer_peripheral_unavailable', function(data) {
-    window._blePeerPeripheralUnavailable = (data && data.reason) || 'Peripheral mode unavailable';
-    if (typeof showToast === 'function') {
-        var reason = window._blePeerPeripheralUnavailable;
-        showToast('Bluetooth Peer: ' + reason + ' — running as central only', 'toast-warning', 5000);
-    }
-    _bleRerender();
-});
-
-// Backend StatusChanged overrides JS-derived state; peer_count only used if
-// it exceeds the local count (survives startup races).
-RS.listen('ble_peer_status_changed', function(data) {
-    if (!data) return;
-    window._blePeerState = data.state;
-    if (typeof data.peer_count === 'number') window._blePeerCount = data.peer_count;
-    _bleRerender();
-});
-
-RS.listen('ble_scan_results', function(data) {
-    if (typeof bleScanFinished === 'function') bleScanFinished(data);
-});
-
-// Whether an announce's destination stamp is still being made; a queued announce waits for it.
-window._announceStamp = window._announceStamp || null;
-RS.listen('announce_stamp', function(data) {
-    if (data && data.state) window._announceStamp = data;
-});
-RS.invoke('api_startup_progress').then(function(data) {
-    if (data && data.stamp && !window._announceStamp) window._announceStamp = data.stamp;
-}).catch(function() {});
-// The delivery announce left the device: an Announce held for its stamp shows as sent now.
-RS.listen('announce_sent', function(data) {
-    var at = data && data.at ? data.at * 1000 : Date.now();
-    if (RS.networkView && typeof RS.networkView.onAnnounceSent === 'function') RS.networkView.onAnnounceSent(at);
-});
-
-// AutoInterface JoinFailed; surface the runtime failure on the matching row.
-RS.listen('auto_unavailable', function(data) {
-    if (!data) return;
-    window._autoUnavailable = {
-        interface: data.interface || '',
-        nic: data.nic || '',
-        reason: data.reason || '',
-        platform: data.platform || '',
-        at: Date.now()
-    };
-    if (window._bleDiag) window.RS.diag('log', '[auto_unavailable]', data);
-    // Re-render so pill appears immediately (don't wait for next stats_update).
-    if (typeof refreshConnectionsList === 'function') {
-        try { refreshConnectionsList(); } catch (_) {}
-    }
-});
-
-// Multicast echo gained/lost per NIC. Windows-only one-shot toast points
-// at the Public-profile firewall fix; other platforms only stash state.
-window._autoCarrier = window._autoCarrier || {};
-window._autoFirewallToastShown = false;
-RS.listen('auto_carrier_state', function(data) {
-    if (!data || !data.nic) return;
-    var key = (data.interface || '') + ':' + data.nic;
-    var prev = window._autoCarrier[key];
-    var recoveredUnavailable = !!data.ok && !!window._autoUnavailable &&
-        window._autoUnavailable.interface === (data.interface || '') &&
-        window._autoUnavailable.nic === data.nic;
-    if (recoveredUnavailable) window._autoUnavailable = null;
-    window._autoCarrier[key] = {
-        ok: !!data.ok,
-        reason: data.reason || '',
-        platform: data.platform || '',
-        at: Date.now()
-    };
-    if (window._bleDiag) window.RS.diag('log', '[auto_carrier_state]', data);
-    if (data.platform === 'windows' && !data.ok && !window._autoFirewallToastShown) {
-        var prevWasOk = prev && prev.ok === true;
-        var firstSinceSpawn = !prev;
-        if (prevWasOk || firstSinceSpawn) {
-            if (typeof showToast === 'function') {
-                showToast(
-                    'Local Network is blocked on ' + data.nic +
-                    '. Set the active Wi-Fi network to Private in Windows Settings.',
-                    'toast-warning',
-                    12000
-                );
-                window._autoFirewallToastShown = true;
-            }
-        }
-    }
-    if (recoveredUnavailable && typeof refreshConnectionsList === 'function') {
-        try { refreshConnectionsList(); } catch (_) {}
-    }
-});
-
-// Linux only: BlueZ has no native passkey UI. attempt_id dedupes BlueZ SMP
-// retries, dismisses stale modals on attempt bump, and auto-closes via
-// ble_rnode_pairing_finished. Apple/Windows show OS dialogs themselves.
-window._bleRnodePromptOpen = null;   // { attemptId, sheet, silent }
-window._bleRnodeLatestAttempt = 0;   // monotonic latest attempt_id we'll honor
-
-function _bleRnodeDismissModal(record) {
-    if (!record) return;
-    record.silent = true;
-    if (record.sheet) {
-        var cancelBtn = record.sheet.querySelector('.rs-dialog-cancel');
-        if (cancelBtn) {
-            try { cancelBtn.click(); } catch (_) {}
-        }
-    }
-}
-
-RS.listen('ble_rnode_passkey_prompt', function(data) {
-    var device = (data && data.device) || 'RNode';
-    var attemptId = (data && typeof data.attempt_id === 'number') ? data.attempt_id : 0;
-
-    // Stale prompt from torn-down attempt; latest-attempt gate guards stacked modals.
-    if (attemptId && attemptId < window._bleRnodeLatestAttempt) {
-        return;
-    }
-    if (attemptId > window._bleRnodeLatestAttempt) {
-        window._bleRnodeLatestAttempt = attemptId;
-    }
-
-    if (window._bleRnodePromptOpen) {
-        if (window._bleRnodePromptOpen.attemptId === attemptId) {
-            // BlueZ retry of the same attempt — keep existing modal.
-            return;
-        }
-        // Older attempt's modal still up; backend already aborted, just dismiss.
-        _bleRnodeDismissModal(window._bleRnodePromptOpen);
-        window._bleRnodePromptOpen = null;
-    }
-
-    var record = { attemptId: attemptId, sheet: null, silent: false };
-    window._bleRnodePromptOpen = record;
-
-    rsPrompt({
-        title: 'Pair with RNode',
-        message: 'Enter the 6-digit PIN shown on the RNode. If the RNode has ' +
-            'already left pairing mode, cancel here, put it in pairing mode ' +
-            'again, then add the radio again.',
-        confirmText: 'Pair',
-        cancelText: 'Cancel',
-        placeholder: '000000'
-    }).then(function(value) {
-        var wasCurrent = (window._bleRnodePromptOpen === record);
-        if (wasCurrent) window._bleRnodePromptOpen = null;
-        // Silent dismiss (pairing_finished / newer attempt) skips cancel/submit.
-        if (record.silent) return;
-        if (value === null || value === undefined || value === '') {
-            if (wasCurrent) RS.invoke('cancel_ble_rnode_pairing').catch(function() {});
-            return;
-        }
-        var digits = String(value).replace(/\D+/g, '');
-        var passkey = parseInt(digits, 10);
-        if (!digits || isNaN(passkey) || passkey < 0 || passkey > 999999) {
-            showToast('Enter a 6-digit passkey.', 'toast-warning', 4000);
-            if (wasCurrent) RS.invoke('cancel_ble_rnode_pairing').catch(function() {});
-            return;
-        }
-        RS.invoke('submit_ble_rnode_passkey', { passkey: passkey }).catch(function(err) {
-            var msg = (err && err.message) || 'Could not submit the passkey';
-            showToast(msg, 'toast-error', 4000);
-        });
-    });
-
-    // rsPrompt mounts synchronously; capture the sheet for programmatic dismiss.
-    var sheets = document.querySelectorAll('.bottom-sheet');
-    record.sheet = sheets.length ? sheets[sheets.length - 1] : null;
-    if (record.sheet) {
-        record.sheet.setAttribute('data-ble-pair-attempt', String(attemptId));
-    }
-});
-
-// Tail of linux_trigger_pairing; auto-closes modal bound to the attempt.
-RS.listen('ble_rnode_pairing_finished', function(data) {
-    var attemptId = (data && typeof data.attempt_id === 'number') ? data.attempt_id : 0;
-    var status = (data && data.status) || '';
-    if (window._bleDiag) {
-        window.RS.diag('log', '[ble_rnode_pairing_finished]', attemptId, status);
-    }
-    if (!window._bleRnodePromptOpen) return;
-    if (window._bleRnodePromptOpen.attemptId !== attemptId) return;
-    var record = window._bleRnodePromptOpen;
-    window._bleRnodePromptOpen = null;
-    _bleRnodeDismissModal(record);
-});
-
-// Android BLE connect phases for the add/edit dialog. Retry phases are left
-// out so they never overwrite the explained waiting reason.
-var _BLE_RNODE_PHASES = {
-    finding: 'Looking for the RNode nearby...',
-    bonding: 'Pairing... Enter the PIN shown on the RNode.',
-    pairing_settle: 'Paired. Reconnecting securely...',
-    mtu: 'Negotiating link...',
-    discovering: 'Discovering services...',
-    subscribing: 'Enabling notifications...',
-};
-window._onBleConnectProgress = function(progress) {
-    var pd = window._activeProgressDialog;
-    var message = progress && _BLE_RNODE_PHASES[progress.phase];
-    // Any later phase means the bond resolved without the prompt.
-    if (progress && progress.phase !== 'bonding') _dismissBleRnodePinPrompt();
-    if (message && pd && pd.bleRnode && pd.isOpen()) pd.update(message);
-};
-
-// Android: Ratspeak, not Android's classic PIN dialog, asks for the RNode PIN.
-window._bleRnodePinPrompt = null;
-
-function _dismissBleRnodePinPrompt() {
-    var record = window._bleRnodePinPrompt;
-    if (!record) return;
-    window._bleRnodePinPrompt = null;
-    _bleRnodeDismissModal(record);
-}
-
-window._onBleRnodePinRequest = function(data) {
-    var operation = data && data.activity_operation;
-    var generation = data && data.native_generation;
-    var bridge = window.RatspeakAndroid;
-    if (typeof operation !== 'string' || typeof generation !== 'string' ||
-        !bridge || typeof bridge.submitBleRnodePin !== 'function') {
-        return;
-    }
-    _dismissBleRnodePinPrompt();
-    var record = { sheet: null, silent: false };
-    window._bleRnodePinPrompt = record;
-
-    rsPrompt({
-        title: 'Pair with RNode',
-        message: 'Enter the 6-digit PIN shown on the RNode.',
-        confirmText: 'Pair',
-        cancelText: 'Cancel',
-        placeholder: '000000'
-    }).then(function(value) {
-        if (window._bleRnodePinPrompt === record) window._bleRnodePinPrompt = null;
-        if (record.silent) return;
-        var pd = window._activeProgressDialog;
-        if (value === null || value === undefined) {
-            if (pd && pd.bleRnode && typeof pd.cancelBleConnect === 'function') {
-                pd.cancelBleConnect();
-                pd.close();
-                window._activeProgressDialog = null;
-            }
-            return;
-        }
-        var digits = String(value).replace(/\D+/g, '');
-        if (digits.length !== 6) {
-            showToast('Enter the 6-digit PIN shown on the RNode.', 'toast-warning', 4000);
-            window._onBleRnodePinRequest(data);
-            return;
-        }
-        var accepted = false;
-        try { accepted = bridge.submitBleRnodePin(operation, generation, digits) === true; } catch (_) {}
-        if (!accepted) {
-            showToast('Android did not take the PIN. Put the RNode in pairing mode and try again.',
-                'toast-error', 6000);
-        } else if (pd && pd.bleRnode && pd.isOpen()) {
-            pd.update('Checking the PIN...');
-        }
-    });
-
-    // rsPrompt mounts synchronously; capture the sheet for programmatic dismiss.
-    var sheets = document.querySelectorAll('.bottom-sheet');
-    record.sheet = sheets.length ? sheets[sheets.length - 1] : null;
-    var input = record.sheet && record.sheet.querySelector('.rs-dialog-input');
-    if (input) {
-        input.setAttribute('inputmode', 'numeric');
-        input.setAttribute('autocomplete', 'one-time-code');
-        input.maxLength = 6;
-    }
-};
-
-// Android hardware lifecycle is owned by Rust + the application-scoped native
-// supervisor. The WebView observes closed product state only.
-RS.listen('mobile_hardware_state', function(data) {
-    data = data || {};
-    if (typeof applyMobileHardwareState === 'function') applyMobileHardwareState(data);
-    if (data.kind === 'usb_rnode') {
-        var usbProgress = window._activeProgressDialog;
-        if (data.state === 'detached') {
-            showToast('USB RNode disconnected. Reconnect it, then resume the interface.', 'toast-warning', 5000);
-        } else if (data.state === 'permission_needed') {
-            showToast('USB permission is required to reconnect the RNode.', 'toast-warning', 5000);
-        } else if (data.state === 'permission_granted' && usbProgress && usbProgress.isOpen()) {
-            usbProgress.update('USB permission granted. Reconnecting...');
-        }
-        return;
-    }
-    if (data.kind !== 'ble_rnode') return;
-    if (data.state === 'failed' || data.state === 'disabled') _dismissBleRnodePinPrompt();
-    var messages = {
-        waiting_for_radio: 'Waiting for radio...',
-        reconnecting: 'Waiting for radio...',
-        connecting: 'Connecting to RNode...',
-        initializing: 'Initializing RNode...',
-        connected: 'RNode connected',
-        disabled: 'RNode disconnected',
-        conflict: 'Only one Bluetooth RNode can be active on Android.',
-    };
-    var message = messages[data.state];
-    var waiting = {
-        not_reachable: 'Radio not found. Check that it is on, charged, and not connected elsewhere. Retrying...',
-        link_lost: 'The RNode connection dropped during setup. Retrying...',
-        service_missing: 'The device did not offer the RNode Bluetooth service. Retrying...',
-        bluetooth_off: 'Turn on Bluetooth to reconnect the RNode.',
-        permission_needed: 'Bluetooth permission is required to use the RNode.',
-        radio_unresponsive: 'The RNode connected but did not answer. Reconnecting...',
-    };
-    if (data.state === 'waiting_for_radio' && waiting[data.reason]) message = waiting[data.reason];
-    if (data.state === 'initializing' && data.reason === 'link_limited') {
-        message = 'Initializing RNode... This phone kept the Bluetooth link small, which some RNodes cannot use.';
-    }
-    var pd = window._activeProgressDialog;
-    if (data.state === 'failed') {
-        var failures = {
-            bluetooth_off: 'Turn on Bluetooth to reconnect the RNode.',
-            permission_needed: 'Bluetooth permission is required to use the RNode.',
-            pairing_required: 'Put the RNode in pairing mode, then retry.',
-            bond_timeout: 'Pairing timed out. Put the RNode in pairing mode, then retry.',
-            pin_rejected: 'The PIN did not match. Put the RNode in pairing mode, then retry.',
-            pairing_window_closed: 'Pairing ran out of time before the PIN was entered. Put the RNode in pairing mode again, then retry.',
-            stale_bond: 'Remove the saved Android pairing, then pair the RNode again.',
-            bridge_unavailable: 'The Bluetooth RNode service is unavailable.',
-            radio_disconnected: 'The RNode disconnected. Ratspeak will keep trying.',
-            connect_failed: 'The RNode could not connect.',
-            rejected_tx_power: 'The RNode does not support this TX power. Edit the interface.',
-            rejected_frequency: 'The RNode does not support this frequency. Edit the interface.',
-            rejected_bandwidth: 'The RNode does not support this bandwidth. Edit the interface.',
-            rejected_radio_state: 'The RNode could not start its radio with these settings.',
-            rejected_settings: 'The RNode did not accept these radio settings. Edit the interface.',
-            unsupported_firmware: 'The RNode firmware is too old. Update it, then retry.',
-        };
-        message = failures[data.reason] || failures.connect_failed;
-        if (pd && pd.isOpen()) pd.error(message);
-        else showToast(message, 'toast-error', 5000);
-        return;
-    }
-    if (pd && pd.isOpen() && message) pd.update(message);
-});
-
-RS.listen('clone_warning', function(data) {
-    if (document.getElementById('clone-warning-banner')) return;
-
-    var banner = document.createElement('div');
-    banner.id = 'clone-warning-banner';
-    banner.className = 'clone-warning';
-    banner.innerHTML = '<span>' + escapeHtml(data.message) + '</span>' +
-        '<button class="nr-btn clone-settings-btn">Go to Identity</button>' +
-        '<button class="clone-dismiss" title="Dismiss">&times;</button>';
-
-    banner.querySelector('.clone-settings-btn').addEventListener('click', function() { switchView('identity'); });
-    banner.querySelector('.clone-dismiss').addEventListener('click', function() { banner.remove(); });
-
-    var mainContent = document.querySelector('.main-content');
-    if (mainContent) {
-        mainContent.insertBefore(banner, mainContent.firstChild);
-    }
-});
 
 RS.listen('identity_reset', function(data) {
     try {
+        if (RS.privateStorage) RS.privateStorage.clear();
+        else {
         localStorage.removeItem('ratspeak_identity_hash');
         localStorage.removeItem('ratspeak_identity_name');
         for (var i = localStorage.length - 1; i >= 0; i--) {
@@ -1130,6 +383,7 @@ RS.listen('identity_reset', function(data) {
             if (k && (k.indexOf('ratspeak_identity_') === 0 || k.indexOf('ratspeak_drafts_') === 0)) {
                 localStorage.removeItem(k);
             }
+        }
         }
     } catch (_) {}
     // Drop cached peers immediately so pre-reset rows don't flash before reload.
@@ -1150,17 +404,13 @@ RS.listen('system_status', function(data) {
     if (!_initialConnectDone) _initialConnectDone = true;
 });
 
-RS.listen('identity_error', function(data) {
-    var msg = (data && data.error) ? data.error : 'Could not update the identity';
-    var toastClass = (data && data.degraded) ? 'toast-error' : 'toast-warning';
-    var duration = (data && data.degraded) ? 12000 : 6000;
-    showToast(msg, toastClass, duration);
 
-    var switchBtns = document.querySelectorAll('.identity-switch-btn');
-    switchBtns.forEach(function(btn) {
-        btn.textContent = 'Select';
-        btn.disabled = false;
-    });
+// Android took the audio from a recording, which the host has ended; the
+// page discards the draft.
+RS.listen('voice_memo_interrupted', function(payload) {
+    var vm = window.RS && window.RS.voiceMemos;
+    var token = String(payload && payload.session_token || '');
+    if (token && vm && typeof vm.handleAudioInterruption === 'function') vm.handleAudioInterruption(token);
 });
 
 // A database write failed; the core sends each operation once per session.
@@ -1175,3 +425,15 @@ RS.listen('storage_error', function(data) {
     }, 'Copy details');
 });
 
+// Whether the announce stamp is still being made; a queued announce waits for it.
+window._announceStamp = window._announceStamp || null;
+RS.listen('announce_stamp', function(data) {
+    if (!data || !data.state) return;
+    window._announceStamp = data;
+    if (RS.welcome && typeof RS.welcome.stampChanged === 'function') RS.welcome.stampChanged(data);
+});
+
+// An announce the network refused (too large to relay): said once per name and status.
+RS.listen('identity_error', function(data) {
+    if (data && data.error) showToast(String(data.error), 'toast-error', 6000);
+});

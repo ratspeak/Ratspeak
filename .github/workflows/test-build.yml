@@ -1,0 +1,94 @@
+name: Test build
+
+# Builds Ratspeak's installers for macOS, Windows, Linux and Android from one
+# commit (Ratspeak Core builds its own in its repository), smoke-tests each
+# install, upgrade and uninstall it can run, and keeps the packages as workflow
+# artifacts. Nothing is published.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Artifact version label, e.g. v1.1.0-test.1."
+        required: true
+        type: string
+      notarize:
+        description: "Sign with Developer ID and notarize the macOS DMGs."
+        required: true
+        default: false
+        type: boolean
+      macos_arches:
+        description: "macOS architectures."
+        required: true
+        default: arm64
+        type: choice
+        options:
+          - arm64
+          - all
+      linux_arm64:
+        description: "Also build the Linux arm64 debs (needs arm64 runners)."
+        required: true
+        default: false
+        type: boolean
+      android:
+        description: "Also build the Android APKs; without the upload key they carry a throwaway test key."
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS
+    uses: ./.github/workflows/release-macos.yml
+    with:
+      source_ref: ${{ github.sha }}
+      release_tag: ${{ inputs.release_tag }}
+      qualify_release_ref: false
+      notarize: ${{ inputs.notarize }}
+      macos_arches: ${{ inputs.macos_arches }}
+    secrets:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+
+  windows:
+    name: Windows
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      source_ref: ${{ github.sha }}
+      release_tag: ${{ inputs.release_tag }}
+      qualify_release_ref: false
+
+  linux:
+    name: Linux
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      source_ref: ${{ github.sha }}
+      release_tag: ${{ inputs.release_tag }}
+      qualify_release_ref: false
+      linux_arm64: ${{ inputs.linux_arm64 }}
+
+  android:
+    name: Android
+    if: ${{ inputs.android }}
+    uses: ./.github/workflows/release-android.yml
+    with:
+      source_ref: ${{ github.sha }}
+      release_tag: ${{ inputs.release_tag }}
+      qualify_release_ref: false
+      upload_play: false
+      require_signing: false
+    secrets:
+      ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+      ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+      ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+      ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}

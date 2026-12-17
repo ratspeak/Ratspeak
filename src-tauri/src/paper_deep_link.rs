@@ -6,7 +6,7 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use ratspeak_tauri::commands::paper::normalize_paper_uri;
+use ratspeak_messenger::paper::normalize_paper_uri;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use url::Url;
@@ -85,7 +85,7 @@ pub(crate) fn notify_pending(app: &AppHandle) {
 #[tauri::command]
 pub(crate) fn peek_native_paper_link(inbox: State<'_, NativePaperLinkInbox>) -> NativePaperLink {
     #[cfg(target_os = "android")]
-    let uri = crate::android_lifecycle::with_presentation_owner(None, |_| inbox.peek()).flatten();
+    let uri = crate::android_lifecycle::with_presentation_owner(None).and_then(|_| inbox.peek());
     #[cfg(not(target_os = "android"))]
     let uri = inbox.peek();
     NativePaperLink { uri }

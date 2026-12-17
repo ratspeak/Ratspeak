@@ -113,6 +113,21 @@ class AndroidPageAlignmentTest(unittest.TestCase):
         with self.assertRaisesRegex(gate.AlignmentError, "writable LOAD"):
             gate.check_elf(io.BytesIO(contents), len(contents))
 
+    def test_64_bit_relro_tail_must_not_share_a_16k_page_with_loaded_data(self):
+        def sized(bits, relro, load):
+            contents = bytearray(elf(bits))
+            # Second LOAD and GNU_RELRO: filesz and memsz.
+            header, ph, at, sizes = (64, 56, 32, "<QQ") if bits == 64 else (52, 32, 16, "<II")
+            struct.pack_into(sizes, contents, header + ph + at, load, load)
+            struct.pack_into(sizes, contents, header + 2 * ph + at, relro, relro)
+            return bytes(contents)
+        overlapping = sized(64, 4096, PAGE)
+        with self.assertRaisesRegex(gate.AlignmentError, "page tail"):
+            gate.check_elf(io.BytesIO(overlapping), len(overlapping))
+        for contents in (sized(64, 4096, 4096), sized(64, PAGE, PAGE), sized(32, 4096, PAGE)):
+            with self.subTest():
+                gate.check_elf(io.BytesIO(contents), len(contents))
+
     def test_zip_stored_alignment_is_independent_of_elf_alignment(self):
         artifact = self.archive([("lib/arm64-v8a/libok.so", elf())], align=False)
         with self.assertRaisesRegex(gate.AlignmentError, "ZIP-aligned"):

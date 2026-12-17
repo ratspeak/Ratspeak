@@ -34,7 +34,6 @@ function fixture(directory) {
   const localSources = join(directory, "mirrors");
   mkdirSync(localSources);
   for (const component of set.components) {
-    component.integrationTag = "ratspeak-v99.0.0";
     const source = join(localSources, component.name);
     initialize(source);
     writeFileSync(join(source, "Cargo.toml"), `[${component.id === "lrgp" ? "package" : "workspace.package"}]\nversion = "${component.version}"\n`);
@@ -44,7 +43,9 @@ function fixture(directory) {
     git(source, "tag", "-a", `v${component.version}`, "-m", "standalone");
     writeFileSync(join(source, "api.txt"), "required integration API\n");
     component.commit = commit(source, "integration API");
-    git(source, "tag", "-a", component.integrationTag, "-m", "integration");
+    // Later component work must not reach the release graph.
+    writeFileSync(join(source, "api.txt"), "unreleased API\n");
+    commit(source, "later work");
   }
   const productCheckout = join(localSources, "Ratspeak");
   initialize(productCheckout);
@@ -55,7 +56,6 @@ function fixture(directory) {
   mkdirSync(join(productCheckout, "src-tauri"));
   writeFileSync(join(productCheckout, "release/dependency-set.json"), JSON.stringify(set));
   writeFileSync(join(productCheckout, "VERSION"), "99.0.0\n");
-  writeFileSync(join(productCheckout, "Cargo.lock"), "# fixture workspace lock\n");
   writeFileSync(join(productCheckout, "src-tauri/Cargo.lock"), "# fixture application lock\n");
   commit(productCheckout, "product release");
   git(productCheckout, "tag", "-a", "v99.0.0", "-m", "product");
@@ -63,12 +63,12 @@ function fixture(directory) {
   return { set, productCheckout, options: { tag: "v99.0.0", destination, localSources } };
 }
 
-test("reconstructs the exact graph despite stale standalone tags, and reuses pristine checkouts", () => {
+test("reconstructs the pinned graph despite stale tags and later commits, and reuses pristine checkouts", () => {
   withTemporaryDirectory((directory) => {
     const { set, options } = fixture(directory);
     const result = checkoutReleaseSource(options);
     assert.equal(result.productTagVerified, true);
-    assert.equal(result.componentTagsVerified, true);
+    assert.equal(result.componentCommitsVerified, true);
     assert.equal(git(join(options.destination, "Ratspeak"), "rev-parse", "--is-shallow-repository"), "false");
     assert.equal(git(join(options.destination, "Ratspeak"), "merge-base", "--is-ancestor", set.product.predecessor.commit, "HEAD"), "");
     for (const component of set.components) {
@@ -92,7 +92,7 @@ test("plan verifies product identity and emits commits without creating a destin
     const result = checkoutReleaseSource({ ...options, plan: true });
     assert.equal(result.mode, "plan");
     assert.equal(result.productTagVerified, true);
-    assert.equal(result.componentTagsVerified, false);
+    assert.equal(result.componentCommitsVerified, false);
     assert.equal(existsSync(options.destination), false);
     for (const component of set.components) {
       assert.equal(result.repositories.find((item) => item.id === component.id).fetchCommit, component.commit);
@@ -152,7 +152,7 @@ test("modified, untracked, ignored, and wrong-revision sources are never reset",
   }
 });
 
-test("lightweight product tags and moved integration aliases cannot produce sources", () => {
+test("lightweight product tags and component pins missing from their sources cannot produce sources", () => {
   withTemporaryDirectory((directory) => {
     const { productCheckout, options } = fixture(directory);
     git(productCheckout, "tag", "-d", options.tag);
@@ -162,11 +162,12 @@ test("lightweight product tags and moved integration aliases cannot produce sour
   });
   withTemporaryDirectory((directory) => {
     const { set, options } = fixture(directory);
-    const component = set.components[0];
-    const source = join(options.localSources, component.name);
-    git(source, "tag", "-d", component.integrationTag);
-    git(source, "tag", "-a", component.integrationTag, `v${component.version}^{commit}`, "-m", "wrong pin");
-    assert.throws(() => checkoutReleaseSource(options), /must point at/);
+    const source = join(options.localSources, set.components[0].name);
+    git(source, "reset", "--quiet", "--hard", "HEAD~1");
+    git(source, "commit", "--quiet", "--amend", "-m", "rewritten history");
+    git(source, "reflog", "expire", "--expire=now", "--all");
+    git(source, "gc", "--quiet", "--prune=now");
+    assert.throws(() => checkoutReleaseSource(options), /git fetch failed/);
     assert.equal(existsSync(options.destination), false);
   });
 });
@@ -183,7 +184,7 @@ test("partial exact graph survives a missing source without installing incomplet
     assert.deepEqual(readdirSync(options.destination), ["Ratspeak"]);
     assert.equal(git(join(options.destination, "Ratspeak"), "status", "--porcelain"), "");
     checkoutReleaseSource(options);
-    assert.equal(readdirSync(options.destination).length, 5);
+    assert.equal(readdirSync(options.destination).length, 6);
   });
 });
 

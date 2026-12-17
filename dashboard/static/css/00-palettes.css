@@ -714,6 +714,497 @@
     --surface-game-gradient: #493447;
 }
 
+/* Burrow — oat, cocoa and fresh mint: a warm, low-glare den for long sessions. */
+:root[data-theme-family="burrow"][data-theme="light"] {
+    --theme-page-rgb: 246, 239, 230;
+    --theme-ink-rgb: 43, 33, 28;
+    --theme-border-rgb: 220, 205, 187;
+    --theme-strong-border-rgb: 138, 117, 98;
+    --theme-focus: #18694E;
+    --bg-primary: #F6EFE6;
+    --bg-secondary: #EFE6DA;
+    --bg-tertiary: #E5D9CA;
+    --bg-card: #FFFBF5;
+    --bg-dark: #2B211C;
+    --border: #DCCDBB;
+    --border-light: #CDBBA6;
+    --border-subtle: #E9DED0;
+    --border-card: #DCCDBB;
+    --border-control: #8A7562;
+    --text-primary: #2B211C;
+    --text-secondary: #45372E;
+    --text-muted: #66564A;
+    --text-disabled: #A08F80;
+    --accent: #18694E;
+    --accent-dim: #125841;
+    --accent-dark: #0D4733;
+    --accent-light: #DCEFE6;
+    --accent-rgb: 24, 105, 78;
+    --on-accent: #FFFFFF;
+    --status-online: #5E9A3A;
+    --status-online-fg: #3F6F24;
+    --status-online-rgb: 94, 154, 58;
+    --status-error: #C8463A;
+    --status-error-fg: #A3352B;
+    --status-error-rgb: 200, 70, 58;
+    --status-warning: #D99A20;
+    --status-warning-fg: #7A5600;
+    --status-warning-rgb: 217, 154, 32;
+    --status-info: #3C74B8;
+    --status-info-fg: #2F5F98;
+    --status-info-rgb: 60, 116, 184;
+    --status-purple: #8E5BA8;
+    --status-purple-fg: #744589;
+    --status-purple-rgb: 142, 91, 168;
+    --ble-accent: #2A9A9F;
+    --ble-accent-fg: #1D7377;
+    --ble-accent-rgb: 42, 154, 159;
+    --chess-light: #F1E4D2;
+    --chess-dark: #8BAF94;
+    --chess-border: #8A7562;
+    --chess-coord-light: #18694E;
+    --chess-coord-dark: #FFFBF5;
+    --surface-elevation-0: #EFE6DA;
+    --surface-elevation-1: #F6EFE6;
+    --surface-elevation-2: #EFE6DA;
+    --surface-elevation-3: #E5D9CA;
+    --surface-elevation-4: #E9DED0;
+    --surface-elevation-5: #DCCDBB;
+    --status-discovered: #8A7562;
+    --status-discovered-rgb: 138, 117, 98;
+    --surface-game-gradient: #DCEFE6;
+}
+
+:root[data-theme-family="burrow"][data-theme="dark"] {
+    --theme-page-rgb: 28, 22, 19;
+    --theme-ink-rgb: 241, 230, 218;
+    --theme-border-rgb: 61, 49, 41;
+    --theme-strong-border-rgb: 140, 122, 107;
+    --theme-focus: #7FD8B2;
+    --bg-primary: #1C1613;
+    --bg-secondary: #241D19;
+    --bg-tertiary: #33291F;
+    --bg-card: #29211C;
+    --bg-dark: #F1E6DA;
+    --border: #3D3129;
+    --border-light: #4F4036;
+    --border-subtle: #2E251F;
+    --border-card: #3D3129;
+    --border-control: #8C7A6B;
+    --text-primary: #F1E6DA;
+    --text-secondary: #D9C9B8;
+    --text-muted: #B5A391;
+    --text-disabled: #7A6A5C;
+    --accent: #7FD8B2;
+    --accent-dim: #93E0BF;
+    --accent-dark: #5DBE96;
+    --accent-light: #233A31;
+    --accent-rgb: 127, 216, 178;
+    --on-accent: #1C1613;
+    --status-online: #B5D46A;
+    --status-online-fg: #B5D46A;
+    --status-online-rgb: 181, 212, 106;
+    --status-error: #F2877A;
+    --status-error-fg: #F2877A;
+    --status-error-rgb: 242, 135, 122;
+    --status-warning: #F0C066;
+    --status-warning-fg: #F0C066;
+    --status-warning-rgb: 240, 192, 102;
+    --status-info: #8FB8E8;
+    --status-info-fg: #8FB8E8;
+    --status-info-rgb: 143, 184, 232;
+    --status-purple: #C9A0DC;
+    --status-purple-fg: #C9A0DC;
+    --status-purple-rgb: 201, 160, 220;
+    --ble-accent: #6FD0D6;
+    --ble-accent-fg: #6FD0D6;
+    --ble-accent-rgb: 111, 208, 214;
+    --chess-light: #E6D3BC;
+    --chess-dark: #6E9C84;
+    --chess-border: #8C7A6B;
+    --chess-coord-light: #5C8A72;
+    --chess-coord-dark: #1C1613;
+    --surface-elevation-0: #241D19;
+    --surface-elevation-1: #29211C;
+    --surface-elevation-2: #2E251F;
+    --surface-elevation-3: #33291F;
+    --surface-elevation-4: #3D3129;
+    --surface-elevation-5: #4F4036;
+    --status-discovered: #9A8878;
+    --status-discovered-rgb: 154, 136, 120;
+    --surface-game-gradient: #233A31;
+}
+
+/* Broadsheet — newsprint, black ink and one editor's red: stark, typographic, highest contrast. */
+:root[data-theme-family="broadsheet"][data-theme="light"] {
+    --theme-page-rgb: 244, 242, 236;
+    --theme-ink-rgb: 20, 20, 20;
+    --theme-border-rgb: 211, 207, 197;
+    --theme-strong-border-rgb: 111, 107, 99;
+    --theme-focus: #141414;
+    --bg-primary: #F4F2EC;
+    --bg-secondary: #ECE9E1;
+    --bg-tertiary: #E1DDD3;
+    --bg-card: #FBFAF6;
+    --bg-dark: #141414;
+    --border: #D3CFC5;
+    --border-light: #BDB8AC;
+    --border-subtle: #E3E0D8;
+    --border-card: #D3CFC5;
+    --border-control: #6F6B63;
+    --text-primary: #141414;
+    --text-secondary: #2E2D2A;
+    --text-muted: #55524C;
+    --text-disabled: #959189;
+    --accent: #B5121A;
+    --accent-dim: #980F15;
+    --accent-dark: #820E12;
+    --accent-light: #F6DEDB;
+    --accent-rgb: 181, 18, 26;
+    --on-accent: #FFFFFF;
+    --status-online: #2F7D46;
+    --status-online-fg: #23643A;
+    --status-online-rgb: 47, 125, 70;
+    --status-error: #9E1B32;
+    --status-error-fg: #9E1B32;
+    --status-error-rgb: 158, 27, 50;
+    --status-warning: #C98A00;
+    --status-warning-fg: #6E5200;
+    --status-warning-rgb: 201, 138, 0;
+    --status-info: #1F5FA8;
+    --status-info-fg: #1F5FA8;
+    --status-info-rgb: 31, 95, 168;
+    --status-purple: #6B4AA0;
+    --status-purple-fg: #5E3F8F;
+    --status-purple-rgb: 107, 74, 160;
+    --ble-accent: #1E7F86;
+    --ble-accent-fg: #17666C;
+    --ble-accent-rgb: 30, 127, 134;
+    --chess-light: #ECE9E1;
+    --chess-dark: #8E8A82;
+    --chess-border: #141414;
+    --chess-coord-light: #55524C;
+    --chess-coord-dark: #F4F2EC;
+    --surface-elevation-0: #ECE9E1;
+    --surface-elevation-1: #F4F2EC;
+    --surface-elevation-2: #ECE9E1;
+    --surface-elevation-3: #E1DDD3;
+    --surface-elevation-4: #E3E0D8;
+    --surface-elevation-5: #D3CFC5;
+    --status-discovered: #6F6B63;
+    --status-discovered-rgb: 111, 107, 99;
+    --surface-game-gradient: #E1DDD3;
+    --selection-bg: rgba(20, 20, 20, 0.09);
+}
+
+:root[data-theme-family="broadsheet"][data-theme="dark"] {
+    --theme-page-rgb: 18, 18, 18;
+    --theme-ink-rgb: 242, 240, 234;
+    --theme-border-rgb: 51, 51, 49;
+    --theme-strong-border-rgb: 133, 130, 123;
+    --theme-focus: #F2F0EA;
+    --bg-primary: #121212;
+    --bg-secondary: #1A1A19;
+    --bg-tertiary: #262624;
+    --bg-card: #1C1C1B;
+    --bg-dark: #F2F0EA;
+    --border: #333331;
+    --border-light: #42413E;
+    --border-subtle: #252523;
+    --border-card: #333331;
+    --border-control: #85827B;
+    --text-primary: #F2F0EA;
+    --text-secondary: #D6D3CB;
+    --text-muted: #A9A59C;
+    --text-disabled: #6B6861;
+    --accent: #FF5A4F;
+    --accent-dim: #FF7268;
+    --accent-dark: #E0443A;
+    --accent-light: #3A1C1A;
+    --accent-rgb: 255, 90, 79;
+    --on-accent: #121212;
+    --status-online: #6CC788;
+    --status-online-fg: #6CC788;
+    --status-online-rgb: 108, 199, 136;
+    --status-error: #FF8FA0;
+    --status-error-fg: #FF8FA0;
+    --status-error-rgb: 255, 143, 160;
+    --status-warning: #F0C04A;
+    --status-warning-fg: #F0C04A;
+    --status-warning-rgb: 240, 192, 74;
+    --status-info: #7FB0F0;
+    --status-info-fg: #7FB0F0;
+    --status-info-rgb: 127, 176, 240;
+    --status-purple: #B9A0E8;
+    --status-purple-fg: #B9A0E8;
+    --status-purple-rgb: 185, 160, 232;
+    --ble-accent: #5FC8CF;
+    --ble-accent-fg: #5FC8CF;
+    --ble-accent-rgb: 95, 200, 207;
+    --chess-light: #D6D3CB;
+    --chess-dark: #6E6B64;
+    --chess-border: #85827B;
+    --chess-coord-light: #6E6B64;
+    --chess-coord-dark: #F2F0EA;
+    --surface-elevation-0: #1A1A19;
+    --surface-elevation-1: #1C1C1B;
+    --surface-elevation-2: #212120;
+    --surface-elevation-3: #262624;
+    --surface-elevation-4: #333331;
+    --surface-elevation-5: #42413E;
+    --status-discovered: #85827B;
+    --status-discovered-rgb: 133, 130, 123;
+    --surface-game-gradient: #262624;
+    --selection-bg: rgba(242, 240, 234, 0.12);
+}
+
+/* Delft — porcelain white and cobalt glaze by day, cobalt night and brass by night. */
+:root[data-theme-family="delft"][data-theme="light"] {
+    --theme-page-rgb: 245, 247, 251;
+    --theme-ink-rgb: 15, 30, 70;
+    --theme-border-rgb: 204, 213, 230;
+    --theme-strong-border-rgb: 106, 122, 156;
+    --theme-focus: #1F48B8;
+    --bg-primary: #F5F7FB;
+    --bg-secondary: #ECF0F7;
+    --bg-tertiary: #DFE5F0;
+    --bg-card: #FFFFFF;
+    --bg-dark: #0F1E46;
+    --border: #CCD5E6;
+    --border-light: #B5C1D8;
+    --border-subtle: #E2E8F2;
+    --border-card: #CCD5E6;
+    --border-control: #6A7A9C;
+    --text-primary: #0F1E46;
+    --text-secondary: #233366;
+    --text-muted: #46557F;
+    --text-disabled: #8E99B5;
+    --accent: #1F48B8;
+    --accent-dim: #183B99;
+    --accent-dark: #122E7A;
+    --accent-light: #DCE4F8;
+    --accent-rgb: 31, 72, 184;
+    --on-accent: #FFFFFF;
+    --status-online: #23845A;
+    --status-online-fg: #1B6B49;
+    --status-online-rgb: 35, 132, 90;
+    --status-error: #C23A3A;
+    --status-error-fg: #A12E2E;
+    --status-error-rgb: 194, 58, 58;
+    --status-warning: #C98A0E;
+    --status-warning-fg: #6E5200;
+    --status-warning-rgb: 201, 138, 14;
+    --status-info: #2A72B5;
+    --status-info-fg: #225F99;
+    --status-info-rgb: 42, 114, 181;
+    --status-purple: #6A4FB0;
+    --status-purple-fg: #5A3F9E;
+    --status-purple-rgb: 106, 79, 176;
+    --ble-accent: #17899A;
+    --ble-accent-fg: #11707E;
+    --ble-accent-rgb: 23, 137, 154;
+    --chess-light: #E6ECF8;
+    --chess-dark: #5F7FC8;
+    --chess-border: #1F48B8;
+    --chess-coord-light: #1F48B8;
+    --chess-coord-dark: #F5F7FB;
+    --surface-elevation-0: #ECF0F7;
+    --surface-elevation-1: #F5F7FB;
+    --surface-elevation-2: #ECF0F7;
+    --surface-elevation-3: #DFE5F0;
+    --surface-elevation-4: #E2E8F2;
+    --surface-elevation-5: #CCD5E6;
+    --status-discovered: #6A7A9C;
+    --status-discovered-rgb: 106, 122, 156;
+    --surface-game-gradient: #DCE4F8;
+}
+
+:root[data-theme-family="delft"][data-theme="dark"] {
+    --theme-page-rgb: 13, 21, 48;
+    --theme-ink-rgb: 238, 242, 251;
+    --theme-border-rgb: 42, 55, 102;
+    --theme-strong-border-rgb: 117, 132, 176;
+    --theme-focus: #E2B657;
+    --bg-primary: #0D1530;
+    --bg-secondary: #121C3D;
+    --bg-tertiary: #1E2A55;
+    --bg-card: #16214A;
+    --bg-dark: #EEF2FB;
+    --border: #2A3766;
+    --border-light: #36457A;
+    --border-subtle: #1A2550;
+    --border-card: #2A3766;
+    --border-control: #7584B0;
+    --text-primary: #EEF2FB;
+    --text-secondary: #CBD4EC;
+    --text-muted: #A3AFD1;
+    --text-disabled: #63709A;
+    --accent: #E2B657;
+    --accent-dim: #EAC573;
+    --accent-dark: #C99A3A;
+    --accent-light: #2C2B3B;
+    --accent-rgb: 226, 182, 87;
+    --on-accent: #0D1530;
+    --status-online: #6FD39A;
+    --status-online-fg: #6FD39A;
+    --status-online-rgb: 111, 211, 154;
+    --status-error: #FF8A8A;
+    --status-error-fg: #FF8A8A;
+    --status-error-rgb: 255, 138, 138;
+    --status-warning: #F5A65B;
+    --status-warning-fg: #F5A65B;
+    --status-warning-rgb: 245, 166, 91;
+    --status-info: #8DB4FF;
+    --status-info-fg: #8DB4FF;
+    --status-info-rgb: 141, 180, 255;
+    --status-purple: #B9A2F5;
+    --status-purple-fg: #B9A2F5;
+    --status-purple-rgb: 185, 162, 245;
+    --ble-accent: #62CFE0;
+    --ble-accent-fg: #62CFE0;
+    --ble-accent-rgb: 98, 207, 224;
+    --chess-light: #D8DFF2;
+    --chess-dark: #4A64A8;
+    --chess-border: #E2B657;
+    --chess-coord-light: #4A64A8;
+    --chess-coord-dark: #EEF2FB;
+    --surface-elevation-0: #121C3D;
+    --surface-elevation-1: #16214A;
+    --surface-elevation-2: #1A2550;
+    --surface-elevation-3: #1E2A55;
+    --surface-elevation-4: #2A3766;
+    --surface-elevation-5: #36457A;
+    --status-discovered: #8190BE;
+    --status-discovered-rgb: 129, 144, 190;
+    --surface-game-gradient: #1E2A55;
+    --accent-bg-strong: rgba(80, 120, 230, 0.28);
+    --selection-bg: rgba(80, 120, 230, 0.30);
+    --tint-bg: rgba(80, 120, 230, 0.24);
+    --tint-bg-hover: rgba(80, 120, 230, 0.30);
+    --tint-bg-active: rgba(80, 120, 230, 0.36);
+}
+
+/* Funhouse — big-top canvas, raspberry, marquee gold and carnival teal; its accents cycle (motion below). */
+:root[data-theme-family="funhouse"][data-theme="light"] {
+    --theme-page-rgb: 255, 246, 236;
+    --theme-ink-rgb: 36, 22, 58;
+    --theme-border-rgb: 232, 210, 198;
+    --theme-strong-border-rgb: 140, 106, 132;
+    --theme-focus: #6E2CC0;
+    --bg-primary: #FFF6EC;
+    --bg-secondary: #FCEEE2;
+    --bg-tertiary: #F5E2D5;
+    --bg-card: #FFFFFF;
+    --bg-dark: #24163A;
+    --border: #E8D2C6;
+    --border-light: #DCBFB2;
+    --border-subtle: #F2E3D9;
+    --border-card: #E8D2C6;
+    --border-control: #8C6A84;
+    --text-primary: #24163A;
+    --text-secondary: #3B2A55;
+    --text-muted: #5C4A72;
+    --text-disabled: #9C8BAA;
+    --accent: #B3105A;
+    --accent-dim: #940C4A;
+    --accent-dark: #760A3B;
+    --accent-light: #FBE0EC;
+    --accent-rgb: 179, 16, 90;
+    --on-accent: #FFFFFF;
+    --status-online: #12A37A;
+    --status-online-fg: #0B6E52;
+    --status-online-rgb: 18, 163, 122;
+    --status-error: #E0213F;
+    --status-error-fg: #B3122F;
+    --status-error-rgb: 224, 33, 63;
+    --status-warning: #F2B705;
+    --status-warning-fg: #7A5600;
+    --status-warning-rgb: 242, 183, 5;
+    --status-info: #1C7ED6;
+    --status-info-fg: #155FA8;
+    --status-info-rgb: 28, 126, 214;
+    --status-purple: #8B3FE0;
+    --status-purple-fg: #6E2CC0;
+    --status-purple-rgb: 139, 63, 224;
+    --ble-accent: #0EA5A0;
+    --ble-accent-fg: #0B6F6B;
+    --ble-accent-rgb: 14, 165, 160;
+    --chess-light: #FFE9A8;
+    --chess-dark: #E0457B;
+    --chess-border: #8B3FE0;
+    --chess-coord-light: #B3105A;
+    --chess-coord-dark: #FFF6EC;
+    --surface-elevation-0: #FCEEE2;
+    --surface-elevation-1: #FFF6EC;
+    --surface-elevation-2: #FCEEE2;
+    --surface-elevation-3: #F5E2D5;
+    --surface-elevation-4: #F2E3D9;
+    --surface-elevation-5: #E8D2C6;
+    --status-discovered: #8C7A9C;
+    --status-discovered-rgb: 140, 122, 156;
+    --surface-game-gradient: #FBE0EC;
+}
+
+:root[data-theme-family="funhouse"][data-theme="dark"] {
+    --theme-page-rgb: 22, 14, 38;
+    --theme-ink-rgb: 247, 241, 255;
+    --theme-border-rgb: 59, 46, 92;
+    --theme-strong-border-rgb: 142, 125, 188;
+    --theme-focus: #FFD23F;
+    --bg-primary: #160E26;
+    --bg-secondary: #1E1533;
+    --bg-tertiary: #2C2147;
+    --bg-card: #221838;
+    --bg-dark: #F7F1FF;
+    --border: #3B2E5C;
+    --border-light: #4C3D72;
+    --border-subtle: #2A2044;
+    --border-card: #3B2E5C;
+    --border-control: #8E7DBC;
+    --text-primary: #F7F1FF;
+    --text-secondary: #DDD2F5;
+    --text-muted: #B8A9DB;
+    --text-disabled: #7A6C9E;
+    --accent: #FF6BD6;
+    --accent-dim: #FF85DF;
+    --accent-dark: #D94BB4;
+    --accent-light: #3D1F48;
+    --accent-rgb: 255, 107, 214;
+    --on-accent: #1A0F2B;
+    --status-online: #4BE3A6;
+    --status-online-fg: #4BE3A6;
+    --status-online-rgb: 75, 227, 166;
+    --status-error: #FF6B7F;
+    --status-error-fg: #FF7A8C;
+    --status-error-rgb: 255, 107, 127;
+    --status-warning: #FFD23F;
+    --status-warning-fg: #FFD23F;
+    --status-warning-rgb: 255, 210, 63;
+    --status-info: #5CC8FF;
+    --status-info-fg: #5CC8FF;
+    --status-info-rgb: 92, 200, 255;
+    --status-purple: #B69CFF;
+    --status-purple-fg: #B69CFF;
+    --status-purple-rgb: 182, 156, 255;
+    --ble-accent: #2EE6D0;
+    --ble-accent-fg: #2EE6D0;
+    --ble-accent-rgb: 46, 230, 208;
+    --chess-light: #F2DDFF;
+    --chess-dark: #8E5BD6;
+    --chess-border: #FF6BD6;
+    --chess-coord-light: #8E5BD6;
+    --chess-coord-dark: #F2DDFF;
+    --surface-elevation-0: #1E1533;
+    --surface-elevation-1: #251A3B;
+    --surface-elevation-2: #2C2147;
+    --surface-elevation-3: #33274F;
+    --surface-elevation-4: #3B2E5C;
+    --surface-elevation-5: #4C3D72;
+    --status-discovered: #9A8CC4;
+    --status-discovered-rgb: 154, 140, 196;
+    --surface-game-gradient: #3D1F48;
+}
+
 /* Labels on an accent, success, or error tint: at least 4.5:1 at rest and on hover in every family. */
 :root {
     --accent-ink: var(--accent-dark);
@@ -750,3 +1241,218 @@
         --batt-high: var(--status-online);
     }
 }
+
+/*
+ * Funhouse: a carnival. Acid trip, circus, funhouse mirror and clown, in CSS alone. Moving colours keep one
+ * OKLCH lightness chosen per role (fills light enough under ink, buttons dark enough under their label),
+ * so text holds AA at every hue. One hue cycle takes 16 s in small steps; nothing changes a pixel's
+ * luminance more than about twice a second. Reduce Motion, or an engine without @property, holds 330deg.
+ */
+@property --fh-hue { syntax: '<angle>'; inherits: true; initial-value: 330deg; }
+@property --fh-tilt { syntax: '<angle>'; inherits: false; initial-value: 105deg; }
+@keyframes fh-cycle { from { --fh-hue: 330deg; } to { --fh-hue: 690deg; } }
+@keyframes fh-wave { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@keyframes fh-mirror { from { background-position: 0% 0, 0% 0; } to { background-position: 100% 0, 100% 0; } }
+@keyframes fh-tilt { from { --fh-tilt: 80deg; } to { --fh-tilt: 130deg; } }
+@keyframes fh-pole { from { background-position: 0 0; } to { background-position: 22.07px 0; } }
+@keyframes fh-warp {
+    0% { border-radius: 50%; transform: scale(1, 1); }
+    33% { border-radius: 60% 40% 56% 44% / 44% 58% 42% 56%; transform: scale(1.06, .95); }
+    66% { border-radius: 42% 58% 46% 54% / 58% 42% 60% 40%; transform: scale(.95, 1.07); }
+    100% { border-radius: 54% 46% 40% 60% / 46% 60% 40% 54%; transform: scale(1.03, 1); }
+}
+@keyframes fh-boing { 0% { transform: scale(.6) rotate(-12deg); } 55% { transform: scale(1.18) rotate(6deg); } 100% { transform: scale(1) rotate(0); } }
+
+:root[data-theme-family="funhouse"][data-theme="light"] {
+    --fh-ring-l: 50%; --fh-ring-c: 0.19;
+    --fh-mark-l: 52%; --fh-mark-c: 0.20;
+    --fh-edge-l: 64%; --fh-edge-c: 0.22;
+    --fh-wash-l: 80%; --fh-wash-c: 0.15;
+    --fh-btn-l: 50%; --fh-btn-l-press: 46%; --fh-btn-c: 0.20;
+    --fh-sheen: rgba(255, 255, 255, 0.55);
+    --fh-red: #D10F3A; --fh-gold: #F2B705; --fh-teal: #0EA5A0;
+}
+
+:root[data-theme-family="funhouse"][data-theme="dark"] {
+    --fh-ring-l: 80%; --fh-ring-c: 0.15;
+    --fh-mark-l: 78%; --fh-mark-c: 0.16;
+    --fh-edge-l: 76%; --fh-edge-c: 0.17;
+    --fh-wash-l: 42%; --fh-wash-c: 0.17;
+    --fh-btn-l: 78%; --fh-btn-l-press: 82%; --fh-btn-c: 0.15;
+    --fh-sheen: rgba(0, 0, 0, 0.30);
+    --fh-red: #D10F3A; --fh-gold: #FFD23F; --fh-teal: #2EE6D0;
+}
+
+/* Clown: a red nose for every count. */
+:root[data-theme-family="funhouse"] .ui-count:not(.ui-count--neutral) {
+    background: radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.42) 0 1.5px, transparent 2.5px), var(--fh-red);
+    color: #FFFFFF;
+}
+:root[data-theme-family="funhouse"] .ui-unread {
+    background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.6px), var(--fh-red);
+}
+
+
+/* Bouncy: a tapped tile or button springs back, and a tab bounces when it becomes current. */
+:root[data-theme-family="funhouse"] :is(.settings-choice, .ui-btn--primary, .ui-fab) {
+    transition: background-color .15s ease, transform .4s cubic-bezier(.34, 1.56, .64, 1);
+}
+:root[data-theme-family="funhouse"] :is(.settings-choice, .ui-btn--primary, .ui-fab):active:not(:disabled) { transform: scale(.94); }
+
+@supports (color: oklch(50% 0.1 10deg)) and (color: color-mix(in srgb, red, blue)) {
+    /* Acid trip: the mark, focus rings, badges and every moving edge drift through the spectrum. */
+    :root[data-theme-family="funhouse"] .ui-brand svg { fill: oklch(var(--fh-mark-l) var(--fh-mark-c) var(--fh-hue, 330deg)); }
+    :root[data-theme-family="funhouse"] :focus-visible { --focus-ring: oklch(var(--fh-ring-l) var(--fh-ring-c) var(--fh-hue, 330deg)); }
+    :root[data-theme-family="funhouse"] .ui-count:not(.ui-count--neutral) {
+        box-shadow: 0 0 0 2px oklch(var(--fh-edge-l) var(--fh-edge-c) calc(var(--fh-hue, 330deg) + 180deg));
+    }
+
+    /* Sent bubbles: a drifting wash under the ink (AA at every hue) inside a rainbow rim. */
+    :root[data-theme-family="funhouse"] .msg-row--out:not(.is-selected):not(.is-pressed) .msg-bubble:not(.msg-bubble--media):not(.msg-bubble--emoji) {
+        border: 2px solid transparent;
+        padding: 5px 10px;
+        background: linear-gradient(120deg,
+                oklch(var(--fh-wash-l) var(--fh-wash-c) var(--fh-hue, 330deg) / 0.55),
+                oklch(var(--fh-wash-l) var(--fh-wash-c) calc(var(--fh-hue, 330deg) + 90deg) / 0.55)) padding-box,
+            linear-gradient(var(--surface-panel), var(--surface-panel)) padding-box,
+            linear-gradient(120deg, oklch(var(--fh-edge-l) var(--fh-edge-c) var(--fh-hue, 330deg)),
+                oklch(var(--fh-edge-l) var(--fh-edge-c) calc(var(--fh-hue, 330deg) + 120deg)),
+                oklch(var(--fh-edge-l) var(--fh-edge-c) calc(var(--fh-hue, 330deg) + 240deg))) border-box;
+    }
+    :root[data-theme-family="funhouse"] .msg-row--out:not(.is-selected):not(.is-pressed) .msg-bubble--voice { padding: 4px 10px 4px 4px; }
+
+    /* The composer's rim and every pane's headline rule run the spectrum. */
+    :root[data-theme-family="funhouse"] .cmp-pill {
+        margin: -1px;
+        border: 2px solid transparent;
+        background: linear-gradient(var(--input-bg), var(--input-bg)) padding-box,
+            linear-gradient(90deg, oklch(var(--fh-ring-l) var(--fh-ring-c) var(--fh-hue, 330deg)),
+                oklch(var(--fh-ring-l) var(--fh-ring-c) calc(var(--fh-hue, 330deg) + 90deg)),
+                oklch(var(--fh-ring-l) var(--fh-ring-c) calc(var(--fh-hue, 330deg) + 180deg)),
+                oklch(var(--fh-ring-l) var(--fh-ring-c) calc(var(--fh-hue, 330deg) + 270deg)),
+                oklch(var(--fh-ring-l) var(--fh-ring-c) var(--fh-hue, 330deg))) 0 0 / 200% 100% border-box;
+    }
+    :root[data-theme-family="funhouse"] .ui-pane-head { position: relative; }
+    :root[data-theme-family="funhouse"] .ui-pane-head::after {
+        content: ''; position: absolute; left: calc(var(--ui-gutter) + 6px); right: calc(var(--ui-gutter) + 6px); bottom: 0;
+        height: 3px; border-radius: 999px; pointer-events: none;
+        -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+        mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+        background: linear-gradient(90deg, oklch(var(--fh-edge-l) var(--fh-edge-c) var(--fh-hue, 330deg)),
+            oklch(var(--fh-edge-l) var(--fh-edge-c) calc(var(--fh-hue, 330deg) + 90deg)),
+            oklch(var(--fh-edge-l) var(--fh-edge-c) calc(var(--fh-hue, 330deg) + 180deg)),
+            oklch(var(--fh-edge-l) var(--fh-edge-c) calc(var(--fh-hue, 330deg) + 270deg)),
+            oklch(var(--fh-edge-l) var(--fh-edge-c) var(--fh-hue, 330deg))) 0 0 / 200% 100%;
+    }
+    @media (max-width: 768px) {
+        :root[data-theme-family="funhouse"] .ui-pane-head::after {
+            left: 0; right: 0; border-radius: 0; -webkit-mask: none; mask: none;
+        }
+    }
+
+    /* Primary actions: a spectrum at the one lightness their label reads on (AA at every hue). */
+    :root[data-theme-family="funhouse"] :is(.ui-btn--primary:not(.ui-btn--danger), .ui-fab, .ui-send:not(:disabled)) {
+        background: linear-gradient(115deg, oklch(var(--fh-btn-l) var(--fh-btn-c) var(--fh-hue, 330deg)),
+            oklch(var(--fh-btn-l) var(--fh-btn-c) calc(var(--fh-hue, 330deg) + 60deg)),
+            oklch(var(--fh-btn-l) var(--fh-btn-c) calc(var(--fh-hue, 330deg) + 120deg))) 0 0 / 200% 100%;
+    }
+    :root[data-theme-family="funhouse"] :is(.ui-btn--primary:not(.ui-btn--danger), .ui-fab, .ui-send:not(:disabled)):is(:hover, .is-hover, :active, .is-press) {
+        --fh-btn-l: var(--fh-btn-l-press);
+    }
+
+    /* Circus: the current page is a big-top stripe that marches like a barber's pole. Its bands differ in hue at
+       one lightness, so the march moves colour, not brightness. */
+    :root[data-theme-family="funhouse"] .ui-nav-item[aria-current="page"] {
+        background: repeating-linear-gradient(115deg,
+            oklch(var(--fh-wash-l) var(--fh-wash-c) var(--fh-hue, 330deg) / 0.55) 0 10px,
+            oklch(var(--fh-wash-l) var(--fh-wash-c) calc(var(--fh-hue, 330deg) + 150deg) / 0.55) 10px 20px);
+    }
+    :root[data-theme-family="funhouse"] .ui-tab { isolation: isolate; }
+    :root[data-theme-family="funhouse"] .ui-tab[aria-current="page"]::before {
+        content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 60px; height: 34px; margin: -17px 0 0 -30px;
+        border-radius: 17px; pointer-events: none;
+        box-shadow: inset 0 0 0 1.5px oklch(var(--fh-edge-l) var(--fh-edge-c) calc(var(--fh-hue, 330deg) + 180deg));
+        background: repeating-linear-gradient(115deg,
+            oklch(var(--fh-wash-l) var(--fh-wash-c) var(--fh-hue, 330deg) / 0.70) 0 10px,
+            oklch(var(--fh-wash-l) var(--fh-wash-c) calc(var(--fh-hue, 330deg) + 150deg) / 0.70) 10px 20px);
+    }
+
+    /* Funhouse mirror: selected things are warped glass, a tilting sheen sweeping over a drifting wash. */
+    :root[data-theme-family="funhouse"] :is(.ui-row:is([aria-current="true"], [aria-current="page"]),
+        .settings-choice[aria-checked="true"], .ui-seg > button[aria-checked="true"], .ui-chip[aria-checked="true"]) {
+        background: linear-gradient(var(--fh-tilt, 105deg), transparent 32%, var(--fh-sheen) 50%, transparent 68%) 0 0 / 300% 100%,
+            linear-gradient(100deg,
+                oklch(var(--fh-wash-l) var(--fh-wash-c) var(--fh-hue, 330deg) / 0.50),
+                oklch(var(--fh-wash-l) var(--fh-wash-c) calc(var(--fh-hue, 330deg) + 70deg) / 0.22) 35%,
+                oklch(var(--fh-wash-l) var(--fh-wash-c) calc(var(--fh-hue, 330deg) + 140deg) / 0.55) 65%,
+                oklch(var(--fh-wash-l) var(--fh-wash-c) calc(var(--fh-hue, 330deg) + 210deg) / 0.25)) 0 0 / 220% 100%;
+    }
+    /* The caller seen through a warped, rainbow-wig mirror. It hangs on .call-who, which the call screen keeps
+       while it redraws the avatar every second, so the motion never restarts. */
+    :root[data-theme-family="funhouse"] .call-who { --fh-halo: 132px; position: relative; isolation: isolate; padding-top: 12px; }
+    :root[data-theme-family="funhouse"][data-text-scale-tier="xlarge"] .call-who { --fh-halo: 84px; }
+    @media (max-height: 640px) { :root[data-theme-family="funhouse"] .call-who { --fh-halo: 84px; } }
+    :root[data-theme-family="funhouse"] .call-who::before {
+        content: ''; position: absolute; z-index: -1; top: 2px; left: 50%; width: var(--fh-halo); height: var(--fh-halo);
+        margin-left: calc(var(--fh-halo) / -2); border-radius: 50%; pointer-events: none;
+        background: conic-gradient(oklch(var(--fh-edge-l) 0.2 var(--fh-hue, 330deg)), oklch(var(--fh-edge-l) 0.2 calc(var(--fh-hue, 330deg) + 60deg)),
+            oklch(var(--fh-edge-l) 0.2 calc(var(--fh-hue, 330deg) + 120deg)), oklch(var(--fh-edge-l) 0.2 calc(var(--fh-hue, 330deg) + 180deg)),
+            oklch(var(--fh-edge-l) 0.2 calc(var(--fh-hue, 330deg) + 240deg)), oklch(var(--fh-edge-l) 0.2 calc(var(--fh-hue, 330deg) + 300deg)),
+            oklch(var(--fh-edge-l) 0.2 var(--fh-hue, 330deg)));
+    }
+    /* Motion: small elements only, stepped, never with Reduce Motion. */
+    @media (prefers-reduced-motion: no-preference) {
+        :root[data-theme-family="funhouse"] .ui-tab[aria-current="page"]::before,
+        :root[data-theme-family="funhouse"] .msg-row--out .msg-bubble:not(.msg-highlight),
+        :root[data-theme-family="funhouse"] .ui-count:not(.ui-count--neutral),
+        :root[data-theme-family="funhouse"] :focus-visible:not(.msg-highlight):not(.welcome-shake):not(.ttt-cell) {
+            animation: fh-cycle 16s steps(128) infinite;
+        }
+        :root[data-theme-family="funhouse"] .ui-brand svg {
+            animation: fh-cycle 16s steps(128) infinite;
+        }
+        :root[data-theme-family="funhouse"] .ui-nav-item[aria-current="page"] {
+            animation: fh-cycle 16s steps(128) infinite, fh-pole 2.2s steps(22) infinite;
+        }
+        :root[data-theme-family="funhouse"] .cmp-pill,
+        :root[data-theme-family="funhouse"] .ui-pane-head::after,
+        :root[data-theme-family="funhouse"] .ui-btn--primary:not(.ui-btn--danger),
+        :root[data-theme-family="funhouse"] .ui-fab,
+        :root[data-theme-family="funhouse"] .ui-send:not(:disabled) {
+            animation: fh-cycle 16s steps(128) infinite, fh-wave 6s steps(60) infinite alternate;
+        }
+        :root[data-theme-family="funhouse"] :is(.ui-row:is([aria-current="true"], [aria-current="page"]),
+            .settings-choice[aria-checked="true"], .ui-seg > button[aria-checked="true"], .ui-chip[aria-checked="true"]) {
+            animation: fh-cycle 16s steps(128) infinite, fh-mirror 5s steps(50) infinite alternate,
+                fh-tilt 3.4s steps(34) infinite alternate;
+        }
+        :root[data-theme-family="funhouse"] .call-who::before {
+            animation: fh-cycle 16s steps(128) infinite, fh-warp 5s ease-in-out infinite alternate;
+        }
+        :root[data-theme-family="funhouse"] .ui-tab[aria-current="page"] .ui-ico { animation: fh-boing .7s cubic-bezier(.34, 1.56, .64, 1); }
+    }
+}
+
+/* The sent bubble: one solid colour per theme mode, its accent tint over the panel, so a conversation background
+   never shows through it. Nord, Ratspeak, Everforest, Delft and Rosé Pine light and Catppuccin dark take a stronger
+   tint, since their sent and received bubbles were hard to tell apart. Funhouse paints its own. */
+:root[data-theme-family="ratspeak"][data-theme="light"] { --bubble-out-bg: #EBD1C6; }
+:root[data-theme-family="ratspeak"][data-theme="dark"] { --bubble-out-bg: #332421; }
+:root[data-theme-family="nord"][data-theme="light"] { --bubble-out-bg: #C3CDDA; }
+:root[data-theme-family="nord"][data-theme="dark"] { --bubble-out-bg: #475565; }
+:root[data-theme-family="everforest"][data-theme="light"] { --bubble-out-bg: #D2D3B6; }
+:root[data-theme-family="everforest"][data-theme="dark"] { --bubble-out-bg: #3F4A45; }
+:root[data-theme-family="gruvbox"][data-theme="light"] { --bubble-out-bg: #D5E0C9; }
+:root[data-theme-family="gruvbox"][data-theme="dark"] { --bubble-out-bg: #3E423F; }
+:root[data-theme-family="catppuccin"][data-theme="light"] { --bubble-out-bg: #E7DCFA; }
+:root[data-theme-family="catppuccin"][data-theme="dark"] { --bubble-out-bg: #534C6B; }
+:root[data-theme-family="rose-pine"][data-theme="light"] { --bubble-out-bg: #E9D4D5; }
+:root[data-theme-family="rose-pine"][data-theme="dark"] { --bubble-out-bg: #47384C; }
+:root[data-theme-family="burrow"][data-theme="light"] { --bubble-out-bg: #DCE5DC; }
+:root[data-theme-family="burrow"][data-theme="dark"] { --bubble-out-bg: #363C32; }
+:root[data-theme-family="broadsheet"][data-theme="light"] { --bubble-out-bg: #F0D7D5; }
+:root[data-theme-family="broadsheet"][data-theme="dark"] { --bubble-out-bg: #3E2523; }
+:root[data-theme-family="delft"][data-theme="light"] { --bubble-out-bg: #CBD5EF; }
+:root[data-theme-family="delft"][data-theme="dark"] { --bubble-out-bg: #263976; }
+:root[data-theme-family="funhouse"][data-theme="light"] { --bubble-out-bg: #F4DBE6; }
+:root[data-theme-family="funhouse"][data-theme="dark"] { --bubble-out-bg: #432450; }

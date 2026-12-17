@@ -1,4 +1,4 @@
-// Gesture primitives: attachSwipe, attachLongPress, attachDragDismiss,
+// Gesture primitives: attachSwipe, attachBackSwipe, attachLongPress, attachDragDismiss,
 // attachPullToRefresh, attachRipple. Thresholds from RS.gestures.* (constants.js);
 // Haptics route through nav.js::haptic(). Browser zoom remains available as
 // an accessibility fallback alongside Ratspeak's independent text scaling.
@@ -15,6 +15,41 @@ RS.gestures = RS.gestures || {};
         if (typeof haptic === 'function') haptic(name);
     }
     G._hapticByName = _hapticByName;
+
+    // One touch, one owner: once a recognizer claims the touch, the others stand down. Each
+    // recognizer's touchstart opens the next touch, so no listener elsewhere has to see it.
+    var _touchOwner = null;
+    function _touchBegins(e) {
+        if (!e.touches || e.touches.length <= 1) _touchOwner = null;
+    }
+    G.claimTouch = function(owner) { _touchOwner = owner; };
+    G.touchTaken = function(owner) { return _touchOwner !== null && _touchOwner !== owner; };
+
+    // One slop for every recognizer: a touch that travels less than G.TAP_SLOP_PX is a tap. Below it nothing
+    // moves, prevents, claims or cancels anything, so the click WebKit makes at touchend lands.
+    function _pastSlop(dx, dy) {
+        return dx * dx + dy * dy >= G.TAP_SLOP_PX * G.TAP_SLOP_PX;
+    }
+    G.pastSlop = _pastSlop;
+
+    // A touch a recognizer took never clicks what it started on, on engines that click anyway.
+    function _swallowNextClick() {
+        var until = performance.now() + 600;
+        function off() {
+            document.removeEventListener('click', swallow, true);
+            document.removeEventListener('touchstart', off, true);
+        }
+        function swallow(e) {
+            off();
+            if (performance.now() > until) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        }
+        document.addEventListener('click', swallow, true);
+        document.addEventListener('touchstart', off, true);
+    }
+    G.swallowNextClick = _swallowNextClick;
 
     G.bindViewFabClick = function(target, handler, opts) {
         var el = (typeof target === 'string') ? document.getElementById(target) : target;
@@ -95,16 +130,14 @@ RS.gestures = RS.gestures || {};
         };
     };
 
-    // attachLongPress — duration-based hold with drift cancel + staged haptics.
+    // attachLongPress — duration-based hold, cancelled past the slop, with staged haptics. It never prevents
+    // the touch, so a tap under it still clicks; once it fires, that touch's click is swallowed.
     G.attachLongPress = function(el, opts) {
         opts = opts || {};
         var duration = opts.duration || G.LONG_PRESS_BOTTOM_BAR_MS;
         var delayMs = opts.delayMs || 0;
-        var moveCancelPx = opts.moveCancelPx || G.LONG_PRESS_MOVE_CANCEL_PX;
-        var moveCancelSq = moveCancelPx * moveCancelPx;
         var excludeZone = opts.excludeZone || null;
         var hapticStages = (opts.hapticStages || []).slice();
-        var preventDefaultOnStart = opts.preventDefaultOnStart || null;
         var onStart = opts.onStart || function() {};
         var onProgress = opts.onProgress || function() {};
         var onFire = opts.onFire || function() {};
@@ -116,9 +149,11 @@ RS.gestures = RS.gestures || {};
         var startTouch = null;
         var moves = 0;
         var firedStages = [];
+        var token = {};
 
         function _loop(now) {
             if (!startT) return;
+            if (G.touchTaken(token)) { _reset(true); return; }
             var elapsed = now - startT;
             var progress = Math.min(elapsed / duration, 1);
 
@@ -135,6 +170,8 @@ RS.gestures = RS.gestures || {};
 
             if (progress >= 1 && !fired) {
                 fired = true;
+                G.claimTouch(token);
+                _swallowNextClick();
                 try { onFire(startTouch); } finally { _reset(false); }
                 return;
             }
@@ -144,6 +181,7 @@ RS.gestures = RS.gestures || {};
 
         function _reset(notifyCancel) {
             if (raf) { cancelAnimationFrame(raf); raf = null; }
+            document.removeEventListener('visibilitychange', _onVisibilityChange);
             var hadStart = !!startT;
             startT = 0;
             firedStages = [];
@@ -151,6 +189,7 @@ RS.gestures = RS.gestures || {};
         }
 
         function _onTouchStart(e) {
+            _touchBegins(e);
             fired = false;
             moves = 0;
             startTouch = e.touches[0];
@@ -163,10 +202,8 @@ RS.gestures = RS.gestures || {};
             }
 
             startT = performance.now();
-            var shouldPreventDefault = (typeof preventDefaultOnStart === 'function')
-                ? preventDefaultOnStart(e, startTouch)
-                : !!preventDefaultOnStart;
-            if (shouldPreventDefault && e.cancelable) e.preventDefault();
+            // Only a press holds a document listener, so a row re-rendered without detach() is collectable.
+            document.addEventListener('visibilitychange', _onVisibilityChange);
             onStart(e);
             raf = requestAnimationFrame(_loop);
         }
@@ -188,26 +225,23 @@ RS.gestures = RS.gestures || {};
                 _reset(true);
                 return;
             }
-            if (dx * dx + dy * dy > moveCancelSq) _reset(true);
+            if (_pastSlop(dx, dy)) _reset(true);
         }
 
         function _onTouchCancel() { _reset(true); }
         function _onVisibilityChange() { if (document.hidden) _reset(true); }
 
-        var touchStartOpts = preventDefaultOnStart ? { passive: false } : { passive: true };
-        el.addEventListener('touchstart', _onTouchStart, touchStartOpts);
+        el.addEventListener('touchstart', _onTouchStart, { passive: true });
         el.addEventListener('touchend', _onTouchEnd);
         el.addEventListener('touchmove', _onTouchMove);
         el.addEventListener('touchcancel', _onTouchCancel);
-        document.addEventListener('visibilitychange', _onVisibilityChange);
 
         return function detach() {
             _reset(false);
-            el.removeEventListener('touchstart', _onTouchStart, touchStartOpts);
+            el.removeEventListener('touchstart', _onTouchStart, { passive: true });
             el.removeEventListener('touchend', _onTouchEnd);
             el.removeEventListener('touchmove', _onTouchMove);
             el.removeEventListener('touchcancel', _onTouchCancel);
-            document.removeEventListener('visibilitychange', _onVisibilityChange);
         };
     };
 
@@ -225,7 +259,6 @@ RS.gestures = RS.gestures || {};
         var edgeMargin = opts.edgeMargin || 0;
         // dwellMs: must remain still inside edgeZone for dwellMs before arming.
         var dwellMs = opts.dwellMs || 0;
-        var DWELL_MOVE_TOLERANCE = 6;
         var delegated = opts.delegated || null;
         var hapticAt = opts.hapticAt || {};
         var onProgress = opts.onProgress || function() {};
@@ -234,6 +267,7 @@ RS.gestures = RS.gestures || {};
 
         var startX = 0, startY = 0, startT = 0, tracking = false, gestureTarget = null;
         var dwellTimer = null, dwellArmed = false;
+        var token = {};
 
         function _passesEdgeGate(touch) {
             if (edgeZone > 0) {
@@ -261,6 +295,7 @@ RS.gestures = RS.gestures || {};
         }
 
         function _onTouchStart(e) {
+            _touchBegins(e);
             if (skipIf && skipIf(e)) return;
             var t = e.touches[0];
             if (!t) return;
@@ -294,14 +329,12 @@ RS.gestures = RS.gestures || {};
             if (!t) return;
             var dx = t.clientX - startX;
             var dy = t.clientY - startY;
-            // Movement beyond DWELL_MOVE_TOLERANCE before dwell fires aborts.
+            if (!_pastSlop(dx, dy)) return;
+            // Moving before the dwell fires aborts.
             if (dwellMs > 0 && !dwellArmed) {
-                if (Math.abs(dx) > DWELL_MOVE_TOLERANCE ||
-                    Math.abs(dy) > DWELL_MOVE_TOLERANCE) {
-                    tracking = false;
-                    _clearDwell();
-                    onCancel(dx, dy);
-                }
+                tracking = false;
+                _clearDwell();
+                onCancel(dx, dy);
                 return;
             }
             // Axis-lock: perpendicular drift > parallel = user is scrolling, abort.
@@ -330,7 +363,7 @@ RS.gestures = RS.gestures || {};
             var elapsed = Math.max(1, performance.now() - startT);
             var distance = _signedProgress(direction, dx, dy);
             var velocity = distance / elapsed;
-            if (dwellMs > 0 && !dwellArmed) {
+            if (G.touchTaken(token) || (dwellMs > 0 && !dwellArmed) || !_pastSlop(dx, dy)) {
                 onCancel(dx, dy);
                 return;
             }
@@ -374,6 +407,273 @@ RS.gestures = RS.gestures || {};
         };
     };
 
+    // The pop that attachBackSwipe and popPage share; one moves at a time.
+    var _popOwner = null;
+
+    // Absolute over the top page's box, whichever positioned ancestor holds it.
+    function _placeOver(el, rect) {
+        el.style.position = 'absolute';
+        var cb = el.offsetParent || document.body;
+        var cbRect = cb.getBoundingClientRect();
+        el.style.left = (rect.left - cbRect.left - (cb.clientLeft || 0) + (cb.scrollLeft || 0)) + 'px';
+        el.style.top = (rect.top - cbRect.top - (cb.clientTop || 0) + (cb.scrollTop || 0)) + 'px';
+        el.style.width = rect.width + 'px';
+        el.style.height = rect.height + 'px';
+    }
+
+    function _begin(tr) {
+        _popOwner = tr;
+        var top = tr.surface.top;
+        var host = top.parentElement;
+        var under = tr.surface.under && tr.surface.under.parentElement === host ? tr.surface.under : null;
+        var rect = top.getBoundingClientRect();
+        var cs = getComputedStyle(top);
+        tr.under = under;
+        tr.width = rect.width || window.innerWidth;
+        tr.reduced = _prefersReducedMotionNow();
+        tr.saved = { position: top.style.position, zIndex: top.style.zIndex };
+        top.classList.add('rs-pop-top');
+        if (cs.position === 'static') top.style.position = 'relative';
+        top.style.zIndex = String(Math.max(2, parseInt(cs.zIndex, 10) || 0));
+        top.style.transition = 'none';
+        if (under) {
+            under.classList.add('rs-pop-under');
+            under.style.transition = 'none';
+            _placeOver(under, rect);
+        }
+        tr.dim = document.createElement('div');
+        tr.dim.className = 'rs-pop-dim';
+        host.insertBefore(tr.dim, top);
+        _placeOver(tr.dim, rect);
+        // A tap's ripple started with the touch; the page no longer belongs to the tap.
+        Array.prototype.forEach.call(top.querySelectorAll('.ripple'), function(r) { r.remove(); });
+    }
+
+    function _move(tr, x) {
+        tr.offset = Math.max(0, Math.min(tr.width, x));
+        var left = 1 - tr.offset / tr.width;
+        tr.surface.top.style.transform = 'translate3d(' + tr.offset.toFixed(2) + 'px, 0, 0)';
+        if (tr.under && !tr.reduced) {
+            tr.under.style.transform = 'translate3d(' + (-G.BACK_SWIPE_PARALLAX * tr.width * left).toFixed(2) + 'px, 0, 0)';
+        }
+        tr.dim.style.opacity = (G.BACK_SWIPE_DIM * left).toFixed(4);
+    }
+
+    function _end(tr) {
+        var top = tr.surface.top;
+        top.classList.remove('rs-pop-top');
+        top.style.transform = '';
+        top.style.transition = '';
+        top.style.position = tr.saved.position;
+        top.style.zIndex = tr.saved.zIndex;
+        if (tr.under) {
+            tr.under.classList.remove('rs-pop-under');
+            ['transform', 'transition', 'position', 'left', 'top', 'width', 'height'].forEach(function(p) { tr.under.style[p] = ''; });
+        }
+        if (tr.dim.parentNode) tr.dim.parentNode.removeChild(tr.dim);
+        if (_popOwner === tr) _popOwner = null;
+    }
+
+    // Ease-out to rest that leaves at the release speed: longer for more of the width,
+    // shorter for a faster release; the curve's start slope is the speed over the average.
+    function _settleTiming(distance, speed, width) {
+        if (!(distance > 0.5)) return null;
+        var v = Math.max(0, speed);
+        var ms = G.BACK_SWIPE_SETTLE_MAX_MS * Math.sqrt(Math.min(1, distance / width));
+        if (v > 0) ms = Math.min(ms, 3 * distance / v);
+        ms = Math.round(Math.max(G.BACK_SWIPE_SETTLE_MIN_MS, ms));
+        var slope = Math.min(3, v * ms / distance);
+        return { ms: ms, easing: 'cubic-bezier(0.333, ' + (slope / 3).toFixed(3) + ', 0.3, 1)' };
+    }
+
+    function _release(tr, velocity, commit, haptic) {
+        var to = commit ? tr.width : 0;
+        var timing = tr.reduced ? null
+            : _settleTiming(Math.abs(to - tr.offset), commit ? velocity : -velocity, tr.width);
+        if (haptic) _hapticByName(haptic);
+        function done() {
+            if (_popOwner !== tr) return;
+            try { if (commit) tr.surface.commit(); } finally { _end(tr); }
+        }
+        if (!timing) { _move(tr, to); done(); return; }
+        var top = tr.surface.top;
+        // Flush style so the transition starts where the finger left the page.
+        getComputedStyle(top).transform;
+        var curve = timing.ms + 'ms ' + timing.easing;
+        top.style.transition = 'transform ' + curve;
+        if (tr.under) tr.under.style.transition = 'transform ' + curve;
+        tr.dim.style.transition = 'opacity ' + curve;
+        _move(tr, to);
+        // Settling, the page already belongs to where it goes: a new touch ends the pop at once, before
+        // WebKit hit-tests it, so the tab bar or a row under that touch takes it.
+        top.classList.add('rs-pop-settling');
+        var timer = setTimeout(finish, timing.ms + 80);
+        function finish(e) {
+            if (e && e.type === 'transitionend' && (e.target !== top || e.propertyName !== 'transform')) return;
+            clearTimeout(timer);
+            top.removeEventListener('transitionend', finish);
+            document.removeEventListener('touchstart', finish, true);
+            document.removeEventListener('pointerdown', finish, true);
+            top.classList.remove('rs-pop-settling');
+            done();
+        }
+        top.addEventListener('transitionend', finish);
+        document.addEventListener('touchstart', finish, true);
+        document.addEventListener('pointerdown', finish, true);
+    }
+
+    // popPage — the same pop without a finger (a Back button, the system Back): the page leaves from
+    // rest over the page beneath; Reduce Motion closes it at once. False while another pop moves.
+    G.popPage = function(surface) {
+        if (_popOwner || !surface || !surface.top || !surface.top.parentElement) return false;
+        var tr = { surface: surface };
+        _begin(tr);
+        _move(tr, 0);
+        _release(tr, 0, true);
+        return true;
+    };
+
+    // attachBackSwipe — the interactive pop, after iOS. A rightward pan from the leading edge,
+    // or from anywhere in the page, moves the page with the finger over the page beneath, which
+    // slides in with parallax under a fading dim; release finishes or cancels at the finger's speed.
+    // opts.resolve(event) -> { top, under, commit } for what Back would close now, or null.
+    // A touch that never passes the slop is a tap; once the pan claims it, nothing under the
+    // finger is pressed, clicked or held. opts.systemEdges: leave both edges to the system (Android).
+    G.attachBackSwipe = function(opts) {
+        opts = opts || {};
+        var resolve = opts.resolve || function() { return null; };
+        var hapticAt = opts.hapticAt || {};
+        var token = {};
+        var track = null;
+
+        function _now() { return performance.now(); }
+
+        // In landscape the strip widens to the safe area beside the notch.
+        function _edgeWidth() {
+            var inset = typeof safeAreaInsets === 'function' ? safeAreaInsets().left : 0;
+            return Math.max(G.BACK_SWIPE_EDGE_PX, inset);
+        }
+
+        function _rightward(dx, dy, degrees) {
+            return dx > 0 && Math.abs(dy) <= dx * Math.tan(degrees * Math.PI / 180);
+        }
+
+        // What needs the horizontal drag itself keeps it; a start at the edge pops regardless.
+        function _ownsHorizontalDrag(node, top) {
+            var sel = window.getSelection ? window.getSelection() : null;
+            if (sel && !sel.isCollapsed && sel.rangeCount && sel.getRangeAt(0).intersectsNode(node)) return true;
+            for (var n = node; n && n.nodeType === 1; n = n.parentElement) {
+                if (n.getAttribute('data-swipe-back') === 'off') return true;
+                var type = String(n.getAttribute('type') || '').toLowerCase();
+                if (n.tagName === 'INPUT' && type === 'range') return true;
+                var editable = n.tagName === 'TEXTAREA' || n.isContentEditable === true ||
+                    (n.tagName === 'INPUT' && /^(|text|search|email|url|tel|password|number)$/.test(type));
+                if (editable && n === document.activeElement) return true;
+                var cs = getComputedStyle(n);
+                if (cs.touchAction === 'none') return true;
+                if (/^(auto|scroll)$/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 1) return true;
+                if (n === top) break;
+            }
+            return false;
+        }
+
+        // Px/ms over the last moments of travel: what the finger was doing as it let go.
+        function _releaseVelocity(samples, now) {
+            var last = samples[samples.length - 1], from = samples[0];
+            for (var i = samples.length - 1; i >= 0; i--) {
+                if (now - samples[i].t >= G.BACK_SWIPE_VELOCITY_WINDOW_MS) { from = samples[i]; break; }
+            }
+            var dt = now - from.t;
+            return dt > 0 ? (last.x - from.x) / dt : 0;
+        }
+
+        function _cancelTracking() {
+            var tr = track;
+            track = null;
+            if (tr && tr.began) _release(tr, 0, false);
+        }
+
+        function _onTouchStart(e) {
+            _touchBegins(e);
+            if (track) _cancelTracking();
+            if (_popOwner || !e.touches || e.touches.length !== 1) return;
+            var t = e.touches[0];
+            if (opts.systemEdges && (t.clientX < G.BACK_SWIPE_SYSTEM_EDGE_PX ||
+                    t.clientX > window.innerWidth - G.BACK_SWIPE_SYSTEM_EDGE_PX)) return;
+            if (!resolve(e)) return;
+            track = { x0: t.clientX, y0: t.clientY, target: e.target, began: false };
+        }
+
+        function _onTouchMove(e) {
+            if (!track) return;
+            var t = e.touches && e.touches[0];
+            if (!t || e.touches.length !== 1) { _cancelTracking(); return; }
+            if (!track.began) {
+                var dx = t.clientX - track.x0, dy = t.clientY - track.y0;
+                if (G.touchTaken(token)) { track = null; return; }
+                if (!_pastSlop(dx, dy)) return;
+                var edge = track.x0 <= _edgeWidth();
+                var surface = _rightward(dx, dy, edge ? G.BACK_SWIPE_EDGE_ANGLE_DEG : G.BACK_SWIPE_CONTENT_ANGLE_DEG)
+                    ? resolve(e) : null;
+                if (!surface || !surface.top || !surface.top.contains(track.target) ||
+                        (!edge && _ownsHorizontalDrag(track.target, surface.top))) {
+                    track = null;
+                    return;
+                }
+                if (_popOwner) { track = null; return; }
+                G.claimTouch(token);
+                track.began = true;
+                track.surface = surface;
+                track.origin = t.clientX;
+                // Speed counts from here: a hold before the pan is not part of it.
+                track.samples = [];
+                _begin(track);
+            }
+            if (e.cancelable) e.preventDefault();
+            var now = _now();
+            track.samples.push({ x: t.clientX, t: now });
+            while (track.samples.length > 2 && now - track.samples[1].t > 2 * G.BACK_SWIPE_VELOCITY_WINDOW_MS) {
+                track.samples.shift();
+            }
+            _move(track, t.clientX - track.origin);
+        }
+
+        function _onTouchEnd(e) {
+            var tr = track;
+            track = null;
+            if (!tr || !tr.began) return;
+            if (e.cancelable) e.preventDefault();
+            _swallowNextClick();
+            var t = e.changedTouches && e.changedTouches[0];
+            var now = _now();
+            if (t) {
+                tr.samples.push({ x: t.clientX, t: now });
+                _move(tr, t.clientX - tr.origin);
+            }
+            var v = _releaseVelocity(tr.samples, now);
+            var commit = v >= G.BACK_SWIPE_FLICK_PX_MS ||
+                (v > -G.BACK_SWIPE_REVERSE_PX_MS && tr.offset > tr.width / 2);
+            _release(tr, v, commit, commit && hapticAt.commit);
+        }
+
+        function _onVisibility() { if (document.hidden) _cancelTracking(); }
+
+        document.addEventListener('touchstart', _onTouchStart, { passive: true });
+        document.addEventListener('touchmove', _onTouchMove, { passive: false });
+        document.addEventListener('touchend', _onTouchEnd, { passive: false });
+        document.addEventListener('touchcancel', _cancelTracking, { passive: true });
+        document.addEventListener('visibilitychange', _onVisibility);
+
+        return function detach() {
+            track = null;
+            document.removeEventListener('touchstart', _onTouchStart);
+            document.removeEventListener('touchmove', _onTouchMove);
+            document.removeEventListener('touchend', _onTouchEnd);
+            document.removeEventListener('touchcancel', _cancelTracking);
+            document.removeEventListener('visibilitychange', _onVisibility);
+        };
+    };
+
     // Shared drag-dismiss behavior for sheets and modals. Keeps threshold,
     // rubber-band, scroll-blocking, and haptic behavior in one place.
     // Past the threshold the sheet carries on from the release point to off-screen, onCommit runs
@@ -413,7 +713,6 @@ RS.gestures = RS.gestures || {};
         var startX = 0, startY = 0, currentDelta = 0, tracking = false, dragging = false, startT = 0;
         var scrollOwner = null, scrollLocked = false;
         var exiting = false, settleSeq = 0, moves = [];
-        var DRAG_ACTIVATE_PX = 4;
         var VELOCITY_WINDOW_MS = 80;
         var exitMinMs = G.DRAG_DISMISS_EXIT_MIN_MS || 140;
         var exitMaxMs = G.DRAG_DISMISS_EXIT_MAX_MS || 260;
@@ -627,7 +926,7 @@ RS.gestures = RS.gestures || {};
 
             if (!dragging) {
                 if (scrollLocked) return;
-                if (Math.abs(delta) < DRAG_ACTIVATE_PX) return;
+                if (Math.abs(delta) < G.TAP_SLOP_PX) return;
 
                 // Upward/leftward movement belongs to content scrolling. Once
                 // a gesture is classified that way, never convert the same
@@ -751,7 +1050,7 @@ RS.gestures = RS.gestures || {};
         el.appendChild(indicator);
         var arrowSvg = indicator.querySelector('.ptr-arrow svg');
 
-        var startY = 0, pulling = false, refreshing = false;
+        var startX = 0, startY = 0, pulling = false, refreshing = false, ptrToken = {};
         // All in-flight setTimeouts are tracked so `_reset()` can cancel them
         // atomically. Without this, a stale `setTimeout` fires after reset
         // and re-pollutes the indicator state.
@@ -793,9 +1092,11 @@ RS.gestures = RS.gestures || {};
         }
 
         function _onTouchStart(e) {
+            _touchBegins(e);
             if (skipIf && skipIf(e)) return;
             if (refreshing) return;
             if (_scroller().scrollTop > 0) return;
+            startX = e.touches[0].clientX;
             startY = e.touches[0].clientY;
             pulling = true;
         }
@@ -803,9 +1104,20 @@ RS.gestures = RS.gestures || {};
         function _onTouchMove(e) {
             if (!pulling || refreshing) return;
             var dy = e.touches[0].clientY - startY;
-            if (dy < 0) { pulling = false; indicator.classList.remove('dragging'); return; }
-            // Past 10px, preventDefault so the page doesn't scroll out from under us.
-            if (dy > 10) e.preventDefault();
+            if (!indicator.classList.contains('dragging')) {
+                if (!_pastSlop(e.touches[0].clientX - startX, dy)) return;
+                // Past the slop, only a pull down is a pull.
+                if (dy < Math.abs(e.touches[0].clientX - startX)) dy = -1;
+            }
+            if (dy < 0 || G.touchTaken(ptrToken)) {
+                pulling = false;
+                indicator.classList.remove('dragging');
+                indicator.style.top = '';
+                return;
+            }
+            // Past the slop the pull owns the touch, so the page doesn't scroll out from under us.
+            e.preventDefault();
+            G.claimTouch(ptrToken);
             var damped = dy > refreshDistance
                 ? refreshDistance + (dy - refreshDistance) / rubberBandFactor
                 : dy;

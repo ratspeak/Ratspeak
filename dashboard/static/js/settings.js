@@ -5,12 +5,12 @@ function openSettings() {
     initHapticsToggle();
     initHideKnownSpamPeersToggle();
     initPaperMessagesToggle();
-    initChannelHostingToggle();
-    initActivityIdentityProtectionToggle();
-    initDeveloperModeToggle();
     initWindowDecorationsToggle();
     initTrayIconToggle();
     initCloseButtonToggle();
+    initLoginItemToggle();
+    initFirstRunSettings();
+    renderSettingsNetStatus();
     syncSettingsIdentityActions();
     renderSettingsVersion();
 }
@@ -19,23 +19,16 @@ var _settingsVersionLabel = '';
 var _settingsVersionLine = '';
 var _settingsVersionValue = '';
 var _settingsUpdateCheckInFlight = false;
-var _settingsDeveloperModeBound = false;
-var _settingsDeveloperModeStorageKey = 'ratspeak-developer-mode-enabled';
-var _settingsDeveloperModeEnabled = readDeveloperModePreference();
-var _settingsChannelHostingBound = false;
-var _settingsChannelHostingBusy = false;
+var _settingsDeveloperModeEnabled = false;
 var _settingsChannelHostingEnabled = false;
-var _settingsChannelHostingRequested = null;
-var _settingsChannelHostingSupported = null;
-var _settingsActivityIdentityProtectionBound = false;
-var _settingsActivityIdentityProtectionBusy = false;
-var _settingsActivityIdentityProtectionEnabled = true;
 var _settingsHideKnownSpamPeersBound = false;
 var _settingsHideKnownSpamPeersBusy = false;
 var _settingsHideKnownSpamPeersEnabled = true;
 var RATSPEAK_RELEASE_LATEST_URL = 'https://api.github.com/repos/ratspeak/Ratspeak/releases/latest';
 var RATSPEAK_RELEASES_URL = 'https://github.com/ratspeak/Ratspeak/releases';
-var RATSPEAK_TESTFLIGHT_URL = 'https://testflight.apple.com/join/AzzW4Jg6';
+// Ratspeak Core releases from its own repository, each tagged v<version>.
+var RATSPEAK_CORE_RELEASE_LATEST_URL = 'https://api.github.com/repos/ratspeak/ratspeak-core/releases/latest';
+var RATSPEAK_CORE_TAG_RE = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 var RATSPEAK_RELEASE_TAG_RE = /^v?\d+(\.\d+){1,3}[0-9A-Za-z.-]*$/;
 
 window.ratspeakChannelHostingEnabled = function() {
@@ -82,145 +75,19 @@ function _settingsBindSeg(group, onPick) {
     });
 }
 
-function syncChannelHostingToggleState() {
-    var toggle = document.getElementById('settings-channel-hosting-toggle');
-    var desc = document.getElementById('settings-channel-hosting-desc');
-    var displayedEnabled = _settingsChannelHostingRequested === null
-        ? _settingsChannelHostingEnabled
-        : _settingsChannelHostingRequested;
-    if (document.documentElement) {
-        document.documentElement.dataset.channelHosting = displayedEnabled ? 'on' : 'off';
-    }
-    _settingsSyncSwitch(toggle, displayedEnabled, _settingsChannelHostingBusy,
-        _settingsChannelHostingSupported === false && !displayedEnabled);
-    if (desc) {
-        if (_settingsChannelHostingBusy) {
-            desc.textContent = _settingsChannelHostingRequested
-                ? 'Turning on channel hosting…'
-                : 'Stopping your hub…';
-        } else {
-            desc.textContent = _settingsChannelHostingSupported === false
-                ? 'Channel hosting is available in the desktop app.'
-                : 'Lets this device host channels.';
-        }
-    }
-}
-
-function adoptChannelHostingFromBackend(enabled, supported) {
+// Ratspeak Core owns the hosting preference. Mirroring it keeps the
+// Channels hosting card visible only while hosting is turned on there.
+function adoptChannelHostingFromBackend(enabled) {
     _settingsChannelHostingEnabled = !!enabled;
-    if (supported !== undefined) _settingsChannelHostingSupported = !!supported;
+    if (document.documentElement) {
+        document.documentElement.dataset.channelHosting = _settingsChannelHostingEnabled ? 'on' : 'off';
+    }
+    var value = document.getElementById('settings-channel-hosting-value');
+    if (value) value.textContent = _settingsChannelHostingEnabled ? 'On' : 'Off';
     if (typeof channelHubOverview !== 'undefined' && channelHubOverview) {
         channelHubOverview.hosting_enabled = _settingsChannelHostingEnabled;
     }
-    syncChannelHostingToggleState();
     if (typeof channelHubRenderHome === 'function') channelHubRenderHome(channelHubOverview);
-}
-
-function setChannelHostingEnabled(enabled) {
-    if (_settingsChannelHostingBusy) return;
-    if (enabled && _settingsChannelHostingSupported === false) return;
-    _settingsChannelHostingRequested = !!enabled;
-    _settingsChannelHostingBusy = true;
-    syncChannelHostingToggleState();
-
-    RS.invoke('set_channel_hosting_enabled', { enabled: !!enabled }).then(function(overview) {
-        if (overview && typeof _channelHubApplyOverview === 'function') {
-            _channelHubApplyOverview(overview);
-        }
-        adoptChannelHostingFromBackend(
-            overview && overview.hosting_enabled !== undefined
-                ? overview.hosting_enabled
-                : enabled,
-            overview ? overview.supported : undefined
-        );
-    }).catch(function(error) {
-        if (typeof showToast === 'function') {
-            showToast((error && error.message) || 'Could not update channel hosting', 'toast-error', 3200);
-        }
-        return Promise.all([
-            RS.invoke('api_app_settings').then(applyAppSettingsPayload).catch(function() {}),
-            RS.invoke('api_channel_hub').then(function(overview) {
-                if (!overview) return;
-                if (typeof _channelHubApplyOverview === 'function') {
-                    _channelHubApplyOverview(overview);
-                }
-                adoptChannelHostingFromBackend(overview.hosting_enabled, overview.supported);
-            }).catch(function() {})
-        ]);
-    }).then(function() {
-        _settingsChannelHostingRequested = null;
-        _settingsChannelHostingBusy = false;
-        syncChannelHostingToggleState();
-    });
-}
-
-function initChannelHostingToggle() {
-    var toggle = document.getElementById('settings-channel-hosting-toggle');
-    if (!toggle) return;
-    syncChannelHostingToggleState();
-    if (!_settingsChannelHostingBound) {
-        _settingsChannelHostingBound = true;
-        toggle.addEventListener('change', function() {
-            setChannelHostingEnabled(!!toggle.checked);
-        });
-    }
-    if (typeof channelHubLoad === 'function') {
-        channelHubLoad(false).then(function(overview) {
-            if (!overview) return;
-            adoptChannelHostingFromBackend(overview.hosting_enabled, overview.supported);
-        }).catch(function() {});
-    }
-}
-
-function syncActivityIdentityProtectionToggleState() {
-    _settingsSyncSwitch(document.getElementById('settings-activity-identity-protection-toggle'),
-        _settingsActivityIdentityProtectionEnabled, _settingsActivityIdentityProtectionBusy);
-}
-
-function adoptActivityIdentityProtectionFromBackend(enabled) {
-    _settingsActivityIdentityProtectionEnabled = enabled !== false;
-    syncActivityIdentityProtectionToggleState();
-    if (RS.activityIdentityProtection && typeof RS.activityIdentityProtection.set === 'function') {
-        RS.activityIdentityProtection.set(_settingsActivityIdentityProtectionEnabled);
-    }
-}
-
-function saveActivityIdentityProtectionEnabled(enabled) {
-    if (_settingsActivityIdentityProtectionBusy) return;
-    var previous = _settingsActivityIdentityProtectionEnabled;
-    _settingsActivityIdentityProtectionEnabled = !!enabled;
-    _settingsActivityIdentityProtectionBusy = true;
-    syncActivityIdentityProtectionToggleState();
-    if (RS.activityIdentityProtection && typeof RS.activityIdentityProtection.set === 'function') {
-        RS.activityIdentityProtection.set(_settingsActivityIdentityProtectionEnabled);
-    }
-    RS.invoke('set_activity_identity_protection', { enabled: _settingsActivityIdentityProtectionEnabled })
-        .then(function(result) {
-            adoptActivityIdentityProtectionFromBackend(
-                result && result.enabled !== undefined ? result.enabled : enabled
-            );
-        })
-        .catch(function(error) {
-            adoptActivityIdentityProtectionFromBackend(previous);
-            if (typeof showToast === 'function') {
-                showToast((error && error.message) || 'Could not update Activity privacy', 'toast-error', 4000);
-            }
-        })
-        .then(function() {
-            _settingsActivityIdentityProtectionBusy = false;
-            syncActivityIdentityProtectionToggleState();
-        });
-}
-
-function initActivityIdentityProtectionToggle() {
-    var toggle = document.getElementById('settings-activity-identity-protection-toggle');
-    if (!toggle) return;
-    syncActivityIdentityProtectionToggleState();
-    if (_settingsActivityIdentityProtectionBound) return;
-    _settingsActivityIdentityProtectionBound = true;
-    toggle.addEventListener('change', function() {
-        saveActivityIdentityProtectionEnabled(!!toggle.checked);
-    });
 }
 
 function syncHideKnownSpamPeersToggleState() {
@@ -340,30 +207,132 @@ window.ratspeakPaperMessagesEnabled = function() {
     return !!_settingsPaperMessagesEnabled;
 };
 
-// Shut down: every network service stops and Ratspeak closes. iOS suspends apps itself
-// and can't close one, so it has no such action.
+// Stopping. The desktop's Quit Ratspeak closes this app and leaves Ratspeak
+// Network running, with turning it off as a second choice; a phone has no tray,
+// so its Shut down turns the network off too. iOS suspends apps itself and
+// can't close one; a browser has no app to close.
+function settingsStopKind() {
+    if ((typeof isIOS === 'function' && isIOS()) || !!(RS.isWeb && RS.isWeb())) return null;
+    return window.__RATSPEAK_DESKTOP__ ? 'quit' : 'shut-down';
+}
+
 function initShutDownAction() {
+    var kind = settingsStopKind();
     document.querySelectorAll('[data-settings-action="shut-down"]').forEach(function(button) {
         if (button._shutDownBound) return;
         button._shutDownBound = true;
         var row = button.closest('.settings-shut-down-group') || button;
-        if (typeof isIOS === 'function' && isIOS()) { row.hidden = true; return; }
-        button.addEventListener('click', confirmShutDown);
+        if (!kind) { row.hidden = true; return; }
+        if (kind === 'shut-down') {
+            var nav = button.querySelector('.lbl');
+            if (nav) nav.innerHTML = 'Shut down<small>Turns off Ratspeak Core too</small>';
+            var label = button.querySelector('.ui-prop-label');
+            if (label) label.textContent = 'Shut down';
+        }
+        button.addEventListener('click', kind === 'quit' ? confirmQuit : confirmShutDown);
+    });
+}
+
+// "A", "A and B", "A, B, and C".
+function settingsListNames(names) {
+    if (names.length < 3) return names.join(' and ');
+    return names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1];
+}
+
+// The other apps connected to Ratspeak Core now, as the host names them:
+// never this app, Ratspeak Core itself, or the CLI. An older host leaves
+// out `attached`, and lists only connected apps.
+function settingsOtherAppNames() {
+    return Promise.resolve(RS.invoke('host_clients')).then(function(clients) {
+        var names = [];
+        (Array.isArray(clients) ? clients : []).forEach(function(client) {
+            if (!client || client.attached === false) return;
+            if (client.kind === 'messenger' || client.kind === 'network_app' || client.kind === 'cli') return;
+            var name = typeof client.name === 'string' ? client.name.trim() : '';
+            if (name && names.indexOf(name) === -1) names.push(name);
+        });
+        return names;
+    }, function() { return []; });
+}
+
+// One dialog for both: each action is busy while it runs, and a failure keeps it open.
+function _settingsStopDialog(opts) {
+    var busy = false;
+    var built = RS.kit.dialog({
+        title: opts.title,
+        size: opts.size,
+        closeButton: false,
+        body: opts.paragraphs.map(function(text) { return '<p>' + escapeHtml(text) + '</p>'; }).join(''),
+        // The first action is the default: focused, and last in the foot.
+        foot: '<button type="button" class="ui-btn ui-btn--quiet ui-desk-only" data-ui-close>Cancel</button>' +
+            opts.actions.map(function(action, index) {
+                return '<button type="button" class="ui-btn ' + action.cls + '" data-stop-action="' + index + '">' + escapeHtml(action.label) + '</button>';
+            }).reverse().join(''),
+        focus: '[data-stop-action="0"]',
+        canClose: function() { return !busy; }
+    });
+    var buttons = Array.prototype.slice.call(built.dialog.querySelectorAll('[data-stop-action], [data-ui-close]'));
+    opts.actions.forEach(function(action, index) {
+        var button = built.q('[data-stop-action="' + index + '"]');
+        button.addEventListener('click', function() {
+            if (busy) return;
+            busy = true;
+            buttons.forEach(function(b) { b.disabled = true; });
+            button.setAttribute('aria-busy', 'true');
+            button.innerHTML = '<span class="ui-spin" aria-hidden="true"></span>' + escapeHtml(action.busy);
+            Promise.resolve(action.run()).then(function() {
+                busy = false;
+                built.close(action.label);
+            }, function(error) {
+                busy = false;
+                buttons.forEach(function(b) { b.disabled = false; });
+                button.removeAttribute('aria-busy');
+                button.textContent = action.label;
+                showToast((error && error.message) || action.failed, 'toast-error', 5000);
+            });
+        });
+    });
+    return built;
+}
+
+function confirmQuit() {
+    return settingsOtherAppNames().then(function(names) {
+        var paragraphs = ['Ratspeak Core keeps running, so messages still arrive. You won’t get alerts until you open Ratspeak again.'];
+        if (names.length) paragraphs.push('Turning off Ratspeak Core also takes ' + settingsListNames(names) + ' offline.');
+        return _settingsStopDialog({
+            title: 'Quit Ratspeak?',
+            size: 'md',
+            paragraphs: paragraphs,
+            actions: [
+                { label: 'Quit Ratspeak', busy: 'Quitting…', cls: 'ui-btn--primary', failed: 'Could not quit',
+                    run: function() { return RS.invoke('quit_app'); } },
+                { label: 'Also turn off Ratspeak Core', busy: 'Turning off…', cls: 'ui-btn--danger', failed: 'Could not turn off Ratspeak Core',
+                    run: function() { return RS.invoke('shut_down_app'); } }
+            ]
+        });
     });
 }
 
 function confirmShutDown() {
-    rsConfirm({
-        title: 'Shut down Ratspeak?',
-        message: 'This stops all network and Ratspeak services, and will close the app.',
-        confirmText: 'Shut down'
-    }).then(function(ok) {
-        if (!ok) return;
-        RS.invoke('shut_down_app').catch(function(error) {
-            showToast((error && error.message) || 'Could not shut down', 'toast-error', 4000);
+    return settingsOtherAppNames().then(function(names) {
+        var paragraphs = ['Ratspeak closes and Ratspeak Core turns off. Messages wait until you open Ratspeak again.'];
+        if (names.length) paragraphs.push(settingsListNames(names) + (names.length === 1 ? ' goes' : ' go') + ' offline too.');
+        return _settingsStopDialog({
+            title: 'Shut down Ratspeak?',
+            paragraphs: paragraphs,
+            actions: [
+                { label: 'Shut down', busy: 'Shutting down…', cls: 'ui-btn--danger ui-btn--primary', failed: 'Could not shut down',
+                    run: function() { return RS.invoke('shut_down_app'); } }
+            ]
         });
     });
 }
+
+// App UI state the host keeps (set_ui_state); each screen takes the keys it owns.
+var _uiStateListeners = RS.uiStateListeners = RS.uiStateListeners || [];
+RS.adoptUiState = function(data) {
+    _uiStateListeners.forEach(function(fn) { try { fn(data || {}); } catch (_) {} });
+};
 
 // Message titles: the composer's Title line, kept with the app's other UI state.
 var _settingsMessageTitlesBound = false;
@@ -385,65 +354,19 @@ function initMessageTitlesToggle() {
     });
 }
 
-function readDeveloperModePreference() {
-    try {
-        return window.localStorage.getItem(_settingsDeveloperModeStorageKey) === 'true';
-    } catch (e) {
-        return false;
-    }
-}
-
-function persistDeveloperModePreference(enabled) {
-    try {
-        window.localStorage.setItem(_settingsDeveloperModeStorageKey, enabled ? 'true' : 'false');
-    } catch (e) {}
-}
-
-function notifyDeveloperModeChanged() {
+// Developer mode is set in Ratspeak Core; toasts and connection details read it here.
+function adoptDeveloperModeFromBackend(enabled) {
+    enabled = !!enabled;
+    if (enabled === _settingsDeveloperModeEnabled) return;
+    _settingsDeveloperModeEnabled = enabled;
     window.dispatchEvent(new CustomEvent('ratspeak-developer-mode-changed', {
         detail: { enabled: _settingsDeveloperModeEnabled }
     }));
 }
 
-function setDeveloperModeEnabled(enabled) {
-    _settingsDeveloperModeEnabled = !!enabled;
-    persistDeveloperModePreference(_settingsDeveloperModeEnabled);
-    syncDeveloperModeToggleState();
-    notifyDeveloperModeChanged();
-    // SQLite is the durable store; localStorage is only a boot-time cache
-    // (WKWebView drops custom-scheme localStorage on macOS/iOS).
-    RS.invoke('set_developer_mode', { enabled: _settingsDeveloperModeEnabled }).catch(function() {});
-}
-
-// Backend value wins over the localStorage cache at boot; no write-back.
-function adoptDeveloperModeFromBackend(enabled) {
-    enabled = !!enabled;
-    if (enabled === _settingsDeveloperModeEnabled) return;
-    _settingsDeveloperModeEnabled = enabled;
-    persistDeveloperModePreference(enabled);
-    syncDeveloperModeToggleState();
-    notifyDeveloperModeChanged();
-}
-
 window.ratspeakDeveloperModeEnabled = function() {
     return !!_settingsDeveloperModeEnabled;
 };
-
-function syncDeveloperModeToggleState() {
-    var toggle = document.getElementById('settings-developer-mode-toggle');
-    if (toggle) toggle.checked = _settingsDeveloperModeEnabled;
-}
-
-function initDeveloperModeToggle() {
-    var toggle = document.getElementById('settings-developer-mode-toggle');
-    if (!toggle) return;
-    syncDeveloperModeToggleState();
-    if (_settingsDeveloperModeBound) return;
-    _settingsDeveloperModeBound = true;
-    toggle.addEventListener('change', function() {
-        setDeveloperModeEnabled(!!toggle.checked);
-    });
-}
 
 var _settingsWindowDecorationsBound = false;
 var _settingsWindowDecorationsMode = 'auto';
@@ -462,7 +385,7 @@ function syncSettingsWindowBlock() {
     var close = closeButtonRowApplies();
     var notice = document.getElementById('settings-window-decorations-notice');
     if (notice) notice.hidden = !decorations;
-    block.hidden = !(decorations || close);
+    block.hidden = !(decorations || close || _settingsTrayIconAvailable);
 }
 
 function syncWindowDecorationsToggleState() {
@@ -500,33 +423,39 @@ function initWindowDecorationsToggle() {
     _settingsBindSeg(document.getElementById('settings-window-decorations-seg'), setWindowDecorationsMode);
 }
 
-// Linux: the tray icon, shown or hidden at once. Without it, closing the window quits.
+// Linux: the tray icon, shown or hidden at once. Without it, closing the window
+// quits. It is this window's own icon, so the window answers for it.
 var _settingsTrayIconShown = true;
+var _settingsTrayIconAvailable = false;
 var _settingsTrayIconBound = false;
 
 function syncTrayIconToggleState() {
     var toggle = document.getElementById('settings-tray-icon-toggle');
+    var group = document.getElementById('settings-tray-icon-group');
     if (toggle) toggle.checked = _settingsTrayIconShown;
+    if (group) group.hidden = !_settingsTrayIconAvailable;
+    syncSettingsWindowBlock();
 }
 
-function adoptTrayIconFromBackend(shown) {
-    _settingsTrayIconShown = shown !== false;
+function adoptTrayIconState(reply) {
+    _settingsTrayIconAvailable = !!(reply && reply.available);
+    _settingsTrayIconShown = !(reply && reply.shown === false);
     syncTrayIconToggleState();
 }
 
 function initTrayIconToggle() {
-    var group = document.getElementById('settings-tray-icon-group');
     var toggle = document.getElementById('settings-tray-icon-toggle');
     syncSettingsWindowBlock();
-    if (!group || !toggle || !windowDecorationsRowApplies()) return;
-    group.hidden = false;
-    syncTrayIconToggleState();
+    if (!toggle || !window.__RATSPEAK_DESKTOP__) return;
+    RS.invoke('tray_icon_state').then(adoptTrayIconState).catch(function() {});
     if (_settingsTrayIconBound) return;
     _settingsTrayIconBound = true;
     toggle.addEventListener('change', function() {
         var previous = _settingsTrayIconShown;
         _settingsTrayIconShown = !!toggle.checked;
-        RS.invoke('set_tray_icon', { shown: _settingsTrayIconShown }).catch(function(error) {
+        RS.invoke('set_tray_icon', { shown: _settingsTrayIconShown }).then(function(reply) {
+            if (reply && typeof reply === 'object') adoptTrayIconState(reply);
+        }).catch(function(error) {
             _settingsTrayIconShown = previous;
             syncTrayIconToggleState();
             showToast((error && error.message) || 'Could not change the tray icon', 'toast-error', 4000);
@@ -539,6 +468,7 @@ var _settingsCloseButtonAction = 'ask';
 var _CLOSE_BUTTON_ACTIONS = ['ask', 'tray', 'quit'];
 
 // Windows only: the tray menu always quits, so only the close button needs a choice.
+// This window keeps the choice itself, so it holds while Ratspeak Core is stopped.
 function closeButtonRowApplies() {
     return !!window.__RATSPEAK_DESKTOP__ && /windows/i.test(navigator.userAgent);
 }
@@ -571,38 +501,193 @@ function initCloseButtonToggle() {
     if (!row || !closeButtonRowApplies()) return;
     row.hidden = false;
     syncCloseButtonToggleState();
+    RS.invoke('close_button_action').then(function(result) {
+        adoptCloseButtonActionFromBackend(result && result.close_button_action);
+    }).catch(function() {});
     if (_settingsCloseButtonBound) return;
     _settingsCloseButtonBound = true;
     _settingsBindSeg(document.getElementById('settings-close-button-seg'), setCloseButtonAction);
+}
+
+// Starting up shows when one of its rows applies on this device.
+var _settingsStartRows = { login: false, autostart: false };
+
+function syncSettingsStartBlock() {
+    var block = document.getElementById('settings-start-block');
+    if (block) block.hidden = !(_settingsStartRows.login || _settingsStartRows.autostart);
+}
+
+var LOGIN_ITEM_STATES = ['on', 'off', 'approval', 'move', 'unsupported'];
+var _settingsLoginItem = 'unsupported';
+var _settingsLoginItemBusy = false;
+var _settingsLoginItemBound = false;
+
+// The app's own shell answers from the system; `approval` and `move` are the
+// cases the switch cannot change from here.
+function loginItemModel(state) {
+    var known = LOGIN_ITEM_STATES.indexOf(state) !== -1 ? state : 'unsupported';
+    var description = 'Starts Ratspeak in the background when you sign in, so messages and calls arrive without opening it.';
+    if (known === 'approval') {
+        description = 'Turned off in System Settings. Allow Ratspeak in Login Items to start it at login.';
+    } else if (known === 'move') {
+        description = 'Move Ratspeak to your Applications folder to start it at login.';
+    }
+    return {
+        hidden: known === 'unsupported',
+        checked: known === 'on',
+        locked: known === 'approval' || known === 'move',
+        openSettings: known === 'approval',
+        description: description
+    };
+}
+
+function renderLoginItem() {
+    var model = loginItemModel(_settingsLoginItem);
+    _settingsStartRows.login = !model.hidden;
+    syncSettingsStartBlock();
+    var row = document.getElementById('settings-row-login-item');
+    var toggle = document.getElementById('settings-login-item-toggle');
+    var desc = document.getElementById('settings-login-item-desc');
+    var open = document.getElementById('settings-login-item-open');
+    if (row) row.hidden = model.hidden;
+    if (toggle) {
+        toggle.checked = model.checked;
+        toggle.disabled = model.locked || _settingsLoginItemBusy;
+    }
+    if (desc) desc.textContent = model.description;
+    if (open) open.hidden = !model.openSettings;
+}
+
+function adoptLoginItem(reply) {
+    _settingsLoginItem = reply && typeof reply.state === 'string' ? reply.state : 'unsupported';
+    renderLoginItem();
+}
+
+function refreshLoginItem() {
+    if (_settingsLoginItemBusy) return Promise.resolve();
+    return RS.invoke('login_item_state').then(adoptLoginItem).catch(function() {});
+}
+
+function saveLoginItem(enabled) {
+    if (_settingsLoginItemBusy) return Promise.resolve();
+    var previous = _settingsLoginItem;
+    _settingsLoginItem = enabled ? 'on' : 'off';
+    _settingsLoginItemBusy = true;
+    renderLoginItem();
+    return RS.invoke('set_login_item', { enabled: !!enabled }).then(adoptLoginItem, function(error) {
+        _settingsLoginItem = previous;
+        showToast((error && error.message) || 'Could not change Start at login', 'toast-error', 4000);
+        return RS.invoke('login_item_state').then(adoptLoginItem).catch(function() {});
+    }).then(function() {
+        _settingsLoginItemBusy = false;
+        renderLoginItem();
+    });
+}
+
+function initLoginItemToggle() {
+    var toggle = document.getElementById('settings-login-item-toggle');
+    var open = document.getElementById('settings-login-item-open');
+    if (!toggle || !open) return;
+    refreshLoginItem();
+    if (_settingsLoginItemBound) return;
+    _settingsLoginItemBound = true;
+    toggle.addEventListener('change', function() {
+        saveLoginItem(toggle.checked);
+    });
+    open.addEventListener('click', function() {
+        RS.invoke('open_login_items').catch(function(error) {
+            showToast((error && error.message) || 'Could not open Login Items', 'toast-error', 4000);
+        });
+    });
+    // System Settings may have changed it while this window was in the background.
+    window.addEventListener('focus', refreshLoginItem);
+}
+
+// Settings › Start Ratspeak Core automatically: this window's own
+// choice, desktop only, for the default profile.
+var _settingsNetworkAutostartBound = false;
+
+function adoptNetworkAutostart(reply) {
+    var row = document.getElementById('settings-row-network-autostart');
+    var toggle = document.getElementById('settings-network-autostart-toggle');
+    if (row) row.hidden = !(reply && reply.available);
+    _settingsStartRows.autostart = !!(reply && reply.available);
+    syncSettingsStartBlock();
+    if (toggle && reply) toggle.checked = reply.enabled !== false;
+}
+
+function initNetworkAutostartToggle() {
+    var toggle = document.getElementById('settings-network-autostart-toggle');
+    if (!toggle || !window.__RATSPEAK_DESKTOP__) return;
+    RS.invoke('network_autostart_state').then(adoptNetworkAutostart).catch(function() {});
+    if (_settingsNetworkAutostartBound) return;
+    _settingsNetworkAutostartBound = true;
+    toggle.addEventListener('change', function() {
+        var enabled = toggle.checked;
+        toggle.disabled = true;
+        RS.invoke('set_network_autostart', { enabled: enabled }).then(adoptNetworkAutostart, function() {
+            toggle.checked = !enabled;
+            showToast('Couldn’t change this setting. Try again.', 'toast-error', 4000);
+        }).then(function() { toggle.disabled = false; });
+    });
+}
+
+var _settingsWelcomeTourBound = false;
+
+function initFirstRunSettings() {
+    initNetworkAutostartToggle();
+    // A browser has no Ratspeak Core to tour.
+    var help = document.getElementById('settings-help-block');
+    if (help && RS.isWeb && RS.isWeb()) help.hidden = true;
+    var tour = document.getElementById('settings-welcome-tour');
+    if (!tour || _settingsWelcomeTourBound) return;
+    _settingsWelcomeTourBound = true;
+    tour.addEventListener('click', function() {
+        if (RS.welcome && RS.welcome.replay) RS.welcome.replay();
+    });
 }
 
 // About: the version, and one update row. By default the row says when Ratspeak
 // last checked; after a check it shows only the result until About is left.
 var _settingsUpdateState = 'idle';
 var _settingsUpdateRelease = null;
+var _settingsHostVersion = '';
+var _settingsNetworkRelease = null;
 var _settingsUpdateReason = '';
 var _settingsLastChecked = 0;
 
 function renderSettingsVersion() {
     var versionEl = document.getElementById('settings-about-version');
-    if (_settingsVersionLabel) {
-        if (versionEl) versionEl.textContent = _settingsVersionLine;
-        renderSettingsUpdateRow();
-        return;
-    }
     renderSettingsUpdateRow();
-    RS.invoke('api_version').then(function(data) {
-        var name = (data && data.name) || 'Ratspeak';
-        var version = (data && data.version) || '';
-        if (!version) return;
-        _settingsVersionValue = version;
-        _settingsVersionLabel = name + ' ' + version;
-        // The protocol releases the bundled stack follows, once the backend reports them.
-        _settingsVersionLine = ['Version ' + version, data.reticulum ? 'Reticulum ' + data.reticulum : '', data.lxmf ? 'LXMF ' + data.lxmf : '']
-            .filter(Boolean).join(' · ');
-        if (versionEl) versionEl.textContent = _settingsVersionLine;
+    // The host is read every time: it can restart into another version.
+    var own = _settingsVersionValue
+        ? Promise.resolve(null)
+        : RS.invoke('app_info').then(function(data) {
+            var version = (data && data.version) || '';
+            if (!version) return;
+            _settingsVersionValue = version;
+            _settingsVersionLabel = ((data && data.name) || 'Ratspeak') + ' ' + version;
+        });
+    var host = RS.invoke('api_version').catch(function() { return null; });
+    Promise.all([own, host]).then(function(results) {
+        var data = results[1] || {};
+        var hostVersion = data.version ? String(data.version) : '';
+        _settingsHostVersion = hostVersion;
+        renderSettingsNetworkUpdate();
+        _settingsVersionLine = [
+            _settingsVersionValue ? 'Version ' + _settingsVersionValue : '',
+            _settingsHostVersionNote(hostVersion),
+            data.reticulum ? 'Reticulum ' + data.reticulum : '',
+            data.lxmf ? 'LXMF ' + data.lxmf : ''
+        ].filter(Boolean).join(' · ');
+        if (versionEl && _settingsVersionLine) versionEl.textContent = _settingsVersionLine;
         renderSettingsUpdateRow();
     }).catch(function() {});
+}
+
+// Ratspeak Core has its own version, so it is always shown beside this app's.
+function _settingsHostVersionNote(hostVersion) {
+    return hostVersion ? 'Ratspeak Core v.' + hostVersion : '';
 }
 
 function _settingsLastCheckedText() {
@@ -611,10 +696,19 @@ function _settingsLastCheckedText() {
     return 'Last checked: ' + full;
 }
 
+// Only computers check: phones and tablets update from their store, or by hand from a download.
+function _settingsUpdatesOffered() {
+    return !((typeof isIOS === 'function' && isIOS()) || (typeof isAndroid === 'function' && isAndroid()));
+}
+
 function renderSettingsUpdateRow() {
     var label = document.getElementById('settings-update-label');
     var btn = document.getElementById('settings-update-btn');
     if (!label || !btn) return;
+    var row = document.getElementById('settings-update-row');
+    var group = row && row.closest ? row.closest('.ui-group') : null;
+    if (group) group.hidden = !_settingsUpdatesOffered();
+    if (!_settingsUpdatesOffered()) return;
     var state = _settingsUpdateState;
     btn.hidden = state === 'current';
     btn.disabled = state === 'checking';
@@ -653,16 +747,19 @@ function _settingsResetUpdateRow() {
     _settingsSetUpdateState('idle');
 }
 
-function adoptUpdateLastCheckedFromBackend(at) {
-    var value = Number(at) || 0;
-    if (value > _settingsLastChecked) _settingsLastChecked = value;
-    renderSettingsUpdateRow();
+// Each app keeps its own "Last checked"; Ratspeak Core keeps its own beside it.
+var SETTINGS_UPDATE_CHECKED_KEY = 'ratspeak_update_last_checked';
+
+function _settingsReadLastChecked() {
+    try { return Number(localStorage.getItem(SETTINGS_UPDATE_CHECKED_KEY)) || 0; } catch (_) { return 0; }
 }
 
 function _settingsRecordUpdateCheck() {
     _settingsLastChecked = Math.floor(Date.now() / 1000);
-    RS.invoke('set_ui_state', { key: 'update_last_checked', value: _settingsLastChecked }).catch(function() {});
+    try { localStorage.setItem(SETTINGS_UPDATE_CHECKED_KEY, String(_settingsLastChecked)); } catch (_) {}
 }
+
+_settingsLastChecked = _settingsReadLastChecked();
 
 (function() {
     var btn = document.getElementById('settings-update-btn');
@@ -681,18 +778,24 @@ function _settingsNormalizeVersion(version) {
         .trim()
         .replace(/^ratspeak\s+/i, '')
         .replace(/^v/i, '')
-        .split(/[+\s]/)[0]
-        .replace(/(\d)-([a-z]+)$/i, '$1$2');
+        .split(/[+\s]/)[0];
 }
 
+// A trailing letter is the legacy patch suffix (1.0.34a > 1.0.34); a hyphen starts a pre-release.
 function _settingsVersionParts(version) {
-    return _settingsNormalizeVersion(version).split('.').map(function(part) {
-        var match = String(part || '').match(/^(\d+)([a-z]*)/i);
-        return {
-            number: match ? parseInt(match[1], 10) : 0,
-            suffix: match ? _settingsVersionSuffixRank(match[2]) : 0
-        };
-    });
+    var normalized = _settingsNormalizeVersion(version);
+    var dash = normalized.indexOf('-');
+    var core = dash < 0 ? normalized : normalized.slice(0, dash);
+    return {
+        core: core.split('.').map(function(part) {
+            var match = String(part || '').match(/^(\d+)([a-z]*)/i);
+            return {
+                number: match ? parseInt(match[1], 10) : 0,
+                suffix: match ? _settingsVersionSuffixRank(match[2]) : 0
+            };
+        }),
+        pre: dash < 0 ? [] : normalized.slice(dash + 1).split('.')
+    };
 }
 
 function _settingsVersionSuffixRank(suffix) {
@@ -706,19 +809,42 @@ function _settingsVersionSuffixRank(suffix) {
     return rank;
 }
 
+// SemVer 2.0.0 precedence, except digit runs inside an identifier also compare numerically (rc2 < rc10).
+function _settingsComparePrerelease(a, b) {
+    if (!a.length || !b.length) return a.length === b.length ? 0 : (a.length ? -1 : 1);
+    for (var i = 0; i < Math.max(a.length, b.length); i++) {
+        if (i >= a.length) return -1;
+        if (i >= b.length) return 1;
+        var x = a[i].match(/\d+|\D+/g) || [];
+        var y = b[i].match(/\d+|\D+/g) || [];
+        for (var j = 0; j < Math.max(x.length, y.length); j++) {
+            if (j >= x.length) return -1;
+            if (j >= y.length) return 1;
+            var xn = /^\d/.test(x[j]);
+            var yn = /^\d/.test(y[j]);
+            if (xn !== yn) return xn ? -1 : 1;
+            var xv = xn ? parseInt(x[j], 10) : x[j];
+            var yv = yn ? parseInt(y[j], 10) : y[j];
+            if (xv > yv) return 1;
+            if (xv < yv) return -1;
+        }
+    }
+    return 0;
+}
+
 function _settingsCompareVersions(left, right) {
     var a = _settingsVersionParts(left);
     var b = _settingsVersionParts(right);
-    var len = Math.max(a.length, b.length, 3);
+    var len = Math.max(a.core.length, b.core.length, 3);
     for (var i = 0; i < len; i++) {
-        var av = a[i] || { number: 0, suffix: 0 };
-        var bv = b[i] || { number: 0, suffix: 0 };
+        var av = a.core[i] || { number: 0, suffix: 0 };
+        var bv = b.core[i] || { number: 0, suffix: 0 };
         if (av.number > bv.number) return 1;
         if (av.number < bv.number) return -1;
         if (av.suffix > bv.suffix) return 1;
         if (av.suffix < bv.suffix) return -1;
     }
-    return 0;
+    return _settingsComparePrerelease(a.pre, b.pre);
 }
 
 // The busy state disables (and so blurs) the button, so dialogs can't restore focus to it themselves.
@@ -735,8 +861,8 @@ function _settingsUpdateError(kind, status) {
     return error;
 }
 
-function _settingsLatestRelease(signal) {
-    return fetch(RATSPEAK_RELEASE_LATEST_URL, {
+function _settingsLatestRelease(signal, url) {
+    return fetch(url || RATSPEAK_RELEASE_LATEST_URL, {
         method: 'GET',
         cache: 'no-store',
         signal: signal,
@@ -788,7 +914,7 @@ function _settingsElement(tag, className, text) {
 
 // The notes are untrusted remote text: they reach the page only through the
 // escaping Markdown renderer, and their links get the leaving-app warning.
-function _settingsRenderReleaseNotes(notes, body, ios) {
+function _settingsRenderReleaseNotes(notes, body) {
     if (!body) {
         notes.appendChild(_settingsElement('p', 'rs-update-notes-empty', 'No release notes for this version.'));
         return;
@@ -800,9 +926,8 @@ function _settingsRenderReleaseNotes(notes, body, ios) {
     }
     var html = RS.markdown.render(body, { links: typeof _messageLinkRanges === 'function' ? _messageLinkRanges : null });
     if (html == null) {
-        notes.appendChild(_settingsElement('p', 'rs-update-notes-empty', ios
-            ? 'These notes are too long to show here.'
-            : 'These notes are too long to show here. Get Update opens them on GitHub.'));
+        notes.appendChild(_settingsElement('p', 'rs-update-notes-empty',
+            'These notes are too long to show here. Get Update opens them on GitHub.'));
         return;
     }
     notes.innerHTML = html;
@@ -840,7 +965,6 @@ function _settingsRenderReleaseNotes(notes, body, ios) {
 
 function _settingsShowUpdateAvailable(release, currentVersion) {
     return new Promise(function(resolve) {
-        var ios = typeof isIOS === 'function' && isIOS();
         var observer = null;
         var built = _rsBuildSheet({
             title: 'Update available',
@@ -884,19 +1008,18 @@ function _settingsShowUpdateAvailable(release, currentVersion) {
         section.appendChild(label);
         section.appendChild(notes);
         built.body.appendChild(section);
-        _settingsRenderReleaseNotes(notes, _settingsReleaseNotesBody(release.body, release.version), ios);
+        _settingsRenderReleaseNotes(notes, _settingsReleaseNotesBody(release.body, release.version));
 
-        built.footer.appendChild(_settingsElement('p', 'rs-update-footnote', ios
-            ? "For privacy, Ratspeak doesn't update itself. On iPhone and iPad, updates come through TestFlight."
-            : "For privacy, Ratspeak doesn't update itself. Get Update opens the release on GitHub."));
+        built.footer.appendChild(_settingsElement('p', 'rs-update-footnote',
+            "For privacy, Ratspeak doesn't update itself. Get Update opens the release on GitHub."));
         var closeBtn = _settingsElement('button', 'rs-dialog-cancel', 'Close');
         closeBtn.type = 'button';
         closeBtn.addEventListener('click', function() { built.dismiss(null); });
-        var getBtn = _settingsElement('button', 'rs-dialog-confirm', ios ? 'Open TestFlight' : 'Get Update');
+        var getBtn = _settingsElement('button', 'rs-dialog-confirm', 'Get Update');
         getBtn.type = 'button';
         getBtn.addEventListener('click', function() {
-            var failure = ios ? 'Could not open TestFlight' : 'Could not open GitHub';
-            RS.openExternalUrl(ios ? RATSPEAK_TESTFLIGHT_URL : _settingsReleaseUrl(release.tag)).then(function(opened) {
+            var failure = 'Could not open GitHub';
+            RS.openExternalUrl(_settingsReleaseUrl(release.tag)).then(function(opened) {
                 if (opened) built.dismiss(null);
                 else showToast(failure, 'toast-error', 3500);
             }).catch(function() {
@@ -975,6 +1098,29 @@ function _settingsUpdateFailureReason(err) {
     return 'Check your internet connection and try again.';
 }
 
+// About says when Ratspeak Core's latest release is newer than the one running; it updates
+// itself, so the notice opens it. Its check failing leaves Ratspeak's result alone.
+function _settingsCheckNetworkUpdate(signal) {
+    if (!_settingsHostVersion) return Promise.resolve();
+    return _settingsLatestRelease(signal, RATSPEAK_CORE_RELEASE_LATEST_URL).then(function(release) {
+        _settingsNetworkRelease = RATSPEAK_CORE_TAG_RE.test(release.tag) ? { version: release.version } : null;
+        renderSettingsNetworkUpdate();
+    }, function(err) {
+        window.RS.diag('warn', '[settings] Ratspeak Core update check failed:', err);
+    });
+}
+
+function renderSettingsNetworkUpdate() {
+    var notice = document.getElementById('settings-network-update');
+    var text = document.getElementById('settings-network-update-text');
+    if (!notice || !text) return;
+    var release = _settingsNetworkRelease;
+    var current = _settingsNormalizeVersion(_settingsHostVersion);
+    var newer = !!(release && current && _settingsCompareVersions(release.version, current) > 0);
+    notice.hidden = !newer;
+    text.textContent = newer ? 'Ratspeak Core ' + release.version + ' is available. You have ' + current + '.' : '';
+}
+
 function checkRatspeakUpdate(currentVersion) {
     currentVersion = _settingsNormalizeVersion(currentVersion || _settingsVersionValue);
     if (!currentVersion) {
@@ -988,9 +1134,10 @@ function checkRatspeakUpdate(currentVersion) {
     var timeoutId = setTimeout(function() {
         if (controller) controller.abort();
     }, 12000);
+    var signal = controller ? controller.signal : undefined;
+    var network = _settingsCheckNetworkUpdate(signal);
 
-    return _settingsLatestRelease(controller ? controller.signal : undefined).then(function(release) {
-        clearTimeout(timeoutId);
+    var own = _settingsLatestRelease(signal).then(function(release) {
         _settingsRecordUpdateCheck();
         if (_settingsCompareVersions(release.version, currentVersion) > 0) {
             _settingsUpdateRelease = release;
@@ -1001,16 +1148,16 @@ function checkRatspeakUpdate(currentVersion) {
         }
         _settingsFocusUpdateButton();
     }, function(err) {
-        clearTimeout(timeoutId);
         window.RS.diag('warn', '[settings] update check failed:', err);
         _settingsUpdateReason = _settingsUpdateFailureReason(err);
         _settingsSetUpdateState('failed');
         _settingsFocusUpdateButton();
     });
+    return Promise.all([own, network]).then(function() { clearTimeout(timeoutId); });
 }
 
 function promptRatspeakUpdateCheck(currentVersion) {
-    if (_settingsUpdateCheckInFlight) return;
+    if (_settingsUpdateCheckInFlight || !_settingsUpdatesOffered()) return;
     rsConfirm({
         title: 'Check for updates?',
         message: 'Checking for the latest version requires an internet connection and will compare your version with the current available version.',
@@ -1094,20 +1241,12 @@ function selectSettingsSection(panelId, opts) {
         }
     });
 
-    var head = document.getElementById('settings-head');
     var title = document.getElementById('settings-detail-title');
-    var desc = document.getElementById('settings-detail-desc');
     var mobileTitle = document.getElementById('settings-mobile-detail-title');
     if (activeItem) {
         var settingsTitle = activeItem.dataset.settingsTitle || activeItem.textContent.trim();
-        var settingsDesc = activeItem.dataset.settingsDesc || '';
         if (title) title.textContent = settingsTitle;
         if (mobileTitle) mobileTitle.textContent = settingsTitle;
-        if (desc) {
-            desc.textContent = settingsDesc;
-            desc.hidden = !settingsDesc;
-        }
-        if (head) head.classList.toggle('is-bare', !settingsDesc);
     }
 
     if (changed) {
@@ -1162,6 +1301,9 @@ function initSettingsSectionNav() {
     if (selected === 'panel-settings-system') selected = 'panel-settings-storage';
     if (selected === 'panel-settings-channels') selected = 'panel-settings-general';
     if (selected === 'panel-settings-identity') selected = 'panel-settings-general';
+    // The messenger's Data is Storage; Developer is in Ratspeak Core.
+    if (selected === 'panel-settings-data') selected = 'panel-settings-storage';
+    if (selected === 'panel-settings-developer') selected = 'panel-settings-network';
     selectSettingsSection(selected, { skipStore: true });
     if (_settingsMobileModeActive()) _settingsMobileDetailActive = false;
     syncSettingsMobileLayout();
@@ -1197,60 +1339,67 @@ function showSettingsMobileSectionIndex(opts) {
     }
 }
 
-function loadSettingsInterfaces() {
-    loadSettingsInterfacesWithRetry(1);
+// Settings › Network: the network's status from the shell's store, then where
+// its settings are. Its own toggles mark their way busy until they land.
+var _settingsNet = { listening: false, bound: false, busy: {} };
+
+function _settingsNetModel() {
+    var m = typeof RS.netStatusModel === 'function' ? RS.netStatusModel() : null;
+    if (m) m.ways.forEach(function(w) { if (_settingsNet.busy[w.kind]) w.busy = true; });
+    return m;
 }
 
-// Settings › Network › Relay for other devices reads the transport payload.
-function loadSettingsInterfacesWithRetry(retries) {
-    RS.invoke('api_hub_interfaces').then(function(ifaces) {
-        if (ifaces && ifaces.transport) applyTransportModePayload(ifaces.transport);
-    }).catch(function() {
-        if (retries > 0) setTimeout(function() { loadSettingsInterfacesWithRetry(retries - 1); }, 2000);
+function _settingsNetListen() {
+    if (_settingsNet.listening) return;
+    _settingsNet.listening = true;
+    if (typeof RS.onNetStatus === 'function') { RS.onNetStatus(renderSettingsNetStatus); return; }
+    // The store reads the same event; repaint once it has.
+    Promise.resolve(RS.listen('network_status', function() { setTimeout(renderSettingsNetStatus, 0); })).catch(function() {});
+}
+
+function renderSettingsNetStatus() {
+    var group = document.getElementById('settings-net-status');
+    var ns = RS.kit && RS.kit.netStatus;
+    if (!group || !ns) return;
+    _settingsNetListen();
+    var m = _settingsNetModel();
+    if (!m || (typeof isViewActive === 'function' && !isViewActive('settings'))) return;
+    var opts = { form: 'inline' };
+    if (group.querySelector('.ui-netstatus')) ns.update(group, m, opts);
+    else group.insertAdjacentHTML('afterbegin', ns.render(m, opts));
+    if (_settingsNet.bound) return;
+    _settingsNet.bound = true;
+    ns.bind(group, {
+        model: function() { return _settingsNetModel() || ns.model(null); },
+        open: function(route, arg) {
+            if (route === 'app') return RS.openNetworkApp ? RS.openNetworkApp() : null;
+            return settingsOpenNetwork(route, arg);
+        },
+        announce: function() { if (typeof tryTriggerAnnounce === 'function') tryTriggerAnnounce(); },
+        busy: function(kind, on) {
+            if (on) _settingsNet.busy[kind] = true;
+            else delete _settingsNet.busy[kind];
+            renderSettingsNetStatus();
+        }
     });
 }
 
-// Reusable so it can re-run after enabling (to surface a
-// permission-needed / adapter-unavailable probe result instead of a stuck
-// "Scanning…") and after a webview reload (to rehydrate the peer rows, which
-// otherwise only exist from the per-peer event stream during the session).
-window.refreshBlePeerStatus = function() {
-    return RS.invoke('api_ble_peer_status').then(function(data) {
-        window._blePeerAvailable = !!data.available;
-        window._blePeerEnabled = !!data.enabled;
-        window._blePeerPaused = !!data.paused;
-        if (data.expires_at !== undefined) window._blePeerExpiresAt = data.expires_at;
-        if (data.duration !== undefined) window._blePeerDuration = data.duration;
-        if (data.state) window._blePeerState = data.state;
-        if (typeof data.peer_count === 'number') window._blePeerCount = data.peer_count;
-        // Rehydrate connected-peer rows from the snapshot.
-        if (data.enabled && Array.isArray(data.peers)) {
-            window._blePeers = window._blePeers || {};
-            data.peers.forEach(function(p) {
-                if (!p || !p.address) return;
-                var prior = window._blePeers[p.address] || {};
-                window._blePeers[p.address] = {
-                    address: p.address,
-                    identity_hash: p.identity_hash || prior.identity_hash || '',
-                    provisional_identity_hash: '',
-                    readiness: 'routable',
-                    routable: true,
-                    protocol: prior.protocol || 'Ratspeak',
-                    rssi: prior.rssi,
-                    connected: true,
-                    connected_at: prior.connected_at || Date.now(),
-                };
-            });
-            if (typeof _renderConnectionsFromCache === 'function') _renderConnectionsFromCache();
-        }
-        if (typeof updateBlePeerToggle === 'function') updateBlePeerToggle();
-        if (typeof _refreshBlePeerSectionState === 'function') _refreshBlePeerSectionState();
-    }).catch(function() {});
-};
-window.refreshBlePeerStatus();
+// Ratspeak Core opens at the place that owns a setting.
+function settingsOpenNetwork(route, arg) {
+    if (RS.openNetworkRoute) return RS.openNetworkRoute(route, arg || null);
+    return RS.openNetworkApp ? RS.openNetworkApp() : Promise.resolve();
+}
+
+document.addEventListener('click', function(event) {
+    var trigger = event.target && event.target.closest ? event.target.closest('#view-settings [data-network-route]') : null;
+    if (!trigger || trigger.disabled) return;
+    event.preventDefault();
+    settingsOpenNetwork(trigger.getAttribute('data-network-route'), trigger.getAttribute('data-network-arg'));
+});
 
 // Loads before identity.js — cross-file calls MUST use typeof guards.
-function openActiveIdentityContactCard() {
+// opts.onClose: the card has gone (your face in the phone heads keeps aria-expanded with it).
+function openActiveIdentityContactCard(opts) {
     var identityHash = null;
     if (typeof activeIdentityHash !== 'undefined' && activeIdentityHash) {
         identityHash = activeIdentityHash;
@@ -1259,9 +1408,9 @@ function openActiveIdentityContactCard() {
         identityHash = active && active.hash ? active.hash : null;
     }
     if (typeof openIdentityShareScreen === 'function') {
-        openIdentityShareScreen(identityHash);
+        openIdentityShareScreen(identityHash, opts);
     } else if (window.RSContactCard && typeof window.RSContactCard.openIdentityShareScreen === 'function') {
-        window.RSContactCard.openIdentityShareScreen(identityHash);
+        window.RSContactCard.openIdentityShareScreen(identityHash, opts);
     } else if (typeof showToast === 'function') {
         showToast('Contact card is not ready yet', 'toast-warning', 2500);
     }
@@ -1400,193 +1549,25 @@ function syncActiveProfileStatusFromPayload(data) {
     else renderActiveProfileStatus(_activeProfileStatus);
 }
 
-function saveIdentityStatus(nextStatus) {
-    var identityId = typeof activeIdentityHash !== 'undefined' ? activeIdentityHash : null;
-    return RS.invoke('set_identity_status', { status: nextStatus, identityId: identityId });
-}
-
-function openIdentityStatusEditor() {
-    if (typeof _rsBuildSheet !== 'function') return;
-
-    var initialStatus = trimProfileStatusToByteLimit(
-        String(resolveActiveProfileStatus() || '').trim(),
-        PROFILE_STATUS_MAX_BYTES
-    );
-    var built = _rsBuildSheet({
-        title: initialStatus ? 'Edit status' : 'Set status',
-        showTitle: false
-    }, function() {});
-
-    built.overlay.addEventListener('click', function(e) {
-        if (e.target === built.overlay) built.dismiss(null);
-    });
-
-    var label = document.createElement('label');
-    label.className = 'rs-dialog-field-label';
-    label.htmlFor = 'profile-status-input';
-    label.textContent = 'Status';
-
-    var textarea = document.createElement('textarea');
-    textarea.id = 'profile-status-input';
-    textarea.className = 'rs-dialog-input profile-status-input';
-    textarea.placeholder = 'Set a status';
-    textarea.rows = 3;
-    textarea.value = initialStatus;
-    disableAutoCorrect(textarea);
-
-    var meta = document.createElement('div');
-    meta.className = 'profile-status-editor-meta';
-    var counter = document.createElement('span');
-    counter.className = 'profile-status-counter';
-    meta.appendChild(counter);
-    var saveBtn = null;
-    var clearStatusBtn = null;
-    var isSubmitting = false;
-
-    function updateCounter() {
-        var trimmed = trimProfileStatusToByteLimit(textarea.value, PROFILE_STATUS_MAX_BYTES);
-        if (trimmed !== textarea.value) textarea.value = trimmed;
-        var bytes = profileStatusByteLength(textarea.value);
-        counter.textContent = bytes + '/' + PROFILE_STATUS_MAX_BYTES;
-        counter.classList.toggle('at-limit', bytes >= PROFILE_STATUS_MAX_BYTES);
-        if (saveBtn && !isSubmitting) {
-            saveBtn.disabled = textarea.value.trim() === initialStatus;
-        }
-    }
-
-    textarea.addEventListener('input', updateCounter);
-    updateCounter();
-
-    built.body.classList.add('profile-status-editor-body');
-    built.body.appendChild(label);
-    built.body.appendChild(textarea);
-    built.body.appendChild(meta);
-
-    var cancelBtn = document.createElement('button');
-    cancelBtn.className = 'rs-dialog-cancel';
-    cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', function() { built.dismiss(null); });
-
-    var saveLabel = initialStatus ? 'Save changes' : 'Set status';
-    saveBtn = document.createElement('button');
-    saveBtn.className = 'rs-dialog-confirm';
-    saveBtn.textContent = saveLabel;
-    saveBtn.addEventListener('click', function() {
-        submitStatus(textarea.value);
-    });
-
-    function setSubmitting(submitting, isClearing) {
-        isSubmitting = submitting;
-        cancelBtn.disabled = submitting;
-        saveBtn.disabled = submitting;
-        saveBtn.textContent = submitting
-            ? (isClearing ? 'Clearing...' : 'Saving...')
-            : saveLabel;
-        if (clearStatusBtn) clearStatusBtn.disabled = submitting;
-        if (!submitting) updateCounter();
-    }
-
-    function submitStatus(value) {
-        var nextStatus = trimProfileStatusToByteLimit(String(value || '').trim(), PROFILE_STATUS_MAX_BYTES);
-        var isClearing = !!initialStatus && !nextStatus;
-        textarea.value = nextStatus;
-        updateCounter();
-        setSubmitting(true, isClearing);
-        saveIdentityStatus(nextStatus).then(function(result) {
-            var savedStatus = profileStatusFromPayload(result);
-            setActiveProfileStatus(savedStatus === null ? nextStatus : savedStatus);
-            built.dismiss(nextStatus);
-            if (typeof loadIdentities === 'function') loadIdentities();
-        }).catch(function(err) {
-            setSubmitting(false, false);
-            if (typeof showToast === 'function') {
-                showToast(
-                    (err && err.message) ? err.message : (isClearing ? 'Could not clear status' : 'Could not save status'),
-                    'toast-error',
-                    3000
-                );
-            }
-        });
-    }
-
-    if (initialStatus) {
-        clearStatusBtn = document.createElement('button');
-        clearStatusBtn.className = 'rs-dialog-cancel rs-dialog-clear-status';
-        clearStatusBtn.textContent = 'Clear status';
-        clearStatusBtn.addEventListener('click', function() { submitStatus(''); });
-        built.footer.appendChild(clearStatusBtn);
-    }
-    built.footer.classList.add('profile-status-editor-footer');
-    built.footer.appendChild(cancelBtn);
-    built.footer.appendChild(saveBtn);
-    updateCounter();
-
-    built.sheet.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape') {
-            e.stopPropagation();
-            built.dismiss(null);
-        }
-        if ((e.key === 'Enter' && (e.metaKey || e.ctrlKey)) && !saveBtn.disabled) {
-            e.preventDefault();
-            saveBtn.click();
-        }
-        if (e.key === 'Tab') {
-            var focusable = built.sheet.querySelectorAll('textarea, button');
-            if (!focusable.length) return;
-            var first = focusable[0];
-            var last = focusable[focusable.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
-                e.preventDefault();
-                last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-                e.preventDefault();
-                first.focus();
-            }
-        }
-    });
-
-    if (RS.gestures && typeof RS.gestures.attachDragDismiss === 'function') {
-        RS.gestures.attachDragDismiss(built.sheet, {
-            axis: 'y',
-            blockIfScrolled: true,
-            skipIf: function(e) {
-                return !!(e.target.closest('button') || e.target.tagName === 'TEXTAREA');
-            },
-            parallaxOverlay: built.overlay,
-            onCommit: function() { built.dismiss(null); }
-        });
-    }
-
-    built.present();
-
-    if (typeof isMobile !== 'function' || !isMobile()) {
-        textarea.focus();
-        textarea.select();
-    }
-}
-
 function updateHeaderIdentity(hash, displayName, status) {
     setActiveProfileStatus(resolveActiveProfileStatus(status));
     if (hash && window.RS && RS.shell) {
-        RS.shell.setIdentity(hash, displayName || localStorage.getItem('ratspeak_identity_name') || 'Unnamed');
+        RS.shell.setIdentity(hash, displayName || RS.privateStorage.getItem('ratspeak_identity_name') || 'Unnamed');
     }
 }
 
-// Skip while setup is still being checked so factory reset doesn't paint stale identity.
-if (_cachedIdentityHash && !document.body.classList.contains('checking-setup')) {
-    updateHeaderIdentity(_cachedIdentityHash);
-}
+if (_cachedIdentityHash) updateHeaderIdentity(_cachedIdentityHash);
 
 RS.invoke('api_identity').then(function(data) {
     if (data.exists === false) return;
 
     try {
         if (data.display_name) {
-            localStorage.setItem('ratspeak_identity_name', data.display_name);
+            RS.privateStorage.setItem('ratspeak_identity_name', data.display_name);
         }
         if (data.lxmf_destination) {
             updateHeaderIdentity(data.lxmf_destination, data.display_name, profileStatusFromPayload(data));
-            localStorage.setItem('ratspeak_identity_hash', data.lxmf_destination);
+            RS.privateStorage.setItem('ratspeak_identity_hash', data.lxmf_destination);
         }
         if (data.hash) {
             lxmfIdentityHash = data.hash;
@@ -1607,36 +1588,15 @@ if (portEl) {
 RS.listen('lxmf_identity', function(data) {
     var h = data.lxmf_hash || data.hash;
     if (h) {
-        if (data.display_name) localStorage.setItem('ratspeak_identity_name', data.display_name);
+        if (data.display_name) RS.privateStorage.setItem('ratspeak_identity_name', data.display_name);
         updateHeaderIdentity(h, data.display_name, profileStatusFromPayload(data));
-        localStorage.setItem('ratspeak_identity_hash', h);
+        RS.privateStorage.setItem('ratspeak_identity_hash', h);
         if (!window._identitySwitchInProgress && typeof loadConversations === 'function') {
             loadConversations();
         }
     } else {
         syncActiveProfileStatusFromPayload(data);
     }
-});
-
-function applyTransportModePayload(data) {
-    if (RS.ui && typeof RS.ui.applyTransportModePayload === 'function') {
-        RS.ui.applyTransportModePayload('transport-mode-seg', data, { toastSuppressed: true });
-    }
-}
-
-(function() {
-    var seg = document.getElementById('transport-mode-seg');
-    if (!seg) return;
-    _settingsBindSeg(seg, function(mode) {
-        if (RS.ui && typeof RS.ui.setTransportMode === 'function') RS.ui.setTransportMode(seg, mode);
-    });
-})();
-
-// Native NetworkCallback / NWPathMonitor publishes directly to Rust; the
-// WebView only observes transport-policy updates.
-
-RS.listen('transport_mode_updated', function(data) {
-    applyTransportModePayload(data);
 });
 
 var _announceLabels = {
@@ -1684,44 +1644,63 @@ function _settingsOpenSelect(select, title, choices, current, onPick) {
     });
 }
 
-var _settingsAnnounceSelect = document.getElementById('auto-announce-select');
-if (_settingsAnnounceSelect) {
-    _settingsAnnounceSelect.addEventListener('click', function() {
-        var current = parseInt(_settingsAnnounceSelect.getAttribute('data-value'), 10);
-        if (isNaN(current)) current = 3600;
-        var preset = [0, 900, 1800, 3600].indexOf(current) !== -1;
-        _settingsOpenSelect(_settingsAnnounceSelect, 'Auto-announce', [
-            { label: 'Never', value: '0', hint: 'Announce only when you choose.' },
-            { label: '15 minutes', value: '900' },
-            { label: '30 minutes', value: '1800' },
-            { label: '1 hour', value: '3600' },
-            { separator: true },
-            { label: preset ? 'Custom…' : 'Custom: ' + _announceLabel(current), value: 'custom', hint: 'Between 1 and 48 hours.' }
-        ], preset ? String(current) : 'custom', function(val) {
-            var pending = val === 'custom'
-                ? rsPrompt({
-                    title: 'Custom interval',
-                    message: 'Hours between announces, from 1 to 48.',
-                    placeholder: 'e.g. 2',
-                    confirmText: 'Set'
-                }).then(function(input) {
-                    if (input === null || input.trim() === '') return null;
-                    var hours = parseInt(input, 10);
-                    if (isNaN(hours) || hours < 1) hours = 1;
-                    if (hours > 48) hours = 48;
-                    return String(hours * 3600);
-                })
-                : Promise.resolve(val);
-            pending.then(function(secs) {
-                if (secs === null || secs === undefined) return;
-                var interval = parseInt(secs, 10);
-                _settingsSetSelectValue(_settingsAnnounceSelect, _announceLabel(interval), interval);
-                RS.invoke('set_auto_announce', { interval: interval }).catch(function(err) {
-                    showToast((err && err.message) || 'Could not update the announce interval', 'toast-error', 8000);
-                });
+// Privacy › Announces: how often you announce, and whether announces say you run Ratspeak.
+function settingsPickAutoAnnounce(select) {
+    var current = parseInt(select.getAttribute('data-value'), 10);
+    if (isNaN(current)) current = 3600;
+    var preset = [0, 900, 1800, 3600].indexOf(current) !== -1;
+    _settingsOpenSelect(select, 'Auto-announce', [
+        { label: 'Never', value: '0', hint: 'Announce only when you choose.' },
+        { label: '15 minutes', value: '900' },
+        { label: '30 minutes', value: '1800' },
+        { label: '1 hour', value: '3600' },
+        { separator: true },
+        { label: preset ? 'Custom…' : 'Custom: ' + _announceLabel(current), value: 'custom', hint: 'Between 1 and 48 hours.' }
+    ], preset ? String(current) : 'custom', function(val) {
+        var pending = val === 'custom'
+            ? rsPrompt({
+                title: 'Custom interval',
+                message: 'Hours between announces, from 1 to 48.',
+                placeholder: 'e.g. 2',
+                confirmText: 'Set'
+            }).then(function(input) {
+                if (input === null || String(input).trim() === '') return null;
+                var hours = parseInt(input, 10);
+                if (isNaN(hours) || hours < 1) hours = 1;
+                if (hours > 48) hours = 48;
+                return hours * 3600;
+            })
+            : Promise.resolve(parseInt(val, 10));
+        return pending.then(function(interval) {
+            if (interval === null || interval === undefined || interval === current) return;
+            _settingsSetSelectValue(select, _announceLabel(interval), interval);
+            return RS.invoke('set_auto_announce', { interval: interval }).catch(function(err) {
+                _settingsSetSelectValue(select, _announceLabel(current), current);
+                showToast((err && err.message) || 'Could not change Auto-announce', 'toast-error', 5000);
             });
         });
     });
+}
+
+function initAnnounceSettings() {
+    var select = document.getElementById('auto-announce-select');
+    if (select && !select._announceBound) {
+        select._announceBound = true;
+        select.addEventListener('click', function() { settingsPickAutoAnnounce(select); });
+    }
+    var usage = document.getElementById('announce-ratspeak-usage-toggle');
+    if (usage && !usage._announceBound) {
+        usage._announceBound = true;
+        usage.addEventListener('change', function() {
+            var enabled = !!usage.checked;
+            RS.invoke('set_announce_ratspeak_usage', { enabled: enabled }).then(function(data) {
+                if (data && data.enabled !== undefined) usage.checked = !!data.enabled;
+            }, function(err) {
+                usage.checked = !enabled;
+                showToast((err && err.message) || 'Could not change Announce Ratspeak features', 'toast-error', 5000);
+            });
+        });
+    }
 }
 
 RS.listen('auto_announce_updated', function(data) {
@@ -1730,22 +1709,18 @@ RS.listen('auto_announce_updated', function(data) {
 
 function applyAppSettingsPayload(data) {
     if (!data) return;
-    var announce = document.getElementById('auto-announce-select');
     var interval = data.auto_announce_interval !== undefined ? data.auto_announce_interval : data.interval;
+    var announce = document.getElementById('auto-announce-select');
     if (announce && interval !== undefined) {
-        var secs = parseInt(interval, 10);
+        var secs = parseInt(interval, 10) || 0;
         _settingsSetSelectValue(announce, _announceLabel(secs), secs);
     }
     var usageToggle = document.getElementById('announce-ratspeak-usage-toggle');
-    if (usageToggle && data.announce_ratspeak_usage !== undefined) {
-        usageToggle.checked = !!data.announce_ratspeak_usage;
-    }
-    var androidRnodeAutoResumeToggle = document.getElementById('android-rnode-auto-resume-toggle');
-    if (androidRnodeAutoResumeToggle && data.android_ble_rnode_auto_resume !== undefined) {
-        androidRnodeAutoResumeToggle.checked = !!data.android_ble_rnode_auto_resume;
-    }
-    if (data.activity_identity_protection !== undefined) {
-        adoptActivityIdentityProtectionFromBackend(data.activity_identity_protection);
+    if (usageToggle && data.announce_ratspeak_usage !== undefined) usageToggle.checked = !!data.announce_ratspeak_usage;
+    if (data.haptics_enabled !== undefined) {
+        adoptHapticsEnabled(data.haptics_enabled);
+        var hapticsToggle = document.getElementById('haptics-enabled-toggle');
+        if (hapticsToggle) hapticsToggle.checked = getHapticsEnabled();
     }
     if (data.hide_known_spam_peers !== undefined) {
         adoptHideKnownSpamPeersFromBackend(data.hide_known_spam_peers);
@@ -1764,6 +1739,9 @@ function applyAppSettingsPayload(data) {
     if (data.text_scale_percent !== undefined && RS.textScale) {
         RS.textScale.commit(data.text_scale_percent);
     }
+    if (RS.appearance && data.conversation_background !== undefined) {
+        RS.appearance.commitBackground(data.conversation_background);
+    }
     if (RS.appearance && (data.theme_family !== undefined || data.theme_mode !== undefined)) {
         var appearance = RS.appearance.get();
         RS.appearance.commit(
@@ -1775,34 +1753,26 @@ function applyAppSettingsPayload(data) {
     if (data.developer_mode !== undefined) {
         adoptDeveloperModeFromBackend(data.developer_mode);
     }
-    if (data.tray_icon !== undefined) adoptTrayIconFromBackend(data.tray_icon);
     if (data.window_decorations !== undefined) {
         adoptWindowDecorationsFromBackend(data.window_decorations);
-    }
-    if (data.close_button_action !== undefined) {
-        adoptCloseButtonActionFromBackend(data.close_button_action);
     }
     if (data.channel_hosting_enabled !== undefined) {
         adoptChannelHostingFromBackend(data.channel_hosting_enabled);
     }
-    if (data.update_last_checked !== undefined) {
-        adoptUpdateLastCheckedFromBackend(data.update_last_checked);
-    }
     if (typeof RS.adoptUiState === 'function') RS.adoptUiState(data);
 }
 
+function loadAppSettings() {
+    return RS.invoke('api_app_settings').then(applyAppSettingsPayload).catch(function() {});
+}
 
 (function() {
-    var usageToggle = document.getElementById('announce-ratspeak-usage-toggle');
-    var androidRnodeAutoResumeRow = document.getElementById('settings-row-android-rnode-auto-resume');
-    var androidRnodeAutoResumeToggle = document.getElementById('android-rnode-auto-resume-toggle');
     var lxmfLimitToggle = document.getElementById('lxmf-limit-1mb-toggle');
     var keepTryingToggle = document.getElementById('lxmf-keep-trying-toggle');
-    if (androidRnodeAutoResumeRow) androidRnodeAutoResumeRow.hidden = !isAndroid();
-    initActivityIdentityProtectionToggle();
     initHideKnownSpamPeersToggle();
     initPaperMessagesToggle();
     initMessageTitlesToggle();
+    initAnnounceSettings();
     initShutDownAction();
     RS.invoke('api_app_settings').then(applyAppSettingsPayload).catch(function() {});
     if (lxmfLimitToggle) {
@@ -1827,29 +1797,6 @@ function applyAppSettingsPayload(data) {
                 });
         });
     }
-    if (androidRnodeAutoResumeToggle) {
-        androidRnodeAutoResumeToggle.addEventListener('change', function() {
-            var enabled = !!androidRnodeAutoResumeToggle.checked;
-            RS.invoke('set_android_ble_rnode_auto_resume', { enabled: enabled })
-                .then(applyAppSettingsPayload)
-                .catch(function(error) {
-                    androidRnodeAutoResumeToggle.checked = !enabled;
-                    showToast((error && error.message) || 'Could not update RNode reconnect behavior', 'toast-error', 8000);
-                });
-        });
-    }
-    if (!usageToggle) return;
-    usageToggle.addEventListener('change', function() {
-        var enabled = !!usageToggle.checked;
-        RS.invoke('set_announce_ratspeak_usage', { enabled: enabled })
-            .then(function(data) {
-                if (data && data.enabled !== undefined) usageToggle.checked = !!data.enabled;
-            })
-            .catch(function(err) {
-                usageToggle.checked = !enabled;
-                showToast((err && err.message) || 'Could not update the privacy setting', 'toast-error', 8000);
-            });
-    });
 })();
 
 RS.listen('app_settings_updated', applyAppSettingsPayload);
@@ -1872,27 +1819,61 @@ var NOTIFICATION_PREVIEW_LABELS = {
     neither: 'Neither'
 };
 
-// What message alerts show. Returns the row's controls.
+// What message alerts show. The host stores it; Ratspeak
+// applies it to every alert it posts. Returns the row's controls.
+// Previews, the same on every platform: Neither, the default, is one counted alert
+// naming no one; Name only counts per conversation under the sender's name; Name and message shows the
+// text, so choosing it asks first.
+var NOTIFICATION_PREVIEW_WARNING = 'Message text will show on your lock screen and in notifications, where anyone holding your device can read it.';
+
+// Resolves true once the person confirms showing message text, false if they cancel.
+function _confirmMessageText() {
+    return new Promise(function(resolve) {
+        var answered = false;
+        var built = RS.kit.dialog({
+            title: 'Show message text?',
+            className: 'notification-preview-warning',
+            body: '<p>' + RS.kit.esc(NOTIFICATION_PREVIEW_WARNING) + '</p>',
+            foot: '<button type="button" class="ui-btn ui-btn--quiet" data-ui-close>Cancel</button>' +
+                '<button type="button" class="ui-btn ui-btn--primary" data-preview-confirm>Show messages</button>',
+            focus: '[data-preview-confirm]',
+            onClose: function() { if (!answered) resolve(false); }
+        });
+        built.q('[data-preview-confirm]').addEventListener('click', function() {
+            answered = true;
+            resolve(true);
+            built.close(true);
+        });
+    });
+}
+
 function _initNotificationPreview(row, badge) {
     function show(value) {
         var known = Object.prototype.hasOwnProperty.call(NOTIFICATION_PREVIEW_LABELS, value);
-        var preview = known ? value : 'name_and_message';
+        var preview = known ? value : 'neither';
         _settingsSetSelectValue(badge, NOTIFICATION_PREVIEW_LABELS[preview], preview);
     }
     badge.addEventListener('click', function() {
-        var previous = badge.getAttribute('data-value') || 'name_and_message';
+        var previous = badge.getAttribute('data-value') || 'neither';
         _settingsOpenSelect(badge, 'Previews', [
             { label: 'Name and message', value: 'name_and_message' },
-            { label: 'Name only', value: 'name_only', hint: '“Message from Alice”, without the text.' },
-            { label: 'Neither', value: 'neither', hint: 'Just “New message”. A call always shows who is calling.' }
+            { label: 'Name only', value: 'name_only', hint: '“Message from Alice.” without the text.' },
+            { label: 'Neither', value: 'neither', hint: 'Just “New message received.” A call always shows who is calling.' }
         ], previous, function(value) {
             if (!value || value === previous) return;
-            show(value);
-            return RS.invoke('set_notification_preview', { preview: value }).then(function(settings) {
-                show(settings && settings.preview);
-            }, function(err) {
-                show(previous);
-                showToast(toastErrorCopy(err, 'Could not change previews'), 'toast-error', 4000);
+            var confirmed = value === 'name_and_message' ? _confirmMessageText() : Promise.resolve(true);
+            return confirmed.then(function(yes) {
+                if (!yes) {
+                    show(previous);
+                    return;
+                }
+                show(value);
+                return RS.invoke('set_notification_preview', { preview: value }).then(function(settings) {
+                    show(settings && settings.preview);
+                }, function(err) {
+                    show(previous);
+                    showToast(toastErrorCopy(err, 'Could not change previews'), 'toast-error', 4000);
+                });
             });
         });
     });
@@ -1902,28 +1883,110 @@ function _initNotificationPreview(row, badge) {
     };
 }
 
-function _settingsBatteryPresentation(state) {
-    if (state === 'exempt') return {
-        label: 'Review',
-        description: 'Battery optimization is off. Android or the device maker can still stop Ratspeak.'
-    };
-    if (state === 'optimized') return {
-        label: 'Review',
-        description: 'Battery optimization can delay background messages. Review Android settings.'
-    };
+// Hide callers (off by default): a call's alert says only that someone calls, on every platform and in
+// every app. The host keeps it beside Previews, so the terminal Ratspeak follows it too.
+function _initHideCallers(row, toggle) {
+    // Shown while alerts are on, once the host answers.
+    var known = false;
+    var shown = false;
+    function paint() { row.hidden = !(known && shown); }
+    toggle.addEventListener('change', function() {
+        var wanted = !!toggle.checked;
+        RS.invoke('set_hide_callers', { enabled: wanted }).then(function(settings) {
+            toggle.checked = !!(settings && settings.hide_callers);
+        }, function(err) {
+            toggle.checked = !wanted;
+            showToast(toastErrorCopy(err, 'Could not change Hide callers'), 'toast-error', 4000);
+        });
+    });
     return {
-        label: 'Review',
-        description: 'Battery access could not be checked. Review Android settings.'
+        show: function(hidden) {
+            toggle.checked = !!hidden;
+            known = true;
+            paint();
+        },
+        visible: function(enabled) {
+            shown = !!enabled;
+            paint();
+        }
     };
+}
+
+// iPhone and iPad: Ratspeak Core posts Ratspeak's alerts, so when iOS keeps it from posting, Ratspeak says
+// where to turn them on. Core tells the host what iOS decided.
+function _initCoreAlerts(row, open) {
+    var off = false;
+    var shown = false;
+    function paint() { row.hidden = !(off && shown); }
+    open.addEventListener('click', function() {
+        if (RS.openNetworkApp) RS.openNetworkApp();
+    });
+    return {
+        show: function(settings) {
+            off = !!settings && settings.core_alerts === false;
+            paint();
+        },
+        visible: function(enabled) {
+            shown = !!enabled;
+            paint();
+        }
+    };
+}
+
+// Android 14+ grants the lock-screen ring (a call's full-screen intent) only to calling and alarm apps,
+// and the person may withhold it: without it a call rings as a pop-up for 60 s. Ratspeak asks once, here,
+// while alerts are on; Allow opens Android's setting, Not now stops asking. A return re-reads it.
+var CALL_LOCK_SCREEN_ASKED = 'ratspeak_call_lock_screen_asked';
+
+function _initCallLockScreen(row, allow, later) {
+    var bridge = window.RatspeakAndroid;
+    if (!bridge || typeof bridge.fullScreenCallsAllowed !== 'function') return { visible: function() {} };
+    var shown = false;
+    function dismissed() {
+        try { return localStorage.getItem(CALL_LOCK_SCREEN_ASKED) === '1'; } catch (_) { return false; }
+    }
+    function paint() {
+        var allowed = true;
+        try { allowed = bridge.fullScreenCallsAllowed() !== false; } catch (_) {}
+        row.hidden = !(shown && !allowed && !dismissed());
+    }
+    allow.addEventListener('click', function() {
+        try { bridge.openFullScreenCallSettings(); } catch (_) {}
+    });
+    later.addEventListener('click', function() {
+        try { localStorage.setItem(CALL_LOCK_SCREEN_ASKED, '1'); } catch (_) {}
+        paint();
+    });
+    document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') paint();
+    });
+    return {
+        visible: function(enabled) {
+            shown = !!enabled;
+            paint();
+        }
+    };
+}
+
+// Existing installs get the same one-time, visible OS prompt as new ones. On iPhone, Ratspeak
+// Network posts Ratspeak's alerts, so Ratspeak never asks.
+function requestNotificationPermissionIfEnabled() {
+    if (typeof isTauriMobile !== 'function' || !isTauriMobile()) return;
+    if (window.__RATSPEAK_IOS__ === true) return;
+    if (typeof rsNotify === 'undefined' || !rsNotify.available()) return;
+    RS.invoke('api_notification_settings').then(function(data) {
+        if (!data || data.enabled !== true) return;
+        rsNotify.setEnabled(true);
+        return rsNotify.permissionState().then(function(state) {
+            if (state === 'prompt') return rsNotify.requestPermission();
+        });
+    }).catch(function() {});
 }
 
 (function() {
     var _notifRow = document.getElementById('settings-row-notifications');
     var _notifToggle = document.getElementById('desktop-notifications-toggle');
     var _notifAction = document.getElementById('settings-notification-action');
-    var _keepRow = document.getElementById('settings-row-keep-connected');
-    var _keepAction = document.getElementById('settings-keep-connected-action');
-    var _keepDesc = document.getElementById('settings-keep-connected-desc');
     if (!_notifRow || !_notifToggle) return;
     var _isMobile = typeof isTauriMobile === 'function'
         ? isTauriMobile()
@@ -1937,9 +2000,26 @@ function _settingsBatteryPresentation(state) {
     var _preview = _previewRow && _previewBadge
         ? _initNotificationPreview(_previewRow, _previewBadge)
         : { show: function() {}, visible: function() {} };
+    var _hideCallersRow = document.getElementById('settings-row-hide-callers');
+    var _hideCallersToggle = document.getElementById('settings-hide-callers-toggle');
+    var _hideCallers = _hideCallersRow && _hideCallersToggle && !(RS.isWeb && RS.isWeb())
+        ? _initHideCallers(_hideCallersRow, _hideCallersToggle)
+        : { show: function() {}, visible: function() {} };
+    var _ios = window.__RATSPEAK_IOS__ === true;
+    var _coreAlertsRow = document.getElementById('settings-row-core-alerts');
+    var _coreAlertsOpen = document.getElementById('settings-core-alerts-open');
+    var _coreAlerts = _ios && _coreAlertsRow && _coreAlertsOpen
+        ? _initCoreAlerts(_coreAlertsRow, _coreAlertsOpen)
+        : { show: function() {}, visible: function() {} };
+    var _lockRow = document.getElementById('settings-row-call-lock-screen');
+    var _lockAllow = document.getElementById('settings-call-lock-screen-allow');
+    var _lockLater = document.getElementById('settings-call-lock-screen-later');
+    var _callLockScreen = _lockRow && _lockAllow && _lockLater
+        ? _initCallLockScreen(_lockRow, _lockAllow, _lockLater)
+        : { visible: function() {} };
 
     function _refreshNotificationAuthorization() {
-        if (!_isMobile || typeof rsNotify === 'undefined') return;
+        if (!_isMobile || _ios || typeof rsNotify === 'undefined') return;
         if (!_notifPreferenceEnabled) {
             if (_notifAction) _notifAction.hidden = true;
             return;
@@ -1955,37 +2035,43 @@ function _settingsBatteryPresentation(state) {
         });
     }
 
-    function _refreshKeepConnected() {
-        if (!_android || !_keepRow || !_keepAction || !_keepDesc) return;
-        _keepRow.hidden = false;
-        var status = 'unavailable';
-        try { status = window.RatspeakAndroid.batteryOptimizationStatus(); } catch (_) {}
-        var presentation = _settingsBatteryPresentation(status);
-        _keepAction.textContent = presentation.label;
-        _keepDesc.textContent = presentation.description;
+    // Previews, Hide callers and Core's alerts, as the host has them; again whenever any app changes one.
+    function _adoptNotificationSettings(data) {
+        _preview.show(data.preview);
+        _hideCallers.show(data.hide_callers);
+        _coreAlerts.show(data);
     }
+    RS.listen('notification_preview_updated', function(data) {
+        if (data && typeof data === 'object') _adoptNotificationSettings(data);
+    });
 
-    RS.invoke('api_notification_settings').then(function(data) {
+    RS.eachHostReady(function() { RS.invoke('api_notification_settings').then(function(data) {
         if (!data || data.enabled === undefined) return;
         _notifPreferenceEnabled = !!data.enabled;
         _notifToggle.checked = _notifPreferenceEnabled;
-        _preview.show(data.preview);
+        _adoptNotificationSettings(data);
         _preview.visible(_notifPreferenceEnabled);
+        _hideCallers.visible(_notifPreferenceEnabled);
+        _coreAlerts.visible(_notifPreferenceEnabled);
+        _callLockScreen.visible(_notifPreferenceEnabled);
         if (typeof rsNotify !== 'undefined') rsNotify.setEnabled(_notifPreferenceEnabled);
         if (_notifPreferenceEnabled && typeof rsNotify !== 'undefined' && rsNotify.available()) {
             _refreshNotificationAuthorization();
         } else if (_notifAction) {
             _notifAction.hidden = true;
         }
-    }).catch(function() {});
+    }).catch(function() {}); });
 
     _notifToggle.addEventListener('change', function() {
         var enabled = !!_notifToggle.checked;
         _notifPreferenceEnabled = enabled;
         _preview.visible(enabled);
+        _hideCallers.visible(enabled);
+        _coreAlerts.visible(enabled);
+        _callLockScreen.visible(enabled);
         if (typeof rsNotify !== 'undefined') rsNotify.setEnabled(enabled);
         RS.invoke('set_desktop_notifications', { enabled: enabled }).catch(function() {});
-        if (enabled && typeof rsNotify !== 'undefined' && rsNotify.available()) {
+        if (enabled && !_ios && typeof rsNotify !== 'undefined' && rsNotify.available()) {
             rsNotify.requestPermission().then(function() {
                 setTimeout(_refreshNotificationAuthorization, 350);
             });
@@ -2010,30 +2096,12 @@ function _settingsBatteryPresentation(state) {
         }
     });
 
-    if (_keepAction) _keepAction.addEventListener('click', function() {
-        if (!_android || typeof window.RatspeakAndroid.requestBatteryOptimizationExemption !== 'function') return;
-        try {
-            if (!window.RatspeakAndroid.requestBatteryOptimizationExemption()) {
-                showToast('Could not open battery settings', 'toast-error', 4000);
-            }
-        } catch (_) {
-            showToast('Could not open battery settings', 'toast-error', 4000);
-        }
-    });
-
     document.addEventListener('visibilitychange', function() {
-        if (!document.hidden) {
-            _refreshNotificationAuthorization();
-            _refreshKeepConnected();
-        }
+        if (!document.hidden) _refreshNotificationAuthorization();
     });
     document.addEventListener('rs-notification-permission-changed', _refreshNotificationAuthorization);
-    window.addEventListener('focus', function() {
-        _refreshNotificationAuthorization();
-        _refreshKeepConnected();
-    });
+    window.addEventListener('focus', _refreshNotificationAuthorization);
     _refreshNotificationAuthorization();
-    _refreshKeepConnected();
 })();
 
 RS.listen('desktop_notifications_updated', function(data) {
@@ -2069,24 +2137,12 @@ function deleteWithConfirm(commandName, title, message, confirmText, successMsg,
         RS.invoke(commandName).then(function() {
             if (typeof haptic === 'function') haptic('success');
             showToast(successMsg, 'toast-success', 3000);
+            updateBlockedCount();
         }).catch(function(err) {
             var partial = _showBulkDeleteFailure(err, failMsg);
+            if (partial) updateBlockedCount();
             if (typeof haptic === 'function') haptic(partial ? 'warning' : 'error');
         });
-    });
-}
-
-var clearPathsBtn = document.getElementById('settings-clear-paths');
-if (clearPathsBtn) {
-    clearPathsBtn.addEventListener('click', function() {
-        clearAtOnce('api_clear_paths', 'Routes cleared', 'Could not clear routes');
-    });
-}
-
-var clearAnnouncesBtn = document.getElementById('settings-clear-announces');
-if (clearAnnouncesBtn) {
-    clearAnnouncesBtn.addEventListener('click', function() {
-        clearAtOnce('api_clear_announces', 'Peers cleared', 'Could not clear peers');
     });
 }
 
@@ -2094,7 +2150,7 @@ var clearMessagesBtn = document.getElementById('settings-clear-messages');
 if (clearMessagesBtn) {
     clearMessagesBtn.addEventListener('click', function() {
         deleteWithConfirm('api_clear_messages', 'Delete all messages?',
-            'Every conversation on this device is deleted. This can’t be undone.',
+            'Every conversation for this identity is deleted. This can’t be undone.',
             'Delete messages', 'All messages deleted', 'Could not delete messages');
     });
 }
@@ -2103,7 +2159,7 @@ var clearContactsBtn = document.getElementById('settings-clear-contacts');
 if (clearContactsBtn) {
     clearContactsBtn.addEventListener('click', function() {
         deleteWithConfirm('api_clear_contacts', 'Delete all contacts?',
-            'Your saved contacts are deleted. Blocked people stay blocked. This can’t be undone.',
+            'This identity’s saved contacts are deleted. Blocked people stay blocked. This can’t be undone.',
             'Delete contacts', 'All contacts deleted', 'Could not delete contacts');
     });
 }
@@ -2112,54 +2168,47 @@ var resetDatabaseBtn = document.getElementById('settings-reset-database');
 if (resetDatabaseBtn) {
     resetDatabaseBtn.addEventListener('click', function() {
         deleteWithConfirm('api_reset_database', 'Delete messages and contacts?',
-            'Every conversation and saved contact is deleted. Blocked people stay blocked. This can’t be undone.',
+            'Every conversation and saved contact for this identity is deleted. Blocked people stay blocked. This can’t be undone.',
             'Delete both', 'All messages and contacts deleted', 'Could not delete messages and contacts');
-    });
-}
-
-var factoryResetBtn = document.getElementById('settings-factory-reset');
-if (factoryResetBtn) {
-    factoryResetBtn.addEventListener('click', function() {
-        if (factoryResetBtn.disabled) return;
-        factoryResetBtn.disabled = true;
-        // Defer past the tap — WKWebView focus()-in-touch-handler stalls main thread.
-        setTimeout(function() {
-            try {
-                confirmDangerAction('factory-reset', function onClose() {
-                    factoryResetBtn.disabled = false;
-                });
-            } catch (e) {
-                factoryResetBtn.disabled = false;
-                throw e;
-            }
-        }, 0);
     });
 }
 
 var _lastAnnounceTime = 0;
 var ANNOUNCE_COOLDOWN = 5000;
-var _announceCooldownTimer = null;
 var _announcePending = false;
+var ANNOUNCE_STAMP_TOAST = 'Announce queued. It goes out once your stamp is ready.';
 
-function setAnnounceLabel(btn, text) {
-    if (!btn) return;
-    var labelEl = btn.querySelector('span:not([aria-hidden])') || btn.querySelector('span');
-    if (labelEl) labelEl.textContent = text;
-    else btn.textContent = text;
+// Whether the announce stamp is still being made; a queued announce waits for it.
+function announceStampWorking() {
+    return !!(window._announceStamp && window._announceStamp.state === 'working');
 }
 
 // Returns true if IPC fired, false if rate-limited or no online interface.
 function tryTriggerAnnounce() {
+    // While the announce tip shows, it says what happened instead of a toast.
+    var tip = !!(RS.firstRun && RS.firstRun.showing());
+    function tell(detail) {
+        window.dispatchEvent(new CustomEvent('ratspeak-manual-announce-result', { detail: detail }));
+    }
+    // Announces need the network: off while Ratspeak Core is.
+    if (window.RS && RS.coreOff && RS.coreOff.active()) {
+        if (tip) tell({ success: false, error: 'core_off', message: RS.coreOff.needsText });
+        else showToast(RS.coreOff.needsText, 'toast-warning', 3000);
+        return false;
+    }
     if (_announcePending) {
-        showToast('Announce already queued', 'toast-info', 2500);
+        if (tip) tell({ success: true, error: 'already_queued' });
+        else showToast('Announce already queued', 'toast-info', 2500);
         return false;
     }
     if (Date.now() - _lastAnnounceTime < ANNOUNCE_COOLDOWN) {
-        showRateLimitedToast();
+        if (tip) tell({ success: false, error: 'cooldown' });
+        else showRateLimitedToast();
         return false;
     }
     if (_anyInterfaceOnline === false) {
-        showToast('Connect to a network first', 'toast-warning', 3000);
+        if (tip) tell({ success: false, error: 'no_interfaces' });
+        else showToast('Connect to a server first.', 'toast-warning', 3000);
         return false;
     }
     // Set the shared guard before IPC. Every manual entry point calls this
@@ -2177,35 +2226,31 @@ function tryTriggerAnnounce() {
     return true;
 }
 
-var ANNOUNCE_STAMP_TOAST = 'Announce queued. It goes out once your stamp is ready.';
-function announceStampWorking() {
-    return !!(window._announceStamp && window._announceStamp.state === 'working');
-}
-
 // The originating IPC response is the single completion owner. A WebView can
 // miss a broadcast while suspending; tying this guard to a second event left
 // the visible button reset while `_announcePending` remained stuck forever.
 function handleManualAnnounceResult(data) {
     data = data || { success: false, error: 'invalid_response' };
     _announcePending = false;
-    var networkBtn = document.getElementById('network-announce-btn');
-    if (networkBtn && networkBtn.dataset) delete networkBtn.dataset.announcePending;
     // Pop the long-press origin (nav.js _holdLoop); ignore if stale (>5s).
     var origin = (typeof _pendingAnnounceOrigin !== 'undefined') ? _pendingAnnounceOrigin : null;
     if (origin && Date.now() - origin.t > 5000) origin = null;
     if (typeof _pendingAnnounceOrigin !== 'undefined') _pendingAnnounceOrigin = null;
+    // While the announce tip shows, it carries the result; no toast as well.
+    var tip = !!(RS.firstRun && RS.firstRun.showing());
+    var toast = tip ? function() {} : showToast;
+    window.dispatchEvent(new CustomEvent('ratspeak-manual-announce-result', { detail: data }));
 
     if (data.success) {
         _lastAnnounceTime = Date.now();
-        window.dispatchEvent(new CustomEvent('ratspeak-manual-announce-result', { detail: data }));
         var alreadyQueued = data.disposition === 'already_queued' || data.disposition === 'deferred';
         // A stamp still being made holds the announce: no success until it leaves.
         var held = announceStampWorking();
         if (typeof haptic === 'function') haptic(alreadyQueued || held ? 'light' : 'success');
         if (held) {
-            showToast(ANNOUNCE_STAMP_TOAST, 'toast-info', 5000);
+            toast(ANNOUNCE_STAMP_TOAST, 'toast-info', 5000);
         } else {
-            showToast(
+            toast(
                 alreadyQueued ? 'Announce already queued' : 'Announce queued',
                 alreadyQueued ? 'toast-info' : 'toast-success',
                 4000
@@ -2216,100 +2261,29 @@ function handleManualAnnounceResult(data) {
         if (!alreadyQueued && !held && origin && typeof showAnnounceAnimation === 'function') {
             showAnnounceAnimation(origin.el, origin.cx, origin.cy);
         }
-        if (networkBtn && !held) {
-            setAnnounceLabel(networkBtn, alreadyQueued ? 'Already queued' : 'Queued');
-            networkBtn.classList.add('is-success');
-            setTimeout(function() {
-                setAnnounceLabel(networkBtn, 'Announce');
-                networkBtn.classList.remove('is-success');
-                networkBtn.classList.add('is-cooldown');
-                networkBtn.disabled = true;
-            }, 2000);
-            if (_announceCooldownTimer) clearTimeout(_announceCooldownTimer);
-            _announceCooldownTimer = setTimeout(function() {
-                networkBtn.classList.remove('is-cooldown');
-                networkBtn.disabled = false;
-                _announceCooldownTimer = null;
-            }, ANNOUNCE_COOLDOWN);
-        }
     } else if (data.error === 'no_interfaces') {
         if (typeof haptic === 'function') haptic('warning');
-        showToast('Connect to a network first', 'toast-warning', 3000);
+        toast('Connect to a server first.', 'toast-warning', 3000);
         // Frontend cache disagreed with backend; play dampened animation for closure.
         if (origin && typeof showAnnounceFailAnimation === 'function') {
             showAnnounceFailAnimation(origin.el, origin.cx, origin.cy);
         }
-        if (networkBtn) {
-            setAnnounceLabel(networkBtn, 'Announce');
-            networkBtn.disabled = false;
-        }
     } else if (data.error === 'not_ready') {
         if (typeof haptic === 'function') haptic('error');
-        showToast('Ratspeak is still starting. Try Announce again.', 'toast-warning', 4000);
+        toast('Ratspeak is still starting. Try again in a moment.', 'toast-warning', 4000);
         if (origin && typeof showAnnounceFailAnimation === 'function') {
             showAnnounceFailAnimation(origin.el, origin.cx, origin.cy);
-        }
-        if (networkBtn) {
-            setAnnounceLabel(networkBtn, 'Announce');
-            networkBtn.disabled = false;
         }
     } else {
         if (typeof haptic === 'function') haptic('error');
         var failureMessage = data.error === 'busy'
             ? 'Ratspeak is busy. Try Announce again in a moment.'
             : (data.message || 'Could not send the announce');
-        showToast(failureMessage, data.error === 'busy' ? 'toast-warning' : 'toast-error', 5000);
+        toast(failureMessage, data.error === 'busy' ? 'toast-warning' : 'toast-error', 5000);
         if (origin && typeof showAnnounceFailAnimation === 'function') {
             showAnnounceFailAnimation(origin.el, origin.cx, origin.cy);
         }
-        if (networkBtn) {
-            setAnnounceLabel(networkBtn, 'Announce');
-            networkBtn.disabled = false;
-        }
     }
-}
-
-function confirmDangerAction(action, onClose) {
-    function _close() { if (typeof onClose === 'function') try { onClose(); } catch (_) {} }
-    if (action !== 'factory-reset') return;
-    if (typeof closeDangerZone === 'function') closeDangerZone();
-    rsConfirm({
-        title: 'Reset Ratspeak?',
-        message: 'This deletes every identity on this device, with all messages, contacts, settings, and history, and starts Ratspeak fresh. Identities on a hardware key aren’t erased. This can’t be undone.',
-        danger: true,
-        confirmText: 'Reset Ratspeak'
-    }).then(function(ok) {
-        if (!ok) { _close(); return; }
-        return rsConfirm({
-            title: 'Delete everything?',
-            message: 'Every identity and all data on this device are deleted for good.',
-            danger: true,
-            confirmText: 'Delete everything'
-        });
-    }).then(function(ok) {
-        if (ok === undefined) return;
-        if (!ok) { _close(); return; }
-        if (typeof haptic === 'function') haptic('warning');
-        showToast('Resetting Ratspeak…', 'toast-progress', 5000);
-        RS.invoke('api_factory_reset')
-            .then(function() {
-                if (typeof clearFirstRunAnnounceHintDone === 'function') clearFirstRunAnnounceHintDone();
-                if (RS.appearance) {
-                    RS.appearance.commit(
-                        RS.appearance.DEFAULT_FAMILY,
-                        RS.appearance.DEFAULT_MODE
-                    );
-                }
-                // reload() re-requests tauri://localhost/. location.href='/'
-                // breaks on dev-contaminated builds (TAURI_CONFIG leak → dev URL).
-                setTimeout(function() { window.location.reload(); }, 1500);
-            })
-            .catch(function() {
-                if (typeof haptic === 'function') haptic('error');
-                showToast('Could not reset Ratspeak', 'toast-error', 5000);
-                _close();
-            });
-    });
 }
 
 var _appearanceControlsInitialized = false;
@@ -2318,63 +2292,29 @@ var _hapticsToggleInitialized = false;
 var _textScaleInitialized = false;
 var _textScaleSaving = false;
 
-function renderThemeFamilyPicker() {
-    var grid = document.getElementById('theme-family-grid');
-    if (!grid || grid.childElementCount || !RS.appearance) return;
-
-    RS.appearance.families.forEach(function(family) {
-        var tile = document.createElement('button');
-        tile.type = 'button';
-        tile.className = 'settings-choice';
-        tile.setAttribute('role', 'radio');
-        tile.setAttribute('aria-checked', 'false');
-        tile.setAttribute('data-family', family.id);
-
-        var swatch = document.createElement('span');
-        swatch.className = 'settings-swatch';
-        swatch.setAttribute('aria-hidden', 'true');
-        [family.preview.light, family.preview.dark].forEach(function(colors) {
-            var half = document.createElement('span');
-            half.style.setProperty('--swatch-bg', colors[0]);
-            half.style.setProperty('--swatch-panel', colors[1]);
-            half.style.setProperty('--swatch-accent', colors[2]);
-            swatch.appendChild(half);
-        });
-
-        var name = document.createElement('span');
-        name.className = 'settings-choice-name';
-        name.textContent = family.name;
-
-        tile.appendChild(swatch);
-        tile.appendChild(name);
-        grid.appendChild(tile);
-    });
+function _appearanceFamily(id) {
+    var families = RS.appearance.families;
+    return families.filter(function(family) { return family.id === id; })[0] || families[0];
 }
 
-// Choice tiles: the selection fill and a check, nothing else.
-function _settingsSyncChoice(tile, selected, busy) {
-    tile.setAttribute('aria-checked', selected ? 'true' : 'false');
-    tile.disabled = !!busy;
-    var name = tile.querySelector('.settings-choice-name');
-    if (!name) return;
-    var check = name.querySelector('.ui-ico');
-    if (selected && !check && RS.kit) name.insertAdjacentHTML('beforeend', RS.kit.icon('check'));
-    if (!selected && check) check.remove();
-}
-
+// Appearance: Color mode, and the Theme row with the current family's swatch and name.
 function syncAppearanceControls() {
     var toggle = document.getElementById('theme-toggle');
-    var grid = document.getElementById('theme-family-grid');
-    if (!toggle || !grid || !RS.appearance) return;
+    var select = document.getElementById('theme-family-select');
+    if (!toggle || !select || !RS.appearance) return;
 
-    renderThemeFamilyPicker();
     var current = RS.appearance.get();
-    grid.querySelectorAll('.settings-choice[data-family]').forEach(function(tile) {
-        _settingsSyncChoice(tile, tile.getAttribute('data-family') === current.family, _appearanceSaving);
-    });
+    var family = _appearanceFamily(current.family);
+    if (select.getAttribute('data-value') !== family.id && RS.kit) {
+        select.innerHTML = RS.kit.swatch(family) + '<span class="v"></span>' + RS.kit.icon('chevron-down');
+        select.querySelector('.v').textContent = family.name;
+        select.setAttribute('data-value', family.id);
+    }
+    select.setAttribute('aria-label', 'Theme: ' + family.name);
+    select.disabled = _appearanceSaving;
     _settingsSyncSeg(toggle, current.preference, _appearanceSaving);
-    grid.setAttribute('aria-busy', _appearanceSaving ? 'true' : 'false');
-    toggle.setAttribute('aria-busy', _appearanceSaving ? 'true' : 'false');
+    var group = select.closest('.ui-group');
+    if (group) group.setAttribute('aria-busy', _appearanceSaving ? 'true' : 'false');
 }
 
 function saveAppearance(family, preference) {
@@ -2403,26 +2343,154 @@ function saveAppearance(family, preference) {
     });
 }
 
+// The theme list: a menu under the row on desktop, a sheet on a phone. Picking applies at once.
+function openThemeMenu(select) {
+    if (_appearanceSaving || !RS.kit || !RS.appearance) return null;
+    var current = RS.appearance.get().family;
+    return RS.kit.menu(select, {
+        title: 'Theme',
+        hints: true,
+        items: RS.appearance.families.map(function(family) {
+            return {
+                label: family.name,
+                hint: family.id === RS.appearance.DEFAULT_FAMILY ? 'Default' : '',
+                icon: RS.kit.swatch(family),
+                checked: family.id === current,
+                onSelect: function() {
+                    if (family.id !== RS.appearance.get().family) saveAppearance(family.id, RS.appearance.get().preference);
+                }
+            };
+        })
+    });
+}
+
 function initThemeToggle() {
     var toggle = document.getElementById('theme-toggle');
-    var grid = document.getElementById('theme-family-grid');
-    if (!toggle || !grid || !RS.appearance) return;
+    var select = document.getElementById('theme-family-select');
+    if (!toggle || !select || !RS.appearance) return;
 
-    renderThemeFamilyPicker();
     syncAppearanceControls();
 
     if (_appearanceControlsInitialized) return;
     _appearanceControlsInitialized = true;
 
-    grid.addEventListener('click', function(event) {
-        var tile = event.target.closest('.settings-choice[data-family]');
-        if (!tile || tile.disabled || tile.getAttribute('aria-checked') === 'true') return;
-        saveAppearance(tile.getAttribute('data-family'), RS.appearance.get().preference);
-    });
+    select.addEventListener('click', function() { openThemeMenu(select); });
     _settingsBindSeg(toggle, function(mode) {
         saveAppearance(RS.appearance.get().family, mode);
     });
     window.addEventListener('ratspeak-theme-changed', syncAppearanceControls);
+}
+
+// Conversations › Background (messenger only): one host setting, mirrored before paint by theme.js.
+var _backgroundSaving = false;
+var _backgroundPicker = null;
+
+function _backgroundName(id) {
+    var entry = RS.appearance.backgrounds.filter(function(background) { return background.id === id; })[0];
+    return entry ? entry.name : RS.appearance.backgrounds[0].name;
+}
+
+// The picker's tiles: the selection fill and a check, one tab stop on the chosen tile.
+function _syncBackgroundTiles(root) {
+    if (!root || !RS.appearance) return;
+    var current = RS.appearance.background();
+    Array.prototype.forEach.call(root.querySelectorAll('.settings-choice[data-bg-choice]'), function(tile) {
+        var id = tile.getAttribute('data-bg-choice');
+        var selected = id === current;
+        tile.setAttribute('aria-checked', selected ? 'true' : 'false');
+        tile.setAttribute('tabindex', selected ? '0' : '-1');
+        tile.disabled = _backgroundSaving;
+        var name = tile.querySelector('.settings-choice-name');
+        if (name) name.innerHTML = RS.kit.esc(_backgroundName(id)) + (selected ? RS.kit.icon('check') : '');
+    });
+    var group = root.querySelector('.settings-bg-choices');
+    if (group) group.setAttribute('aria-busy', _backgroundSaving ? 'true' : 'false');
+}
+
+function syncBackgroundControls() {
+    var select = document.getElementById('conv-bg-select');
+    if (!select || !RS.appearance) return;
+    var current = RS.appearance.background();
+    var name = _backgroundName(current);
+    select.querySelector('.v').textContent = name;
+    select.setAttribute('data-value', current);
+    select.setAttribute('aria-label', 'Background: ' + name);
+    select.disabled = _backgroundSaving;
+    var group = select.closest('.ui-group');
+    if (group) group.setAttribute('aria-busy', _backgroundSaving ? 'true' : 'false');
+    if (_backgroundPicker && _backgroundPicker.isOpen()) _syncBackgroundTiles(_backgroundPicker.el);
+}
+
+function saveBackground(id) {
+    if (_backgroundSaving || !RS.appearance) return;
+    var previous = RS.appearance.background();
+    if (RS.appearance.normalizeBackground(id) === previous) return;
+    var next = RS.appearance.commitBackground(id);
+    _backgroundSaving = true;
+    syncBackgroundControls();
+
+    RS.invoke('set_conversation_background', { background: next }).then(function(result) {
+        RS.appearance.commitBackground(result && result.background !== undefined ? result.background : next);
+    }).catch(function(error) {
+        RS.appearance.commitBackground(previous);
+        if (typeof showToast === 'function') {
+            showToast((error && error.message) || 'Could not save the background', 'toast-error', 4000);
+        }
+    }).then(function() {
+        _backgroundSaving = false;
+        syncBackgroundControls();
+    });
+}
+
+// A panel under the row on desktop, a sheet on a phone. It stays open while you compare.
+function openBackgroundPicker(select) {
+    if (!RS.kit || !RS.appearance) return null;
+    var phone = RS.kit.compact();
+    var contrast = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-contrast: more)').matches;
+    var tiles = RS.appearance.backgrounds.map(function(background) {
+        return '<button type="button" class="settings-choice" role="radio" aria-checked="false" data-bg-choice="' + RS.kit.esc(background.id) + '">' +
+            '<span class="settings-bg-thumb" data-bg="' + RS.kit.esc(background.id) + '" aria-hidden="true"><i></i><i></i></span>' +
+            '<span class="settings-choice-name"></span></button>';
+    }).join('');
+    var handle = RS.kit.popover(select, {
+        label: 'Background',
+        className: 'settings-bg-pop',
+        sheetClass: 'settings-bg-sheet',
+        align: 'end',
+        placement: 'below',
+        html: (phone ? '' : '<h2 class="settings-bg-pop-title">Background</h2>') +
+            '<div class="settings-choices settings-bg-choices" role="radiogroup" aria-labelledby="settings-conv-bg-label">' + tiles + '</div>' +
+            '<p class="settings-bg-foot">' + (contrast ? 'Backgrounds are hidden while Increase Contrast is on.' : 'Each background takes its colors from your theme.') + '</p>',
+        focus: '.settings-choice[data-bg-choice="' + RS.appearance.background() + '"]',
+        onClose: function() { if (_backgroundPicker === handle) _backgroundPicker = null; }
+    });
+    if (!handle) return null;
+    _backgroundPicker = handle;
+    _syncBackgroundTiles(handle.el);
+    handle.el.addEventListener('click', function(event) {
+        var tile = event.target.closest && event.target.closest('.settings-choice[data-bg-choice]');
+        if (tile && !tile.disabled) saveBackground(tile.getAttribute('data-bg-choice'));
+    });
+    handle.el.addEventListener('keydown', function(event) {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(event.key) === -1) return;
+        var buttons = Array.prototype.slice.call(handle.el.querySelectorAll('.settings-choice[data-bg-choice]'));
+        var at = buttons.indexOf(document.activeElement);
+        if (at === -1) return;
+        event.preventDefault();
+        var next = buttons[(at + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length];
+        next.focus();
+        if (!next.disabled) saveBackground(next.getAttribute('data-bg-choice'));
+    });
+    return handle;
+}
+
+function initConversationBackground() {
+    var select = document.getElementById('conv-bg-select');
+    if (!select || !RS.appearance || select._backgroundBound) return;
+    select._backgroundBound = true;
+    syncBackgroundControls();
+    select.addEventListener('click', function() { openBackgroundPicker(select); });
+    window.addEventListener('ratspeak-chat-background-changed', syncBackgroundControls);
 }
 
 function initHapticsToggle() {
@@ -2493,14 +2561,16 @@ function initTextScaleControl() {
 
 document.addEventListener('DOMContentLoaded', function() {
     initThemeToggle();
+    initConversationBackground();
     initHapticsToggle();
     initTextScaleControl();
     initSettingsSectionNav();
-    renderSettingsVersion();
+    RS.eachHostReady(renderSettingsVersion);
 });
 
 function updateBlockedCount() {
     RS.invoke('api_blocked_contacts').then(function(list) {
+        if (typeof blockedPeople !== 'undefined') blockedPeople.apply(list);
         var value = document.getElementById('settings-blocked-value');
         var n = Array.isArray(list) ? list.length : 0;
         if (value) value.textContent = n ? String(n) : 'None';
@@ -2572,40 +2642,33 @@ function openBlockListModal() {
         if (!btn) return;
         var h = btn.getAttribute('data-unblock');
         var entry = allBlocked.find(function(b) { return b.hash === h; }) || { hash: h };
-        var displayName = nameOf(entry);
-        function done() {
+        if (typeof blockedPeople !== 'undefined') blockedPeople.add(entry);
+        // The host's contact_unblocked shows the one toast (lxmf.js).
+        peerUnblock(h, nameOf(entry)).then(function(ok) {
+            if (!ok) return;
             allBlocked = allBlocked.filter(function(b) { return b.hash !== h; });
             renderBlockList(allBlocked, query());
             updateBlockedCount();
-            showToast('Unblocked ' + displayName, 'toast-success', 2500);
-        }
-        if ((entry.is_network_blocked || entry.is_blackhole_pending) && typeof rsConfirmWithCheckbox === 'function') {
-            rsConfirmWithCheckbox({
-                message: 'Unblock ' + displayName + '?',
-                confirmText: 'Unblock',
-                checkboxLabel: 'Also remove the network block',
-                checkboxHelp: entry.is_blackhole_pending
-                    ? 'Removes the queued network block, which hasn’t started yet. Clear this to leave it queued.'
-                    : 'Stops dropping their packets on the network. Clear this to keep the network block.',
-                defaultChecked: true
-            }).then(function(result) {
-                if (!result.confirmed) return;
-                RS.invoke('unblock_contact', { args: { hash: h, also_remove_blackhole: result.checked } }).then(done).catch(function() {
-                    showToast('Could not unblock ' + displayName, 'toast-error', 3000);
-                });
-            });
-            return;
-        }
-        RS.invoke('unblock_contact', { args: { hash: h } }).then(done).catch(function() {
-            showToast('Could not unblock ' + displayName, 'toast-error', 3000);
         });
     });
+}
+
+// Under the policies: when this app's agreement was accepted (a browser's, in that browser).
+function renderSettingsAgreement() {
+    var foot = document.getElementById('settings-agreement-foot');
+    if (!foot || !RS.kit || !RS.kit.agreement) return Promise.resolve();
+    return Promise.resolve(RS.invoke('agreement_state')).then(function(reply) {
+        var line = RS.kit.agreement.agreedLine(reply && reply.accepted);
+        foot.textContent = line;
+        foot.hidden = !line;
+    }, function() {});
 }
 
 document.addEventListener('DOMContentLoaded', function() {
     var row = document.getElementById('settings-blocked-count');
     if (row) row.addEventListener('click', openBlockListModal);
     updateBlockedCount();
+    renderSettingsAgreement();
     // About: policies open in the app; the web links open in the browser.
     document.querySelectorAll('#panel-settings-about [data-about-document]').forEach(function(btn) {
         btn.addEventListener('click', function() {

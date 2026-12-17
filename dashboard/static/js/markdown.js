@@ -7,6 +7,7 @@ var MAX_SOURCE = 20000;
 var MAX_BLOCK_DEPTH = 4;
 var MAX_INLINE_DEPTH = 5;
 var LINK_SCAN = 1000;
+var DEST_SCAN = 2048;
 var RENDERER_MARKDOWN = 2;
 var ZWSP = '​';
 var ESCAPABLE = /[!-\/:-@\[-`{-~]/;
@@ -250,21 +251,24 @@ function linkAt(text, p) {
     var k = j + 2;
     while (text.charAt(k) === ' ') k++;
     var dest;
+    // Destinations are bounded like labels, so a run of unclosed links stays linear.
     if (text.charAt(k) === '<') {
-        var gt = text.indexOf('>', k);
+        var gt = text.slice(k + 1, k + 2 + DEST_SCAN).indexOf('>');
         if (gt < 0) return null;
-        dest = text.slice(k + 1, gt);
-        k = gt + 1;
+        dest = text.slice(k + 1, k + 1 + gt);
+        k += gt + 2;
     } else {
         var parens = 0;
         var startDest = k;
-        for (; k < text.length; k++) {
+        var destLimit = Math.min(text.length, k + DEST_SCAN + 1);
+        for (; k < destLimit; k++) {
             var d = text.charAt(k);
-            if (SPACE.test(d)) break;
+            if (d === ' ' || (d >= '\t' && d <= '\r') || (d > '~' && SPACE.test(d))) break;
             if (d === '\\') { k++; continue; }
             if (d === '(') parens++;
             else if (d === ')') { if (!parens) break; parens--; }
         }
+        if (k - startDest > DEST_SCAN) return null;
         dest = text.slice(startDest, k);
     }
     while (text.charAt(k) === ' ') k++;
@@ -703,6 +707,7 @@ window.RS.markdown = {
         return blocksHtml(parse(text), ctx);
     },
     strip: function(text, opts) {
+        if (String(text || '').length > MAX_SOURCE) return String(text || '');
         var placeholder = opts && opts.spoiler != null ? opts.spoiler : '[Spoiler]';
         var out = blocksText(parse(text), { links: null }, placeholder);
         return out.charAt(0) === ZWSP ? out.slice(1) : out;

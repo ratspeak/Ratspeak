@@ -1,7 +1,37 @@
 fn main() {
     configure_android_page_size();
     build_dashboard_css();
+    embed_display_version();
     tauri_build::build()
+}
+
+// Embeds the messenger's own display version: a release tag, else this repo's
+// VERSION. The first candidate that names a version wins, so a branch build
+// still reads VERSION.
+fn embed_display_version() {
+    let version_file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../VERSION");
+    println!("cargo:rerun-if-changed={}", version_file.display());
+    println!("cargo:rerun-if-env-changed=RATSPEAK_DISPLAY_VERSION");
+    println!("cargo:rerun-if-env-changed=GITHUB_REF_NAME");
+    let version = ["RATSPEAK_DISPLAY_VERSION", "GITHUB_REF_NAME"]
+        .into_iter()
+        .filter_map(|key| std::env::var(key).ok())
+        .chain(std::fs::read_to_string(&version_file).ok())
+        .find_map(|value| normalize_display_version(&value));
+    if let Some(version) = version {
+        println!("cargo:rustc-env=RATSPEAK_DISPLAY_VERSION={version}");
+    }
+}
+
+// The same rule as Ratspeak Core's `ratspeak-common`: `v` dropped, a digit first.
+fn normalize_display_version(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    let version = trimmed.strip_prefix('v').unwrap_or(trimmed).trim();
+    version
+        .as_bytes()
+        .first()
+        .is_some_and(|byte| byte.is_ascii_digit())
+        .then(|| version.to_string())
 }
 
 fn configure_android_page_size() {
@@ -39,30 +69,17 @@ fn build_dashboard_css() {
         .join("dashboard");
     let css_dir = dashboard_dir.join("static/css");
     let out = dashboard_dir.join("static/style.css");
-    let modules = [
-        "00-tokens.css",
-        "00-palettes.css",
-        "00-ui-tokens.css",
-        "01-reset.css",
-        "02-typography.css",
-        "03-scrollbar.css",
-        "04-layout.css",
-        "05-panels.css",
-        "06-forms.css",
-        "07-components.css",
-        "07-ui-components.css",
-        "08-modals.css",
-        "09-messaging.css",
-        "09-channels.css",
-        "10-views.css",
-        "10-network-settings.css",
-        "11-games.css",
-        "12-animations.css",
-        "13-responsive.css",
-    ];
+    let list = css_dir.join("modules.txt");
+    println!("cargo:rerun-if-changed={}", list.display());
+    let modules = fs::read_to_string(&list)
+        .unwrap_or_else(|err| panic!("failed to read {}: {}", list.display(), err));
 
     let mut bundle = String::new();
-    for module in modules {
+    for module in modules
+        .lines()
+        .map(str::trim)
+        .filter(|module| !module.is_empty())
+    {
         let path = css_dir.join(module);
         println!("cargo:rerun-if-changed={}", path.display());
         let css = fs::read_to_string(&path)

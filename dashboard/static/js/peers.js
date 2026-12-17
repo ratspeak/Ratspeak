@@ -6,7 +6,6 @@ var peersSearch = '';
 // Unnamed active peers and Older / unknown start collapsed.
 var peersCollapsedGroups = { 'online_star': true, 'offline': true };
 var peersSelectedHash = null;
-var _peersScrollTop = 0;
 var _peersBufferRows = 10;
 var _peersLastDirtyKey = '';
 var _peersInitialized = false;
@@ -15,6 +14,8 @@ var _peersDataStale = true;
 var _peersAutoRefreshTimer = null;
 var _peersMeasuredRows = { key: '', base: 48, status: 60, header: 32, cap: 64, gap: 2 };
 var _peersPendingScrollAnchor = null;
+// Offsets of the list as last rendered; null while an empty or no-match state shows instead.
+var _peersRenderedMetrics = null;
 var PEERS_AUTO_REFRESH_MS = 5000;
 // Bumped on PeersCache change or path_table delta — both alter render output.
 var _peersCacheGen = 0;
@@ -177,24 +178,20 @@ function _measurePeerRowHeights(compact, body) {
     return _peersMeasuredRows;
 }
 
+// The item at the scroller's real position, read against the rendered offsets, never the rendered rows:
+// those can lie elsewhere once the scroller lost its place while hidden.
 function _capturePeerScrollAnchor() {
-    if (_peersPendingScrollAnchor) return;
+    if (_peersPendingScrollAnchor || !_peersRenderedMetrics) return;
     var scrollContainer = document.getElementById('peers-list-scroll');
-    var body = document.getElementById('peers-list-body');
-    if (!scrollContainer || !body) return;
+    if (!scrollContainer) return;
+    var metrics = _peersRenderedMetrics;
     var scrollTop = scrollContainer.scrollTop;
-    var rendered = body.querySelectorAll('[data-peer-index]:not(.is-pinned)');
-    for (var index = 0; index < rendered.length; index++) {
-        var row = rendered[index];
-        var height = Math.max(1, row.offsetHeight || 0);
-        if (row.offsetTop + height > scrollTop) {
-            _peersPendingScrollAnchor = {
-                index: Number(row.dataset.peerIndex),
-                ratio: Math.max(0, Math.min(1, (scrollTop - row.offsetTop) / height))
-            };
-            return;
-        }
-    }
+    var index = _peerIndexAtScrollTop(metrics, scrollTop);
+    if (index >= metrics.offsets.length) return;
+    _peersPendingScrollAnchor = {
+        index: index,
+        ratio: Math.max(0, Math.min(1, (scrollTop - metrics.offsets[index]) / Math.max(1, metrics.heights[index])))
+    };
 }
 
 function _invalidatePeerRowMetrics() {
@@ -275,7 +272,7 @@ function initPeersView() {
         var sortBtn = document.getElementById('peers-sort-btn');
         if (sortBtn) {
             syncPeersSortMenu();
-            hydratePeersSortPreference();
+            RS.eachHostReady(hydratePeersSortPreference);
             sortBtn.addEventListener('click', function(e) {
                 e.stopPropagation();
                 openPeersSortMenu(sortBtn);
@@ -285,7 +282,6 @@ function initPeersView() {
         var scrollEl = document.getElementById('peers-list-scroll');
         if (scrollEl) {
             scrollEl.addEventListener('scroll', function() {
-                _peersScrollTop = this.scrollTop;
                 scheduleRenderPeersList(true);
             }, { passive: true });
             if (!scrollEl._ptrAttached) {
@@ -312,7 +308,7 @@ function initPeersView() {
                     return;
                 }
                 if (e.target.closest('[data-peers-clear]')) { clearPeersSearch(); return; }
-                if (e.target.closest('[data-peers-network]')) { switchView('network'); return; }
+                if (e.target.closest('[data-peers-network]')) { if (RS.netShell) RS.netShell.open(); return; }
                 var row = e.target.closest('.ui-row[data-hash]');
                 if (row) {
                     var hash = row.dataset.hash;
@@ -331,7 +327,7 @@ function initPeersView() {
         }
         var detail = document.getElementById('peers-detail-panel');
         if (detail) detail.addEventListener('click', function(e) {
-            if (e.target.closest('[data-peers-network]')) switchView('network');
+            if (e.target.closest('[data-peers-network]') && RS.netShell) RS.netShell.open();
         });
 
         // A height-only resize (the Android keyboard) re-renders the visible window only.
@@ -343,6 +339,10 @@ function initPeersView() {
             document.fonts.ready.then(relayoutPeers).catch(function() {});
         }
 
+        document.addEventListener('visibilitychange', function() {
+            if (!document.hidden && isViewActive('peers')) initPeersView();
+        });
+
         resetPeersAutoRefresh();
     }
 
@@ -351,6 +351,8 @@ function initPeersView() {
         _peersLastDirtyKey = '';
         scheduleRenderPeersList();
     }
+    // Every showing re-windows to where the scroller is now.
+    scheduleRenderPeersList(true);
 }
 
 function clearPeersSearch() {
@@ -364,22 +366,17 @@ function clearPeersSearch() {
 }
 
 function _peersFirstRunHtml() {
-    return '<div class="person-onboard"><span class="ui-tile ui-tile--lg" aria-hidden="true">' + RS.kit.icon('globe') + '</span>' +
+    return '<div class="ui-empty ui-empty--center"><span class="ui-tile ui-tile--lg" aria-hidden="true">' + RS.kit.icon('globe') + '</span>' +
         '<h3 class="ui-empty-title">No peers yet</h3>' +
         '<p class="ui-empty-body">Peers are the people and devices your connections hear. Connect to a network to start.</p>' +
         '<div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn--primary ui-btn--lg" data-peers-network>Connect to a network</button></div></div>';
 }
 
 function _peersErrorHtml() {
-    return '<div class="ui-empty"><span class="ui-tile ui-tile--lg ui-tile--error" aria-hidden="true">' + RS.kit.icon('alert') + '</span>' +
+    return '<div class="ui-empty ui-empty--center"><span class="ui-tile ui-tile--lg ui-tile--error" aria-hidden="true">' + RS.kit.icon('alert') + '</span>' +
         '<h3 class="ui-empty-title">Peers didn’t load</h3>' +
         '<p class="ui-empty-body">Ratspeak couldn’t read the peer list. Messages and connections still work.</p>' +
         '<div class="ui-empty-actions"><button type="button" class="ui-btn" data-peers-retry>' + RS.kit.icon('refresh') + 'Try again</button></div></div>';
-}
-
-function _setPeersChrome(count, hasList) {
-    var countEl = document.getElementById('peers-count');
-    if (countEl) countEl.innerHTML = hasList ? '<span class="ui-sr">, </span>' + count.toLocaleString('en-US') : '';
 }
 
 function _peersEmptyDetail(state) {
@@ -404,6 +401,17 @@ function _peersUnreadByHash() {
     return map;
 }
 
+// Ratspeak Core named its interfaces' types (net_status.js): rows redraw their connection kind.
+function peersConnectionKindsChanged() {
+    _peersCacheGen++;
+    var v = document.getElementById('view-peers');
+    if (v && v.classList.contains('active') && !document.hidden) {
+        _peersLastDirtyKey = '';
+        scheduleRenderPeersList();
+        if (peersSelectedHash) renderPeersDetailPanel(peersSelectedHash);
+    }
+}
+
 function renderPeersList(scrollOnly) {
     var container = document.getElementById('peers-list-body');
     var scrollContainer = document.getElementById('peers-list-scroll');
@@ -423,14 +431,13 @@ function renderPeersList(scrollOnly) {
     if (peers.length === 0) {
         if (scrollOnly) return;
         var failed = typeof PeersCache.loadFailed === 'function' && PeersCache.loadFailed();
-        _setPeersChrome(0, false);
+        _peersRenderedMetrics = null;
         container.innerHTML = failed ? _peersErrorHtml()
             : compact ? _peersFirstRunHtml()
-            : '<div class="ui-empty ui-empty--quiet"><p class="ui-empty-body">Peers you hear show here.</p></div>';
+            : '<div class="ui-empty ui-empty--quiet ui-empty--center"><p class="ui-empty-body">Peers you hear show here.</p></div>';
         _peersEmptyDetail(failed ? 'error' : 'empty');
         return;
     }
-    if (!scrollOnly) _setPeersChrome(peers.length, true);
 
     var filtered = peers;
     if (peersSearch) {
@@ -461,7 +468,8 @@ function renderPeersList(scrollOnly) {
 
     if (filtered.length === 0) {
         if (scrollOnly) return;
-        container.innerHTML = '<div class="ui-empty"><h3 class="ui-empty-title">No peers match “' + escapeHtml(peersSearch) + '”</h3>' +
+        _peersRenderedMetrics = null;
+        container.innerHTML = '<div class="ui-empty ui-empty--center"><h3 class="ui-empty-title">No peers match “' + escapeHtml(peersSearch) + '”</h3>' +
             '<p class="ui-empty-body">Search checks names, addresses, and status.</p>' +
             '<div class="ui-empty-actions"><button type="button" class="ui-link" data-peers-clear>Clear search</button></div></div>';
         if (!peersSelectedHash) _peersEmptyDetail('list');
@@ -476,22 +484,24 @@ function renderPeersList(scrollOnly) {
     // Virtualized: only the visible window and a buffer are in the DOM; spacers keep the scroll height.
     var viewportHeight = scrollContainer.clientHeight;
     var metrics = _peerListMetrics(flatItems, measured);
+    // The window follows the scroller itself: it can lose its place while hidden, and the list can shrink,
+    // with no scroll event.
+    var scrollTop = scrollContainer.scrollTop;
+    var anchored = false;
     if (_peersPendingScrollAnchor) {
         var anchorIndex = Math.max(0, Math.min(flatItems.length - 1, _peersPendingScrollAnchor.index));
-        if (flatItems.length > 0) {
-            _peersScrollTop = metrics.offsets[anchorIndex] +
-                metrics.heights[anchorIndex] * _peersPendingScrollAnchor.ratio;
-            scrollContainer.scrollTop = _peersScrollTop;
-        }
+        scrollTop = metrics.offsets[anchorIndex] + metrics.heights[anchorIndex] * _peersPendingScrollAnchor.ratio;
+        anchored = true;
         _peersPendingScrollAnchor = null;
     }
     if (viewportHeight < 50) viewportHeight = Math.max(metrics.total, 500);
+    scrollTop = Math.max(0, Math.min(scrollTop, metrics.total - viewportHeight));
     var totalHeight = metrics.total;
     var gap = metrics.gap;
 
-    var startIdx = Math.max(0, _peerIndexAtScrollTop(metrics, _peersScrollTop) - _peersBufferRows);
+    var startIdx = Math.max(0, _peerIndexAtScrollTop(metrics, scrollTop) - _peersBufferRows);
     startIdx = Math.min(startIdx, flatItems.length);
-    var endIdx = Math.min(flatItems.length, _peerIndexAtScrollTop(metrics, _peersScrollTop + viewportHeight) + _peersBufferRows);
+    var endIdx = Math.min(flatItems.length, _peerIndexAtScrollTop(metrics, scrollTop + viewportHeight) + _peersBufferRows);
     if (endIdx < startIdx) endIdx = startIdx;
 
     // The caption of the group the window starts in stays in the DOM, so it stays stuck over its rows.
@@ -513,7 +523,10 @@ function renderPeersList(scrollOnly) {
     var remaining = totalHeight - endOffset;
     if (remaining > 0) html += '<div class="peers-spacer" style="height:' + remaining + 'px"></div>';
 
-    container.innerHTML = html;
+    RS.kit.morph(container, html);
+    _peersRenderedMetrics = metrics;
+    // Set once the new height is in place, or the old one clamps it.
+    if (anchored) scrollContainer.scrollTop = scrollTop;
     if (!peersSelectedHash) _peersEmptyDetail('list');
 }
 
@@ -521,13 +534,13 @@ function _peerItemHtml(item, index, height, unread, pinned) {
     var style = ' data-peer-index="' + index + '" style="height:' + height + 'px"';
     if (item.type === 'header') {
         var open = !!peersSearch || !peersCollapsedGroups[item.group];
-        return '<button type="button" class="ui-caption ui-caption--toggle' + (pinned ? ' is-pinned' : '') + '" aria-expanded="' + open + '" data-group="' + item.group + '"' + style + '>' +
+        return '<button type="button" class="ui-caption ui-caption--toggle' + (pinned ? ' is-pinned' : '') + '" aria-expanded="' + open + '" data-group="' + item.group + '" data-key="group-' + item.group + (pinned ? '-pinned' : '') + '"' + style + '>' +
             RS.kit.icon('chevron-down') + '<span class="t">' + escapeHtml(item.label) + ' <span class="n">' + item.count.toLocaleString('en-US') + '</span></span></button>';
     }
     if (item.type === 'cap') {
-        return '<div class="peers-slot"' + style + '><p class="ui-list-note">' + escapeHtml(item.label) + ' <button type="button" class="ui-link" data-peers-search-focus>Search to find others</button></p></div>';
+        return '<div class="peers-slot" data-key="cap-' + item.group + '"' + style + '><p class="ui-list-note">' + escapeHtml(item.label) + ' <button type="button" class="ui-link" data-peers-search-focus>Search to find others</button></p></div>';
     }
-    return '<div class="peers-slot"' + style + '>' + peerRowHtml(item.data, unread[item.data.hash] || 0) + '</div>';
+    return '<div class="peers-slot" data-key="peer-' + escapeHtml(item.data.hash) + '"' + style + '>' + peerRowHtml(item.data, unread[item.data.hash] || 0) + '</div>';
 }
 
 // Compact row: the mark beside the name, one trailing word, and a second line only for a Ratspeak user's status.
@@ -582,12 +595,14 @@ function updatePeersFromStats() {
     _peersCacheGen++;
     _peersDataStale = true;
     var peersView = document.getElementById('view-peers');
-    if (peersView && peersView.classList.contains('active') && !document.hidden) {
+    if (peersView && peersView.classList.contains('active') && RS.windowShown()) {
         _peersLastDirtyKey = '';
         scheduleRenderPeersList();
         if (peersSelectedHash) renderPeersDetailPanel(peersSelectedHash);
     }
 }
+// Paths that changed while the window was hidden draw once it shows.
+window.addEventListener('rs-window-shown', function() { if (_peersDataStale) updatePeersFromStats(); });
 
 function refreshPeersList() {
     _peersLastDirtyKey = '';
@@ -601,7 +616,7 @@ function resetPeersAutoRefresh() {
     _peersAutoRefreshTimer = setInterval(function() {
         var peersView = document.getElementById('view-peers');
         if (!peersView || !peersView.classList.contains('active')) return;
-        if (document.hidden) return;
+        if (!RS.windowShown()) return;
         _peersLastDirtyKey = '';
         scheduleRenderPeersList();
         if (peersSelectedHash) renderPeersDetailPanel(peersSelectedHash);

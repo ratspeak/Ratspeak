@@ -332,7 +332,7 @@ test("Android CI and signed packaging do not request the removed legacy SDK tool
   }
 });
 
-test("both Android CI toolchains use the reviewed SDK view while iOS skips Android setup", () => {
+test("both Android CI toolchains use the reviewed SDK view", () => {
   const workflow = readFileSync(join(dirname(script), "../../.github/workflows/ci.yml"), "utf8");
   const mobile = workflow.slice(workflow.indexOf("\n  mobile-rust-lint:"));
   const [matrix, stepsText] = mobile.split("    steps:\n");
@@ -377,9 +377,8 @@ test("both Android CI toolchains use the reviewed SDK view while iOS skips Andro
   assert.match(build, /--build-log "\$RUNNER_TEMP\/ratspeak-android-ci-build\.log"/);
   assert.ok(build.indexOf("--build-log") < build.indexOf(":app:lintArm64Release"));
   assert.doesNotMatch(mobile, /setup-ndk|r27d|steps\.setup-ndk/);
-  const ios = step(/name: Clippy iOS simulator/);
-  assert.match(ios, /if: matrix\.target == 'aarch64-apple-ios-sim'/);
-  assert.doesNotMatch(ios, /ANDROID|NDK|android-sdk-view/);
+  // No iOS gate here; release-ios.yml builds iOS.
+  assert.doesNotMatch(mobile, /ios-sim/);
 });
 
 test("both workflows use the shared bounded installer before exposing the SDK view", () => {

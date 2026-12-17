@@ -4,6 +4,21 @@
  * (max-width: 768px), (pointer: coarse); .ui-touch forces them.
  */
 
+/* Touch, for every control in either app. A tap acts at once: no double-tap-zoom wait (a control that pans or
+   holds sets its own touch-action). Decorations never take taps: a pseudo-element of anything but a control is
+   drawn, not pressed, so a band, glow or valance never covers what is under it; a control's own pseudo-element
+   is still the control (how a small one reaches 44 points). */
+:where(button, a[href], input, select, textarea, label, summary, [role="button"], [role="tab"], [role="switch"], [role="link"],
+    [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="radio"], [role="checkbox"]) {
+    touch-action: manipulation;
+}
+:where(:not(button, a[href], input, select, textarea, label, summary, [role="button"], [role="tab"], [role="switch"], [role="link"],
+    [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="radio"], [role="checkbox"]))::before,
+:where(:not(button, a[href], input, select, textarea, label, summary, [role="button"], [role="tab"], [role="switch"], [role="link"],
+    [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="radio"], [role="checkbox"]))::after {
+    pointer-events: none;
+}
+
 /* Utilities. */
 .ui-ico { width: 20px; height: 20px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* An icon slot exists only when there is a glyph, so a label never sits off centre. */
@@ -125,6 +140,44 @@ a.ui-sidebar-me:focus-visible { outline: 2px solid var(--focus-ring); outline-of
 .ui-icon-btn--media { background: rgba(18, 18, 20, .56); color: #fff; }
 .ui-icon-btn--media:is(:hover, .is-hover) { background: rgba(18, 18, 20, .74); color: #fff; }
 
+/* Call control (RS.kit.callBtn): a disc with its label under it, in a 96 px box that is all target. Answer and End
+   are the phone's own saturated green and red with white glyphs, the same in every theme (white on them 3.5:1 and
+   3.6:1, past 3:1 for a glyph; darker on hover and press, and darker still with Increase Contrast); a pressed
+   toggle takes the accent fill, as a checked ui-qtile does, and says so in its label. 72 px Answer and End, 64 px
+   toggles, 88 px Hold to talk. No borders, shadows, or gradients. */
+.ui-call-btn {
+    --d: 72px; --cb-bg: var(--fill-control); --cb-fg: var(--text-primary);
+    position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 8px; width: 96px; padding: 0;
+    border: 0; background: none; color: var(--text-primary); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.ui-call-btn > .disc { display: grid; place-items: center; width: var(--d); height: var(--d); border-radius: 50%; background: var(--cb-bg); color: var(--cb-fg); transition: background-color .15s ease, color .15s ease; }
+.ui-call-btn > .disc .ui-ico { width: 28px; height: 28px; }
+.ui-call-btn > .lbl { display: flex; flex-direction: column; gap: 1px; max-width: 100%; font-size: var(--text-xs); font-weight: 500; line-height: 1.3; color: var(--text-secondary); text-align: center; overflow-wrap: anywhere; }
+.ui-call-btn > .lbl small { font-size: var(--text-xs); font-weight: 400; color: var(--text-muted); }
+.ui-call-btn:is(:active, .is-press) > .disc { background: color-mix(in srgb, var(--cb-bg) 82%, var(--text-primary)); }
+.ui-call-btn:focus-visible { outline: none; }
+.ui-call-btn:is(:focus-visible, .is-focus) > .disc { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+/* The disc and label dim, never the box too, whatever an app sets on button:disabled. */
+.ui-call-btn:disabled { cursor: default; opacity: 1; }
+.ui-call-btn:disabled > * { opacity: var(--opacity-disabled); }
+.ui-call-btn--toggle { --d: 64px; }
+.ui-call-btn--toggle > .disc .ui-ico { width: 26px; height: 26px; }
+.ui-call-btn--toggle[aria-pressed="true"] { --cb-bg: var(--accent); --cb-fg: var(--on-accent); }
+.ui-call-btn--toggle[aria-pressed="true"] > .lbl { color: var(--text-primary); }
+.ui-call-btn--answer { --cb-bg: #1f9d55; --cb-fg: #fff; }
+.ui-call-btn--end { --cb-bg: #ff3b30; --cb-fg: #fff; }
+@media (prefers-contrast: more) {
+    .ui-call-btn--answer { --cb-bg: #157a3e; }
+    .ui-call-btn--end { --cb-bg: #d70015; }
+}
+@media (hover: hover) { .ui-call-btn:is(.ui-call-btn--answer, .ui-call-btn--end):not(:disabled):hover > .disc { background: color-mix(in srgb, var(--cb-bg) 88%, #000); } }
+.ui-call-btn:is(.ui-call-btn--answer, .ui-call-btn--end).is-hover > .disc { background: color-mix(in srgb, var(--cb-bg) 88%, #000); }
+.ui-call-btn:is(.ui-call-btn--answer, .ui-call-btn--end):is(:active, .is-press) > .disc { background: color-mix(in srgb, var(--cb-bg) 76%, #000); }
+.ui-call-btn--end > .disc .ui-ico { transform: rotate(135deg); }
+.ui-call-btn--hold { --d: 88px; --cb-bg: var(--tint-bg); --cb-fg: var(--accent-ink); width: 112px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ui-call-btn--hold[aria-pressed="true"] { --cb-bg: var(--accent); --cb-fg: var(--on-accent); }
+@media (prefers-reduced-motion: reduce) { .ui-call-btn > .disc { transition: none; } }
+
 /* Send button (composer) and floating button (phone only). */
 .ui-send { display: inline-grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer; }
 .ui-send .ui-ico { width: 20px; height: 20px; }
@@ -167,6 +220,10 @@ textarea.ui-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 .ui-select--inline:is(:focus-visible, .is-focus) { border-color: transparent; box-shadow: none; outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .ui-select--inline[aria-expanded="true"] { border-color: transparent; box-shadow: none; background: var(--control-press); }
 .ui-select:disabled { opacity: var(--opacity-disabled); pointer-events: none; }
+/* RS.kit.swatch(family): a theme family's light half and dark half, each with its accent. */
+.ui-swatch { width: 24px; height: 24px; flex: none; border-radius: 50%; }
+.ui-select .ui-swatch { width: 20px; height: 20px; }
+.ui-menu-item > .ui-swatch { margin-right: 2px; }
 
 /* Search field: glyph, input, clear, and the sort and filter options button in one field. */
 .ui-search {
@@ -260,15 +317,16 @@ textarea.ui-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 .ui-dot--error { background: var(--status-error); }
 .ui-dot--pulse { animation: connectedPulse 2.5s ease-in-out infinite; }
 
-/* Avatar (24, 32, 40, 48, 64) with presence: one dot on the avatar. */
+/* Avatar (24, 32, 40, 48, 64, and 112 for a call's face) with presence: one dot on the avatar. */
 .ui-avatar { --s: 40px; position: relative; display: inline-block; flex: 0 0 auto; width: var(--s); height: var(--s); border-radius: 50%; }
 .ui-avatar > svg { display: block; width: 100%; height: 100%; border-radius: 50%; }
-.ui-avatar--24 { --s: 24px; } .ui-avatar--32 { --s: 32px; } .ui-avatar--40 { --s: 40px; } .ui-avatar--48 { --s: 48px; } .ui-avatar--64 { --s: 64px; }
+.ui-avatar--24 { --s: 24px; } .ui-avatar--32 { --s: 32px; } .ui-avatar--40 { --s: 40px; } .ui-avatar--48 { --s: 48px; } .ui-avatar--64 { --s: 64px; } .ui-avatar--112 { --s: 112px; }
 .ui-avatar--row { --s: var(--ui-avatar-row); }
 /* Active green and Seen recently amber, deepened toward their text inks so each clears 3:1 on its ring in every theme. */
 .ui-presence { position: absolute; right: 0; bottom: 0; width: calc(var(--s) * .25); height: calc(var(--s) * .25); border-radius: 50%; background: color-mix(in srgb, var(--status-online) 35%, var(--status-online-fg)); box-shadow: 0 0 0 2px var(--ring, var(--peer-presence-ring, var(--surface-panel))); }
 .ui-presence--warning { background: color-mix(in srgb, var(--status-warning) 35%, var(--status-warning-fg)); }
-.ui-presence--error { background: var(--status-error); }
+/* Deepened toward its ink, as online and warning are, so it clears 3:1 on its ring in every family. */
+.ui-presence--error { background: color-mix(in srgb, var(--status-error) 35%, var(--status-error-fg)); }
 /* Not heard lately is not a problem: a quiet neutral dot (text-muted, ≥ 3:1 on every surface). */
 .ui-presence--older { background: var(--text-muted); }
 
@@ -290,21 +348,23 @@ textarea.ui-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 .ui-hash--full { display: inline; font-size: var(--text-sm); color: var(--text-primary); white-space: normal; line-height: 1.5; }
 .ui-hash-g { white-space: nowrap; }
 /* Copyable hash (RS.kit.hash.copy): the value and the icon both copy the full hash. */
-.ui-hash-copy { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-width: 0; vertical-align: middle; }
+.ui-hash-copy { --hash-btn: 24px; display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-width: 0; vertical-align: middle; }
 .ui-hash-copy[data-hash-form="full"] { align-items: flex-start; }
 .ui-hash-copy > .ui-hash { min-width: 0; cursor: copy; border-radius: var(--radius-tag); }
 .ui-hash-copy > .ui-hash:hover { color: var(--text-primary); }
 .ui-hash-copy > .ui-hash--fit { display: block; flex: 0 1 auto; overflow: hidden; white-space: nowrap; }
 /* Fit takes the width its container already has and never widens it; at least the 8…4 form and the icon. */
 .ui-hash-copy[data-hash-form="fit"] { display: flex; contain: inline-size; min-width: 132px; }
-.ui-hash-btn { position: relative; display: inline-grid; place-items: center; flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
-.ui-hash-copy[data-hash-form="full"] > .ui-hash-btn { margin-top: -1px; }
+.ui-hash-btn { position: relative; display: inline-grid; place-items: center; flex: 0 0 auto; width: var(--hash-btn); height: var(--hash-btn); padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+/* Full: once a 32-hex hash wraps, its box narrows to one half (17ch), so the icon sits after the first line. */
+.ui-hash-copy[data-hash-form="full"] > .ui-hash--full { width: clamp(17ch + 1px, round(down, 100% - 1px - var(--hash-btn), 35ch) + 1px, 35ch + 1px); }
+.ui-hash-copy[data-hash-form="full"] > .ui-hash-btn { margin-top: calc(var(--text-sm) * .75 - var(--hash-btn) / 2); }
 .ui-hash-btn .ui-ico { width: 14px; height: 14px; }
 .ui-hash-btn:hover { background: var(--control-hover); color: var(--text-primary); }
 .ui-hash-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .ui-hash-btn.is-done { color: var(--status-online-fg); }
 @media (max-width: 768px), (pointer: coarse) {
-    .ui-hash-btn { width: 28px; height: 28px; }
+    .ui-hash-copy { --hash-btn: 28px; }
     .ui-hash-btn::before { content: ''; position: absolute; inset: -8px; }
 }
 .ui-hash-row { display: flex; align-items: flex-start; gap: 4px; }
@@ -382,6 +442,41 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-prop > .ui-ico.lead { width: 20px; height: 20px; color: var(--text-secondary); }
 .ui-prop--danger .ui-prop-label, .ui-prop--danger > .ui-ico.lead { color: var(--danger-ink); }
 
+/* Slider (RS.kit.slider): one number on a range. The head shows the value; the scale shows the ends and the
+   default. --v and --at are 0..1 positions set inline; disabled is set from JS (.is-disabled on the row). */
+.ui-slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.ui-slider-head .ui-prop-value { font-variant-numeric: tabular-nums; color: var(--text-primary); font-weight: 500; }
+.ui-slider-box { --t: var(--ui-slider-thumb); display: flex; flex-direction: column; gap: 0; }
+.ui-slider { --v: 0; --at: 0; position: relative; display: block; height: var(--ui-slider-hit); }
+.ui-slider input { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; background: transparent; cursor: pointer; }
+.ui-slider input::-webkit-slider-runnable-track { height: 4px; border-radius: 999px;
+    background: linear-gradient(to right, var(--accent) calc(var(--t) / 2 + (100% - var(--t)) * var(--v)), var(--border-control) 0); }
+.ui-slider input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: var(--t); height: var(--t); margin-top: calc((4px - var(--t)) / 2);
+    box-sizing: border-box; border-radius: 50%; border: 3px solid var(--surface-panel); background: var(--accent); transition: box-shadow .15s ease; }
+.ui-slider input::-moz-range-track { height: 4px; border-radius: 999px; background: var(--border-control); }
+.ui-slider input::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--accent); }
+.ui-slider input::-moz-range-thumb { width: var(--t); height: var(--t); box-sizing: border-box; border-radius: 50%; border: 3px solid var(--surface-panel); background: var(--accent); }
+.ui-slider input:focus { outline: none; }
+.ui-slider input:focus-visible::-webkit-slider-thumb, .ui-slider.is-focus input::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--focus-ring); }
+.ui-slider input:focus-visible::-moz-range-thumb, .ui-slider.is-focus input::-moz-range-thumb { box-shadow: 0 0 0 2px var(--focus-ring); }
+.ui-slider input:disabled { cursor: default; }
+.ui-slider input:disabled::-webkit-slider-runnable-track { background: var(--border-control); }
+.ui-slider input:disabled::-webkit-slider-thumb { background: var(--text-disabled); }
+.ui-slider input:disabled::-moz-range-progress { background: var(--border-control); }
+.ui-slider input:disabled::-moz-range-thumb { background: var(--text-disabled); }
+/* The default's notch, and one per step on a stepped slider; under the track, so only their ends show. */
+.ui-slider-mark, .ui-slider-tick { position: absolute; top: 50%; left: calc(var(--t) / 2 + (100% - var(--t)) * var(--at)); width: 2px; border-radius: 1px; transform: translate(-50%, -50%); pointer-events: none; }
+.ui-slider-mark { height: 14px; background: var(--text-muted); }
+.ui-slider-tick { height: 10px; background: var(--border-control); }
+.ui-slider-scale { position: relative; height: 20px; margin-top: -2px; font-size: var(--text-xs); color: var(--text-muted); line-height: 20px; font-variant-numeric: tabular-nums; }
+.ui-slider-scale > span, .ui-slider-scale > button { position: absolute; top: 0; white-space: nowrap; }
+.ui-slider-scale > .min { left: calc(var(--t) / 2); transform: translateX(-50%); }
+.ui-slider-scale > .max { right: calc(var(--t) / 2); transform: translateX(50%); }
+.ui-slider-scale > .at { left: calc(var(--t) / 2 + (100% - var(--t)) * var(--at)); transform: translateX(-50%); }
+.ui-slider-scale > .ui-link { font-size: var(--text-xs); line-height: 20px; }
+.ui-prop--slider.is-disabled .ui-slider-head .ui-prop-value, .ui-prop--slider.is-disabled .ui-slider-scale { color: var(--text-disabled); }
+.ui-slider-box > .ui-help { margin-top: 4px; }
+
 /* Detail list: read-only facts. */
 .ui-dl { display: grid; grid-template-columns: 136px minmax(0, 1fr); column-gap: 16px; row-gap: 12px; margin: 0; }
 .ui-dl dt { font-size: var(--text-sm); color: var(--text-muted); line-height: 1.5; }
@@ -445,15 +540,22 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-empty { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 360px; margin: 0 auto; padding: 32px 16px; box-sizing: border-box; }
 .ui-empty > .ui-tile--lg { margin-bottom: 16px; }
 .ui-empty-title { margin: 0; font-size: var(--text-base); font-weight: 600; color: var(--text-primary); line-height: 1.3; }
-.ui-empty-body { margin: 4px 0 0; font-size: var(--text-sm); color: var(--text-secondary); line-height: 1.45; }
+.ui-empty-body { margin: 4px 0 0; font-size: var(--text-sm); color: var(--text-secondary); line-height: 1.45; text-wrap: pretty; }
 .ui-empty-actions { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 16px; }
 .ui-empty--quiet .ui-empty-title { font-weight: 500; color: var(--text-secondary); }
-.ui-empty--center { margin: auto; }
+/* A pane's whole content: centred in a column parent, and still scrolls from the top when taller. */
+.ui-empty--center { margin: auto; width: 100%; }
+/* The scroller and each wrapper down to a --center empty state: a column that fills the space under the header. */
+.ui-fill { display: flex; flex-direction: column; }
+.ui-fill > *, .ui-fill::before { flex-shrink: 0; }
+.ui-fill > .ui-fill { flex-grow: 1; }
 .ui-empty--inline { flex-direction: row; gap: 12px; padding: 16px; font-size: var(--text-sm); color: var(--text-secondary); }
 
 /* Dialog and sheet: one shell. A centred dialog on desktop, a bottom sheet on a phone. */
 .ui-modal { position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; background: var(--surface-scrim); }
 .ui-dialog { position: relative; display: flex; flex-direction: column; width: 400px; max-width: 100%; max-height: min(760px, calc(100vh - 40px)); box-sizing: border-box; background: var(--surface-dialog); border: 1px solid var(--border-surface); border-radius: var(--radius-overlay); box-shadow: var(--shadow-modal); overflow: hidden; }
+/* The sheet takes focus only so it is announced; its controls keep their rings. */
+.ui-dialog:focus-visible { outline: none; }
 .ui-dialog--md { width: 560px; }
 .ui-dialog--lg { width: 800px; }
 .ui-dialog-handle { display: none; }
@@ -506,15 +608,18 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-nav-item .lbl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-nav-item .lbl small { font-size: var(--text-xs); font-weight: 400; color: var(--text-muted); white-space: normal; }
 .ui-nav-item:is(:hover, .is-hover) { background: var(--row-hover); color: var(--text-primary); }
-.ui-nav-item[aria-current="page"], .ui-nav-item[aria-current="page"]:hover { background: var(--selection-bg); color: var(--text-primary); }
+/* Selection lands at once: a fade from hover grey reads as a flash beside the view switch. */
+.ui-nav-item[aria-current="page"], .ui-nav-item[aria-current="page"]:hover { background: var(--selection-bg); color: var(--text-primary); transition: none; }
 .ui-nav-item[aria-current="page"] .lbl small { color: var(--text-secondary); }
 .ui-nav-item:is(:focus-visible, .is-focus) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 /* Tab bar (phone): the one place selection is a colour. */
-.ui-tabbar { display: flex; align-items: stretch; flex: 0 0 auto; height: calc(62px + var(--sab, 0px)); padding: 0 4px var(--sab, 0px); box-sizing: border-box; background: var(--glass-bg); border-top: 1px solid var(--glass-border); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); }
+.ui-tabbar { display: flex; align-items: stretch; flex: 0 0 auto; height: calc(var(--tabbar-h) + var(--sab, 0px)); padding: 0 4px var(--sab, 0px); box-sizing: border-box; background: var(--glass-bg); border-top: 1px solid var(--glass-border); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); }
 .ui-tab { position: relative; flex: 1; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
 .ui-tab .ui-ico { width: 24px; height: 24px; stroke-width: 1.8; }
 .ui-tab[aria-current="page"] { color: var(--accent); }
+/* The current tab is heavier too, so it never rests on colour alone. */
+.ui-tab[aria-current="page"] .ui-ico { stroke-width: 2.4; }
 .ui-tab .ui-unread { position: absolute; top: 14px; left: calc(50% + 8px); box-shadow: 0 0 0 2px var(--surface-page); }
 @media (min-width: 769px) { .ui-tabbar { display: none; } }
 
@@ -601,6 +706,8 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-phrase li { counter-increment: w; display: flex; align-items: baseline; gap: 8px; min-width: 0; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-primary); }
 .ui-phrase li::before { content: counter(w); min-width: 2ch; text-align: right; font-size: var(--text-xs); color: var(--text-muted); }
 .ui-phrase.is-covered ol { filter: blur(6px); user-select: none; -webkit-user-select: none; }
+.ui-phrase-code { display: block; margin: 0; padding: 20px 16px; text-align: center; font-family: var(--font-mono); font-size: var(--text-lg); letter-spacing: 0.12em; color: var(--text-primary); }
+.ui-phrase.is-covered .ui-phrase-code { filter: blur(6px); user-select: none; -webkit-user-select: none; }
 .ui-phrase-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: inherit; background: transparent; color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .ui-phrase-cover .ui-ico { width: 24px; height: 24px; color: var(--text-secondary); }
 .ui-phrase-cover:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -609,3 +716,181 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-viewfinder { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--radius-card); background: #121315; overflow: hidden; }
 .ui-viewfinder > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ui-viewfinder > i { position: absolute; width: 56%; aspect-ratio: 1; border-radius: var(--radius-card); box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); outline: 2px solid rgba(255, 255, 255, .85); outline-offset: -2px; }
+
+/* RS.kit.popover and RS.kit.netStatus: you and the network. Tokens only. */
+/* RS.kit.popover(trigger, opts): an anchored, non-modal panel on desktop (a kit.dialog sheet on a phone).
+   Placed by kit.placeMenu: above the trigger, left edge on the sidebar's inner edge, 8 px gap. */
+.ui-pop--panel.is-closing { animation: ui-fade-out .12s ease-in both; }
+.ui-pop--panel {
+    position: fixed; z-index: var(--z-dropdown); display: flex; flex-direction: column;
+    width: 360px; max-height: min(640px, calc(100vh - 32px)); box-sizing: border-box;
+    background: var(--surface-popover); border: 1px solid var(--border-surface); border-radius: var(--radius-card);
+    box-shadow: var(--shadow-popover); overflow: hidden; --row-surface: var(--surface-popover);
+    transform-origin: bottom left; animation: ui-at-in .16s cubic-bezier(.2, .9, .3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) { .ui-pop--panel { animation: ui-fade-in .1s ease-out both; } }
+
+/* RS.kit.netStatus: render(model, {form: 'panel' | 'inline' | 'fix' | 'quick', who, handoff}). Parts: -who, -sum, -stay, -acts, -handoff.
+   Rows are the kit's ui-prop, so desktop and touch sizes come from the kit tokens; only the side inset differs. */
+.ui-netstatus { --ns-x: 16px; display: flex; flex-direction: column; min-height: 0; }
+@media (max-width: 768px), (pointer: coarse) { .ui-netstatus { --ns-x: 20px; } }
+.ui-netstatus-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+/* 1 You (Option C only): pinned on top. The row opens Profile (chevron inside it); Share stays outside. */
+.ui-netstatus-who { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; padding-right: 12px; border-bottom: 1px solid var(--border-row); }
+.ui-netstatus-who > .ui-row { flex: 1; min-width: 0; min-height: var(--ui-row-2); padding: 8px var(--ns-x); border-radius: 0; }
+
+/* 2 Summary: dot + Title 3, the line (Subhead), the footnote (tabular). */
+.ui-netstatus-sum { padding: 16px var(--ns-x) 12px; }
+.ui-netstatus-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--text-xl); font-weight: 600; line-height: 1.25; color: var(--text-primary); }
+/* Opening moves focus to the title (or an empty state's) so it is read first; it is not a control. */
+.ui-netstatus-title:focus, .ui-empty-title[data-ns-title]:focus { outline: none; }
+.ui-netstatus-line { margin: 4px 0 0; font-size: var(--text-sm); line-height: 1.4; color: var(--text-secondary); text-wrap: pretty; }
+.ui-netstatus-foot { margin: 4px 0 0; font-size: var(--text-xs); line-height: 1.4; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* 3 Ways: one ui-prop per way that exists. The description is one line: the names (.t) ellipsize, the state (.st) never
+   shrinks, and only the state takes a tone: --danger-ink for failures, --status-warning-fg for conditions and Connecting…. */
+.ui-netstatus-ways > .ui-prop { padding-left: var(--ns-x); padding-right: var(--ns-x); }
+.ui-netstatus-ways > .ui-prop + .ui-prop::before, .ui-netstatus-stay + .ui-prop::before { left: var(--ns-x); }
+.ui-netstatus-desc { display: flex; align-items: baseline; gap: .3em; min-width: 0; white-space: nowrap; }
+.ui-netstatus-desc-shown { display: flex; align-items: baseline; gap: .3em; min-width: 0; }
+.ui-netstatus-desc .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ui-netstatus-desc .st { flex: 0 0 auto; }
+.ui-netstatus-desc .is-trouble { color: var(--danger-ink); }
+.ui-netstatus-desc .is-warning { color: var(--status-warning-fg); }
+.ui-netstatus-ways .ui-row-trail { margin-right: -4px; }
+
+/* 3a Stay on for: under Bluetooth Peer while it is on, aligned to the label after the tile. */
+.ui-netstatus-stay { display: flex; flex-direction: column; gap: 8px; padding: 0 var(--ns-x) 12px calc(var(--ns-x) + var(--ui-tile) + 16px); }
+.ui-netstatus-stay + .ui-prop::before { content: ''; position: absolute; top: 0; right: 0; height: 1px; background: var(--border-row); }
+
+/* 4 Actions: two equal buttons. */
+.ui-netstatus-acts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 12px var(--ns-x); }
+
+/* 5 Hand-off: pinned at the foot, a rule above, the external glyph trailing. */
+.ui-netstatus-handoff { flex: 0 0 auto; min-height: var(--ui-row-1); padding-left: var(--ns-x); padding-right: var(--ns-x); border-top: 1px solid var(--border-row); }
+.ui-netstatus-handoff.ui-prop + .ui-prop::before, .ui-netstatus-handoff::before { display: none; }
+
+/* Empty states (Not connected, Network is off), then Nearby's built-in ways. */
+.ui-netstatus .ui-empty { max-width: none; padding: 24px var(--ns-x) 16px; }
+.ui-netstatus .ui-empty-actions { align-self: stretch; }
+.ui-netstatus-ways > .ui-caption { padding: 8px var(--ns-x) 4px; }
+
+/* Inline form (Settings › Network): the same parts inside one ui-group card; the pointer row closes it.
+   Actions are content-width and right-aligned; the seg caps at 360 px. */
+.ui-group > .ui-netstatus--inline .ui-netstatus-acts { display: flex; justify-content: flex-end; padding-bottom: 16px; }
+.ui-netstatus--inline .ui-seg { max-width: 360px; }
+.ui-netstatus--inline + .ui-prop { border-top: 1px solid var(--border-row); }
+.ui-netstatus--inline + .ui-prop::before { display: none; }
+
+/* Fix form (Delivery details): the ways sit in the caller's ui-group; paused, Resume all stands alone under the notice,
+   flush and full width, as Connect in Ratspeak Core does there. */
+.ui-netstatus--fix > .ui-netstatus-acts { grid-template-columns: minmax(0, 1fr); padding: 0; }
+
+/* Reach word: one ladder. Red only for trouble the person did not choose. */
+.ui-netstatus-word { font-size: var(--text-xs); line-height: 1.3; color: var(--text-muted); }
+.ui-netstatus-word--online { color: var(--status-online-fg); }
+.ui-netstatus-word--warning { color: var(--status-warning-fg); }
+.ui-netstatus-word--error { color: var(--danger-ink); }
+
+/* Trigger, Option C: the sidebar foot's you becomes a button. 52 high; the reach word replaces the short address. */
+.shell-me--reach { min-height: 52px; padding: 6px 12px; }
+.shell-me--reach .lbl { gap: 2px; padding: 0; }
+.shell-me--reach .ui-netstatus-word { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell-me--reach .shell-me-name { font-size: var(--text-sm); font-weight: 600; line-height: 1.3; color: var(--text-primary); }
+/* Open: the row's hover fill holds while the popover is up; muted text steps up to secondary on a fill, as on a selected row. */
+.shell-me--reach[aria-expanded="true"] { background: var(--row-hover); --text-muted: var(--text-secondary); }
+.shell-me--reach[aria-expanded="true"] .ui-avatar { --ring: color-mix(in srgb, var(--text-primary) 4.5%, var(--surface-shell)); }
+
+
+/* ui-qtile: a toggle tile. Glyph 24 at the left, the label (Subhead
+   15/600) over the state (Footnote 13) beside it. A tile that is trying (up, starting, or in trouble) takes the kit's
+   primary fill with --on-accent glyph, label, and state, as Control Center and Quick Settings do; off and paused keep the
+   neutral --fill-control. Paused shows the pause glyph and trouble the alert glyph, and off and paused always say so in
+   words, so the state never rides on hue alone. */
+.ui-qtile {
+    position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 8px; align-content: center; align-items: center;
+    min-height: 64px; min-width: 0; padding: 12px; box-sizing: border-box; border: 0; border-radius: var(--radius-card);
+    background: var(--fill-control); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer;
+    transition: background-color .15s ease, color .15s ease; -webkit-tap-highlight-color: transparent;
+}
+.ui-qtile > .ui-ico, .ui-qtile > .ui-spin { grid-row: 1 / span 2; width: 24px; height: 24px; color: var(--text-secondary); transition: color .15s ease; }
+.ui-qtile > .lbl { min-width: 0; font-size: var(--text-sm); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-qtile > .st { min-width: 0; font-size: var(--text-xs); line-height: 1.35; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-qtile[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+.ui-qtile[aria-checked="true"] > :is(.ui-ico, .ui-spin, .st) { color: var(--on-accent); }
+.ui-qtile.is-paused > .ui-ico { color: var(--text-secondary); }
+@media (hover: hover) {
+    .ui-qtile:is(:hover, .is-hover) { background: var(--control-hover); }
+    .ui-qtile[aria-checked="true"]:is(:hover, .is-hover) { background: var(--accent-dim); }
+}
+.ui-qtile:is(:active, .is-press) { background: var(--control-press); }
+.ui-qtile[aria-checked="true"]:is(:active, .is-press) { background: color-mix(in srgb, var(--accent) 80%, var(--text-primary)); }
+.ui-qtile:is(:focus-visible, .is-focus) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ui-qtile[aria-busy="true"] { cursor: progress; }
+/* Reconnecting: every tile neutral and disabled. */
+.ui-qtile:disabled:not([aria-busy="true"]) { background: var(--fill-control); color: var(--text-primary); opacity: var(--opacity-disabled); }
+.ui-qtile:disabled:not([aria-busy="true"]) > :is(.ui-ico, .st) { color: var(--text-secondary); }
+@media (prefers-reduced-motion: reduce) { .ui-qtile, .ui-qtile > .ui-ico { transition: none; } }
+.ui-qtiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.ui-qtiles > .ui-qtile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* RS.kit.netStatus, form 'quick': the phone's Quick controls inside a kit.dialog sheet that hugs its content.
+   Head: dot + headline (Title 3) over one line (Footnote 13); then tiles, Stay on for, actions, and the crossing link. */
+.ui-netstatus-sheet .ui-dialog-head { align-items: flex-start; padding: 4px 8px 4px 16px; }
+.ui-netstatus-qhead { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.ui-netstatus-qhead .ui-dialog-title { display: flex; align-items: center; gap: 8px; }
+.ui-netstatus-qhead .ui-dialog-title:focus { outline: none; }
+.ui-netstatus-qline { margin: 0; font-size: var(--text-xs); line-height: 1.35; color: var(--text-secondary); }
+.ui-netstatus-sheet .ui-dialog-body { gap: 0; padding: 8px 16px 16px; }
+.ui-netstatus--quick { gap: 12px; }
+.ui-netstatus-qstay { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.ui-netstatus-qstay > .lbl { min-width: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.ui-netstatus-qstay > .ui-select { margin-right: -12px; }
+.ui-netstatus--quick > .ui-netstatus-acts { padding: 0; }
+.ui-netstatus-qlink { align-self: center; min-height: 44px; font-size: var(--text-base); }
+.ui-netstatus--quick > .ui-caption { padding: 4px 0 0; }
+
+
+/* The reach ring: a 2 px ring in the reach tone outside a 2 px gap of the surface it sits on, in place of the dot, so your
+   face can never read as a peer's "last heard". Tones are the presence recipes (§0.2, with the kit-fixed error mix). */
+.is-reach-online { --reach: color-mix(in srgb, var(--status-online) 35%, var(--status-online-fg)); }
+.is-reach-warning { --reach: color-mix(in srgb, var(--status-warning) 35%, var(--status-warning-fg)); }
+.is-reach-muted { --reach: var(--text-muted); }
+.is-reach-error { --reach: color-mix(in srgb, var(--status-error) 35%, var(--status-error-fg)); }
+.shell-reach-ring { box-shadow: 0 0 0 2px var(--ring-gap, var(--row-surface, var(--surface-page))), 0 0 0 4px var(--reach); }
+/* Desktop: the same ring on your face in the sidebar foot and in the popover's You row. */
+.shell-me--reach .shell-reach-ring { --ring-gap: var(--surface-shell); }
+.shell-me--reach[aria-expanded="true"] .shell-reach-ring { --ring-gap: color-mix(in srgb, var(--text-primary) 4.5%, var(--surface-shell)); }
+.ui-netstatus-who .shell-reach-ring { --ring-gap: var(--surface-popover); }
+
+/* The first-run agreement (RS.kit.agreement): title, lead, one list of documents, the consent line, the button.
+   It sits in a solo card: Ratspeak's host gate, Ratspeak Core's setup view. */
+.ui-agreement { text-align: center; }
+.ui-agreement-docs { --ui-menu-item: 52px; margin-top: 24px; text-align: left; }
+@media (max-width: 768px), (pointer: coarse) { .ui-agreement-docs { --ui-menu-item: 60px; } }
+.ui-agreement-docs .ui-menu-item .lbl { font-weight: 500; }
+.ui-agreement-docs .ui-menu-item .lbl small { font-weight: 400; }
+/* On the row's hover fill, muted falls under 4.5:1 in some light themes. */
+.ui-agreement-docs .ui-menu-item:is(:hover, .is-hover, :focus-visible, .is-focus) .lbl small { color: var(--text-secondary); }
+.ui-agreement-docs .ui-menu-item > .ui-ico.chev { width: 16px; height: 16px; margin-left: auto; color: var(--text-muted); }
+/* An open ring until the document has been opened, then a filled check: shape and the row's name carry it, not colour alone. */
+.ui-agreement-mark { display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px; box-sizing: border-box;
+    border: 1.5px solid var(--text-muted); border-radius: 50%; color: var(--on-accent); }
+.ui-agreement-mark .ui-ico { width: 12px; height: 12px; stroke-width: 3; }
+.is-viewed > .ui-agreement-mark { border-color: var(--accent); background: var(--accent); }
+.ui-agreement-consent { margin: 16px 0 0; font-size: var(--text-xs); line-height: 1.5; color: var(--text-muted); text-wrap: pretty; }
+.ui-agreement > .ui-error { justify-content: center; margin-top: 8px; }
+.ui-agreement .solo-actions { margin-top: 16px; gap: 8px; }
+.ui-agreement-hint { margin: 0; font-size: var(--text-xs); line-height: 1.5; color: var(--text-secondary); text-wrap: pretty; }
+.ui-agreement .solo-actions .ui-link { align-self: center; margin-top: 4px; }
+/* Waiting is not a dead button: its press explains and moves focus to the first row left. */
+.ui-agreement .ui-btn[aria-disabled="true"] { pointer-events: auto; cursor: default; }
+.ui-agreement .ui-btn[aria-disabled="true"]:is(:hover, .is-hover, :active, .is-press) { background: var(--b-bg); }
+
+/* RS.kit.agreement.facts(rows, label): short facts before a choice or in a one-time notice. */
+.ui-agreement-facts { display: flex; flex-direction: column; gap: 14px; margin: 16px 0 0; padding: 0; list-style: none; text-align: left; }
+.ui-agreement-fact { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 16px; align-items: start; }
+.ui-agreement-fact > .ui-ico { width: 20px; height: 20px; margin-top: 1px; color: var(--accent-ink); }
+.ui-agreement-fact-label { display: block; font-size: var(--text-base); font-weight: 600; line-height: 1.3; color: var(--text-primary); }
+.ui-agreement-fact-desc { display: block; margin-top: 2px; font-size: var(--text-sm); line-height: 1.4; color: var(--text-secondary); text-wrap: pretty; }

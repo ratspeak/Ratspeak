@@ -98,6 +98,14 @@ jobs:
           path: lrgp-rs
           fetch-depth: 0
 
+      - name: Checkout Ratspeak Core
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ steps.source.outputs.ratspeak_core_ref }}
+          path: ratspeak-core
+          fetch-depth: 0
+
       - name: Verify reviewed source set
         shell: bash
         working-directory: Ratspeak
@@ -110,10 +118,6 @@ jobs:
         env:
           RELEASE_REF: ${{ inputs.release_tag }}
         run: |
-          & node scripts/release/source-integrity.mjs verify-tags
-          if ($LASTEXITCODE -ne 0) {
-            throw "Integration tag verification failed."
-          }
           & node scripts/release/source-integrity.mjs verify-release-ref "$env:RELEASE_REF"
           if ($LASTEXITCODE -ne 0) {
             throw "Release ref verification failed."
@@ -130,7 +134,7 @@ jobs:
           cache-bin: true
           key: tauri-${{ steps.source.outputs.tauri_cli }}
           workspaces: |
-            Ratspeak
+            Ratspeak/crates/ratspeak-messenger
             Ratspeak/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -139,84 +143,85 @@ jobs:
         working-directory: Ratspeak
         run: bash scripts/release/install-tauri-cli.sh "${{ steps.source.outputs.tauri_cli }}"
 
+      - name: Keep tests off any real Ratspeak profile
+        shell: bash
+        run: echo "RATSPEAK_DATA_DIR=$RUNNER_TEMP/ratspeak-test-profile" >> "$GITHUB_ENV"
+
       - name: Build CSS
         shell: bash
-        working-directory: Ratspeak
-        run: bash dashboard/build-css.sh
+        run: bash Ratspeak/dashboard/build-css.sh
 
       - name: Check Tauri desktop shell
         shell: bash
         working-directory: Ratspeak
         run: cargo check --manifest-path src-tauri/Cargo.toml --locked
 
-      - name: Build Tauri Windows installers
+      - name: Build Ratspeak installer
         shell: bash
         working-directory: Ratspeak/src-tauri
         run: |
           unset TAURI_CONFIG
           unset TAURI_DEV_HOST
-          cargo tauri build --bundles msi nsis -- --locked
+          # The licence page: the Reticulum License, NOTICE and the bundled notices.
+          work="$(cygpath -u "$RUNNER_TEMP")/installer"
+          mkdir -p "$work"
+          node ../scripts/release/licence-text.mjs .. "$work/licence.txt"
+          printf '{"bundle":{"licenseFile":"%s"}}' "$(cygpath -m "$work/licence.txt")" > "$work/licence.json"
+          cargo tauri build --bundles nsis --config "$work/licence.json" -- --locked
+
+      # windows-latest has the VC++ redistributable; a clean PC has only the UCRT.
+      - name: Check the binary needs no VC++ redistributable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem (Join-Path $vs "VC\Tools\MSVC") -Recurse -Filter dumpbin.exe |
+            Where-Object { $_.FullName -match '\\Hostx64\\x64\\' } | Select-Object -First 1
+          if (-not $dumpbin) { throw "dumpbin not found" }
+          $binary = "Ratspeak/src-tauri/target/release/ratspeak.exe"
+          if (-not (Test-Path $binary)) { throw "missing $binary" }
+          $dependents = & $dumpbin.FullName /nologo /dependents $binary
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed on $binary" }
+          $redistributable = $dependents | Where-Object { $_ -match '(?i)^\s*(vcruntime|msvcp)\S*\.dll\s*$' }
+          if ($redistributable) { throw "$binary imports $($redistributable.Trim() -join ', ')" }
+          Write-Output "$binary needs no VC++ redistributable"
 
       - name: Check for bundled dev URLs
         shell: bash
         working-directory: Ratspeak
         run: bash scripts/release/assert-no-tauri-dev-url.sh src-tauri/target/release/bundle
 
-      - name: Stage Windows release artifacts
-        shell: pwsh
+      - name: Stage the installer
+        shell: bash
+        working-directory: Ratspeak
+        env:
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          case "$RELEASE_VERSION" in
+            */*|*\\*) echo "Release version must not contain path separators: $RELEASE_VERSION" >&2; exit 1 ;;
+          esac
+          mapfile -t found < <(find src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*.exe' | sort)
+          test "${#found[@]}" = "1"
+          rm -rf dist/windows
+          mkdir -p dist/windows
+          cp "${found[0]}" "dist/windows/Ratspeak-${RELEASE_VERSION}-windows-x64-setup.exe"
+
+      - name: Write the Windows source BOM
+        shell: bash
         working-directory: Ratspeak
         env:
           RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
           QUALIFY_RELEASE_REF: ${{ inputs.qualify_release_ref }}
         run: |
-          $ErrorActionPreference = "Stop"
-          $version = "$env:RELEASE_VERSION".Trim()
-          if (-not $version) {
-            throw "Missing release version."
-          }
-          if ($version -match '[\\/]') {
-            throw "Release version must not contain path separators: $version"
-          }
-
-          $outDir = "dist/windows"
-          Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Path $outDir | Out-Null
-
-          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi" -Filter "*.msi" -File |
-            Sort-Object FullName |
-            Select-Object -First 1
-          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File |
-            Sort-Object FullName |
-            Select-Object -First 1
-
-          if (-not $msi) {
-            throw "Missing Windows MSI artifact."
-          }
-          if (-not $setup) {
-            throw "Missing Windows NSIS setup executable."
-          }
-
-          $msiName = "Ratspeak-$version-windows-x64.msi"
-          $setupName = "Ratspeak-$version-windows-x64-setup.exe"
-          Copy-Item $msi.FullName "$outDir/$msiName"
-          Copy-Item $setup.FullName "$outDir/$setupName"
-
-          $bomArgs = @(
-            "scripts/release/source-integrity.mjs",
-            "bom",
-            "--output",
-            "$outDir/Ratspeak-$version-windows-source-bom.json"
-          )
-          if ($env:QUALIFY_RELEASE_REF -eq "true") {
-            $bomArgs += @("--release-ref", $version)
-          }
-          & node @bomArgs
-          if ($LASTEXITCODE -ne 0) {
-            throw "Source BOM generation failed."
-          }
-
-          Get-Item "$outDir/$msiName", "$outDir/$setupName", "$outDir/Ratspeak-$version-windows-source-bom.json" |
-            Format-Table Name, Length
+          set -euo pipefail
+          source_args=(bom --output "dist/windows/Ratspeak-${RELEASE_VERSION}-windows-source-bom.json")
+          if [[ "$QUALIFY_RELEASE_REF" == "true" ]]; then
+            source_args+=(--release-ref "$RELEASE_VERSION")
+          fi
+          node scripts/release/source-integrity.mjs "${source_args[@]}"
+          ls -l dist/windows
 
       - name: Write Windows checksums
         shell: pwsh
@@ -242,6 +247,45 @@ jobs:
             $contents,
             [System.Text.Encoding]::ASCII
           )
+
+      # A fresh install, then over each installer Ratspeak 1.x shipped, each
+      # checked and uninstalled. Upgrades come from Ratspeak's latest public release.
+      - name: Download the latest public Ratspeak installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/production"
+          gh release download --repo "${{ github.repository_owner }}/Ratspeak" \
+            --pattern '*-windows-x64.msi' --pattern '*-windows-x64-setup.exe' \
+            --dir "$RUNNER_TEMP/production" || true
+          ls -l "$RUNNER_TEMP/production"
+
+      - name: Smoke-test the installer
+        shell: pwsh
+        working-directory: Ratspeak
+        env:
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          DISPLAY_VERSION: ${{ steps.source.outputs.display_version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Resolve-Path "dist/windows/Ratspeak-$env:RELEASE_VERSION-windows-x64-setup.exe"
+          $script = "scripts/release/smoke-windows-installer.ps1"
+          $production = Join-Path $env:RUNNER_TEMP "production"
+          & $script -Setup $setup -Scenario fresh -ExpectedVersion $env:DISPLAY_VERSION
+          $msi = Get-ChildItem $production -Filter "*-windows-x64.msi" -File | Select-Object -First 1
+          if ($msi) {
+            & $script -Setup $setup -Scenario msi -Production $msi.FullName -ExpectedVersion $env:DISPLAY_VERSION
+          } else {
+            Write-Output "No 1.x MSI in the latest public release; MSI upgrade skipped"
+          }
+          $earlier = Get-ChildItem $production -Filter "*-windows-x64-setup.exe" -File | Select-Object -First 1
+          if ($earlier) {
+            & $script -Setup $setup -Scenario nsis -Production $earlier.FullName -ExpectedVersion $env:DISPLAY_VERSION
+          } else {
+            Write-Output "No 1.x setup in the latest public release; NSIS upgrade skipped"
+          }
 
       - name: Upload artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

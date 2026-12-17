@@ -4,9 +4,9 @@
 
 # Ratspeak
 
-Ratspeak is a native desktop and mobile client for end-to-end encrypted direct conversations over Reticulum. It includes file/image sharing, experimental voice calls and voice messages, shared Channels, LoRa and Bluetooth connections, offline inbox support, and turn-based games.
+Ratspeak is a native desktop and mobile client for end-to-end encrypted direct conversations over Reticulum. It includes file/image sharing, experimental voice calls and voice messages, shared Channels, offline inbox support, and turn-based games. The network itself runs in [Ratspeak Core](https://github.com/ratspeak/ratspeak-core), its companion app, which adds local Wi-Fi, Bluetooth, and LoRa radios.
 
-[Click here for iOS TestFlight Public Beta!](https://testflight.apple.com/join/AzzW4Jg6)
+[Get Ratspeak for iPhone and iPad](https://ratspeak.org/download.html)
 
 [Docs](https://docs.ratspeak.org/) |
 [Build from source](https://docs.ratspeak.org/docs/reference/building-from-source) |
@@ -31,87 +31,62 @@ Ratspeak is a native desktop and mobile client for end-to-end encrypted direct c
 Ratspeak is for private messaging when the normal internet is unavailable,
 untrusted, or not the path you want to depend on. When your cell tower is down, when natural disaster hits, or when you just want an alternative. When you know the current system is broken.
 
-It runs on
-[rsReticulum](https://github.com/ratspeak/rsReticulum) and [rsLXMF](https://github.com/ratspeak/rsLXMF), Rust ports of
-[Reticulum](https://github.com/markqvist/Reticulum) and [LXMF](https://github.com/markqvist/LXMF), so conversations can happen
-over regular internet, compatible LoRa radios, WiFi and Bluetooth. The usable paths depend on your configured interfaces, hardware and platform.
+It runs on [rsReticulum](https://github.com/ratspeak/rsReticulum) and
+[rsLXMF](https://github.com/ratspeak/rsLXMF), Rust ports of
+[Reticulum](https://github.com/markqvist/Reticulum) and
+[LXMF](https://github.com/markqvist/LXMF). It works over the internet on its
+own, and with Ratspeak Core over local Wi-Fi, Bluetooth, and LoRa radios.
 
-There is no Ratspeak account server, no central database, no hub where everything routes through by default. Your Reticulum identity is generated on
-your device, and your messaging address is derived from it. No personal information is needed. A fresh profile needs an enabled interface before it can reach peers.
+There is no account, no central server, and no personal information. Your
+identity is a key created on your device.
 
 ## Current State
 
-Ratspeak is in experimental/alpha status. That means there are bugs, there are quirks, and things are not perfect. If something isn't working up to your standards, or at all, open an issue with the details needed to reproduce it. Useful, direct feedback helps us fix things faster.
-
-Current public packages are available for macOS, Windows, Linux and Android at
-[ratspeak.org/download.html](https://ratspeak.org/download.html). The app also has
-an [iOS TestFlight beta](https://testflight.apple.com/join/AzzW4Jg6); TestFlight
-controls which build is currently offered and whether places are available.
-Choose the package matching your operating system and processor, and read its
-release notes for changes and platform limitations.
+Ratspeak is in beta. That means there are bugs, there are quirks, and things are not perfect. If something isn't working up to your standards, or at all, open an issue with the details needed to reproduce it. Useful, direct feedback helps us fix things faster.
 
 ## What You Get
 
-- Account-free messaging over Reticulum.
-- Store-and-forward messaging through a configured, reachable propagation node; availability and retention depend on that node.
-- Shared Channels with local history, member presence and optional desktop hub
-  hosting. Hubs distribute live messages; local history is not a replay backlog.
-- Local Network, TCP, RNode/LoRa support, Bluetooth Peering, and more.
-- Contacts, discovered peers, path requests, interface status, propagation
-  status, and transport health in the app.
-- Activity tools for understanding network and messaging events without
-  leaving the app.
-- Experimental peer-to-peer voice calls over [LXST](https://github.com/ratspeak/rsLXST)
-  (native microphone/speaker; incoming callers must be a contact or a recognized direct peer).
-- Experimental voice messages with local recording and playback.
+- Direct messages, end-to-end encrypted, with photos, files, and replies.
+- Offline delivery through an Offline Inbox.
+- Channels for groups and communities.
+- Experimental voice calls and voice messages.
 - Chess, Tic-Tac-Toe, and Four in a Row.
-- Built-in light/dark modes, selectable color themes, and adjustable text size.
+- Light and dark modes, color themes, and adjustable text size.
 
 ## Install
 
-Get the current installers from
-[ratspeak.org/download.html](https://ratspeak.org/download.html).
-
-For setup help, see:
-
-- [Install and Platform Setup](https://docs.ratspeak.org/docs/getting-started/install-and-platform-setup)
-- [Your First Session](https://docs.ratspeak.org/docs/getting-started/your-first-session)
-- [Troubleshooting](https://docs.ratspeak.org/docs/reference/troubleshooting)
+Download it from [ratspeak.org/download.html](https://ratspeak.org/download.html).
+For help, see the [docs](https://docs.ratspeak.org/docs/getting-started/install-and-platform-setup).
 
 ## Build From Source
 
-The full build guide is here:
+Ratspeak needs Ratspeak Core's host running; build it from
+[ratspeak-core](https://github.com/ratspeak/ratspeak-core). The full guide is
 [Building from Source](https://docs.ratspeak.org/docs/reference/building-from-source).
-It covers desktop prerequisites, Android APKs, iOS signing, release bundles,
-building without voice, and packaging.
-
-After installing the desktop prerequisites and Node.js 22.22.0, use the exact
-source helper for the current release:
 
 ```bash
-git clone --branch v1.1.0 https://github.com/ratspeak/Ratspeak.git Ratspeak-source-tools
-node Ratspeak-source-tools/scripts/release/checkout-release-source.mjs \
-  --tag v1.1.0 --destination ratspeak-v1.1.0-source
-cd ratspeak-v1.1.0-source
-node Ratspeak/scripts/release/source-integrity.mjs verify-tags
-cd Ratspeak
-bash dashboard/build-css.sh
-cd src-tauri
-cargo tauri dev -- --locked
+mkdir ratspeak-src && cd ratspeak-src
+git clone https://github.com/ratspeak/rsReticulum
+git clone https://github.com/ratspeak/rsLXMF
+git clone https://github.com/ratspeak/rsLXST
+git clone https://github.com/ratspeak/lrgp-rs
+git clone https://github.com/ratspeak/ratspeak-core
+git clone https://github.com/ratspeak/Ratspeak
+
+cd Ratspeak/src-tauri
+cargo tauri dev
 ```
 
-## Platform Notes
+`RATSPEAK_DATA_DIR` chooses the profile. To reproduce a release, see
+[Source packaging](docs/source-packaging.md).
 
-- iOS does not support general USB serial. Ratspeak's signed iOS builds support
-  Local Network and multicast discovery; users must still grant the normal iOS
-  Local Network permission. Notifications require user permission, and
-  background execution remains subject to iOS lifecycle limits.
-- The current Windows EXE/MSI packages do not provide the Bluetooth Peer
-  advertiser/peripheral role. Central-only operation requires the other device
-  to advertise; see [Bluetooth interfaces](https://docs.ratspeak.org/docs/networking/bluetooth-interfaces).
-- Linux Bluetooth Peer depends on BlueZ GATT server and LE advertising support.
-- Voice calls require microphone permission per platform; the prompt is
-  triggered the first time you place or answer a call.
+## Voice (experimental)
+
+Voice calls run on [rsLXST](https://github.com/ratspeak/rsLXST), a Rust port of
+[LXST](https://github.com/markqvist/LXST), directly between devices, with no
+servers or relays. Only contacts and nearby peers can call you, and blocked
+callers can't ring. Expect rough edges: call quality and audio routing are
+still changing.
 
 ## License
 
@@ -121,4 +96,4 @@ reference implementations of Reticulum and LXMF that carry his copyright under
 the same license, and on rsLXST, a port of LXST used under a separate
 non-commercial license from its author, so builds that include voice are
 non-commercial. The notices are in [NOTICE](NOTICE) and in the app under
-About → Licenses.
+Settings → Policies and support → Licenses.

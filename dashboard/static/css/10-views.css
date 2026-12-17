@@ -502,27 +502,11 @@
     cursor: not-allowed;
 }
 
-.relay-node-row {
-    display: flex;
-    align-items: center;
-    padding: var(--space-3) var(--space-5);
-    font-size: var(--type-row-detail-size);
-    border-bottom: 1px solid var(--border);
-    gap: var(--space-4);
-}
-.relay-node-row:last-child { border-bottom: none; }
-.relay-node-row:hover { background: var(--hover-subtle); }
-
 .relay-node-name {
-    flex: 1;
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: var(--type-row-title-weight);
 }
-
-.relay-node-row > .nr-btn { flex-shrink: 0; }
 
 @keyframes relay-dot-pulse { 50% { opacity: 0.35; } }
 .relay-status-word {
@@ -893,6 +877,25 @@ body.setup-active .main-content {
 .action-popover.open {
     opacity: 1;
     transform: scale(1) translateY(0);
+}
+
+.action-popover-items {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+/* A fixed width, so a live header never resizes the menu. */
+.action-popover.has-head {
+    width: 280px;
+}
+
+.action-popover-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4) var(--space-4);
+    border-bottom: 1px solid var(--border-row);
 }
 
 .action-popover-separator {
@@ -1847,16 +1850,15 @@ body.setup-active .main-content {
 .person-sheet .person-danger { padding-top: 0; border-top: 0; }
 .person-sheet .person-danger .ui-menu-item { margin-inline: -24px; width: calc(100% + 48px); padding: 0 24px; border-radius: 0; }
 @media (max-width: 768px) { .person-sheet .person-danger .ui-menu-item { margin-inline: -20px; width: calc(100% + 40px); padding: 0 20px; } }
-/* First run in a detail pane: a centred column, wider than the kit empty state. */
-.person-onboard { display: flex; flex-direction: column; align-items: center; text-align: center; width: 100%; max-width: 560px; margin: auto; padding: 32px; box-sizing: border-box; }
-.person-onboard > .ui-tile--lg { margin-bottom: 16px; }
+/* Contacts' first run: the kit empty state, wider for the add tiles and the share row. */
+.ui-empty.person-onboard { max-width: 560px; padding: 32px; }
 .person-onboard .ui-empty-title { font-size: var(--text-xl); }
 .person-onboard .ui-action-tiles { margin-top: 24px; }
 .person-share { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border-row); text-align: left; }
 .person-share-text { min-width: 0; }
 .person-share-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; min-width: 0; }
 @media (max-width: 768px) {
-    .person-onboard { padding: 32px 16px 24px; margin: 0; max-width: none; }
+    .ui-empty.person-onboard { padding: 32px 16px 24px; max-width: none; }
     .person-share { flex-direction: column; align-items: flex-start; }
     .person-share-actions { align-self: stretch; }
 }

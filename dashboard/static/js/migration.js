@@ -1,5 +1,7 @@
-// The one-time network data move: a full-window card, shown only when the move
-// is still running a second after it started. The backend owns the progress:
+// Ratspeak Core's one-time network data move: a full-window card over the
+// host gate, shown only when the move is still running a second after it
+// started. Retry and Continue without old data are Ratspeak Core's, so a
+// stopped move hands off there. The host owns the progress:
 // a `get_network_migration_status` snapshot and `network-migration` events of
 // { state, phase, done, total, fraction, elapsed_ms, error: { code, detail, can_skip } }.
 
@@ -8,7 +10,7 @@ var MIGRATION_SLOW_MS = 60000;
 var MIGRATION_FINISH_HOLD_MS = 800;
 var MIGRATION_REASONS = {
     no_space: 'There isn’t enough free space to finish.',
-    no_permission: 'Ratspeak can’t save to its data folder.',
+    no_permission: 'Ratspeak Core can’t save to its data folder.',
     unreadable: 'Some of the old network data couldn’t be read.',
     other: 'Something unexpected stopped it.'
 };
@@ -64,8 +66,8 @@ function migrationModel(status, shown) {
         finished: finished,
         title: finished ? 'Update finished' : failed ? 'The update couldn’t finish' : 'Finishing the update',
         lead: finished ? 'Starting the network…'
-            : failed ? (MIGRATION_REASONS[error.code] || MIGRATION_REASONS.other) + ' Your messages, contacts, and identity are safe.'
-            : 'Ratspeak is moving its network data to a new format. This happens once.',
+            : failed ? (MIGRATION_REASONS[error.code] || MIGRATION_REASONS.other) + ' Your messages, contacts, and identity are safe. Open Ratspeak Core to try again.'
+            : 'Ratspeak Core is moving its network data to a new format. This happens once.',
         steps: steps,
         slow: running && Number(status.elapsed_ms) >= MIGRATION_SLOW_MS,
         canSkip: failed && error.can_skip !== false,
@@ -78,7 +80,7 @@ function migrationModel(status, shown) {
 var _migration = { status: null, shown: 0, visible: false, root: null, showTimer: null, leaving: false, said: null };
 
 function _migrationMark() {
-    var mark = document.querySelector('#view-setup .solo-mark');
+    var mark = document.querySelector('#host-gate .solo-mark');
     return mark ? mark.outerHTML : '';
 }
 
@@ -98,12 +100,10 @@ function _migrationMarkup(model) {
             '<span class="progress-meter-pct" id="migration-pct" aria-hidden="true">' + model.pct + '%</span></div>' +
         '<ol class="progress-steps' + (model.running ? ' is-running' : '') + '" id="migration-steps">' + steps + '</ol>' +
         '<div class="ui-notice migration-note" id="migration-slow"' + (model.slow ? '' : ' hidden') + '>' + icon +
-            '<div class="ui-notice-body">Still working. This can take a few minutes when Ratspeak has heard from many peers. If it closes, it picks up where it left off.</div></div>' +
-        '<p class="solo-foot" id="migration-foot"' + (model.running ? '' : ' hidden') + '>Keep Ratspeak open until this finishes. Your messages, contacts, and identity aren’t changed.</p>' +
+            '<div class="ui-notice-body">Still working. This can take a few minutes when Ratspeak Core has heard from many peers. If it closes, it picks up where it left off.</div></div>' +
+        '<p class="solo-foot" id="migration-foot"' + (model.running ? '' : ' hidden') + '>Keep Ratspeak Core running until this finishes. Your messages, contacts, and identity aren’t changed.</p>' +
         '<div class="solo-actions" id="migration-actions"' + (model.failed ? '' : ' hidden') + '>' +
-            '<button type="button" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" id="migration-retry">Try again</button>' +
-            '<button type="button" class="ui-btn ui-btn--quiet ui-btn--lg ui-btn--block" id="migration-skip" aria-describedby="migration-skip-note"' + (model.canSkip ? '' : ' hidden') + '>Continue without old data</button>' +
-            '<p class="migration-skip" id="migration-skip-note"' + (model.canSkip ? '' : ' hidden') + '>Ratspeak starts with an empty peer list and refills it as peers come online. Some contacts may be unreachable until then.</p>' +
+            '<button type="button" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" id="migration-open-network" data-open-network-app>Open Ratspeak Core</button>' +
             '<button type="button" class="ui-link" id="migration-copy">Copy details</button></div>' +
         '<div class="ui-sr" role="status" aria-live="polite" id="migration-live"></div>' +
         '<div class="ui-sr" role="alert" id="migration-alert"></div>' +
@@ -163,28 +163,7 @@ function _migrationAnnounce(model, wasFailed) {
 
 function _migrationWire() {
     var m = _migration;
-    var retry = m.root.querySelector('#migration-retry');
-    var skip = m.root.querySelector('#migration-skip');
     var copy = m.root.querySelector('#migration-copy');
-    function busy(on) {
-        if (retry) retry.disabled = on;
-        if (skip) skip.disabled = on;
-    }
-    if (retry) retry.addEventListener('click', function() {
-        busy(true);
-        // Resumes where it stopped; the events bring the card back to running.
-        RS.invoke('retry_network_migration').catch(function() {
-            busy(false);
-            if (typeof showToast === 'function') showToast('Couldn’t restart the update', 'toast-error', 4000);
-        });
-    });
-    if (skip) skip.addEventListener('click', function() {
-        busy(true);
-        RS.invoke('skip_network_migration').then(_migrationLeave).catch(function() {
-            busy(false);
-            if (typeof showToast === 'function') showToast('Couldn’t start without the old data', 'toast-error', 4000);
-        });
-    });
     if (copy) copy.addEventListener('click', function() {
         var model = migrationModel(m.status, m.shown);
         Promise.resolve(RS.copyText(model.detail || model.lead)).then(function(ok) {
@@ -254,5 +233,14 @@ function applyNetworkMigration(status) {
     if (typeof RS.listen === 'function') {
         Promise.resolve(RS.listen('network-migration', applyNetworkMigration)).catch(function() {});
     }
-    RS.invoke('get_network_migration_status').then(applyNetworkMigration).catch(function() {});
+    function snapshot() {
+        RS.invoke('get_network_migration_status').then(applyNetworkMigration).catch(function() {});
+    }
+    snapshot();
+    // Ratspeak Core may start, and begin the move, after this window opened.
+    if (typeof RS.listen === 'function') {
+        Promise.resolve(RS.listen('host_state', function(payload) {
+            if (payload && (payload.state === 'starting' || payload.state === 'ready')) snapshot();
+        })).catch(function() {});
+    }
 })();

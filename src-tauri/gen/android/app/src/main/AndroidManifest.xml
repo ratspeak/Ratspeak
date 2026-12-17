@@ -1,53 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ratspeak: the messenger's window, its alerts in :alerts, the
+     profile handover in :handover and a call's foreground service. Ratspeak
+     Core is its own app, signed with the same key. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <queries>
+        <package android:name="org.ratspeak.core" />
+        <!-- The QR scanner reads Play services' label to spot microG. -->
+        <package android:name="com.google.android.gms" />
+        <!-- Without these, Android 11+ hides the camera from resolveActivity and Camera opens the photo picker. -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE" />
+        </intent>
+    </queries>
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Calls: a call is a phoneCall foreground service that Core-Telecom
+         holds as a self-managed call, and a ringing call's notification opens the call screen over the
+         lock screen. Android 14+ grants the full-screen intent to calling apps; Play's declaration says
+         "calling". -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- The proximity sensor turns the screen off while a call is at the ear. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-
-    <!-- BLE permissions (API 31+ / Android 12+) -->
+    <!-- Only for the notification plugin's boot restore, removed below. -->
     <uses-permission
-        android:name="android.permission.BLUETOOTH_SCAN"
-        android:usesPermissionFlags="neverForLocation"
-        tools:targetApi="s" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
-    <!-- BLE permissions (legacy, API 30 and below) -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <!-- Location supports opt-in public map capture; API 29-30 also require it for BLE scanning. -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+        android:name="android.permission.RECEIVE_BOOT_COMPLETED"
+        tools:node="remove" />
 
-    <!-- Declare BLE hardware feature (not required, graceful degradation) -->
-    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
-    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- No location: public map capture is Ratspeak Core's. -->
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
-    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
-    <!-- USB-OTG host mode (required to talk to RNode over USB-C) — not
-         required at install time so phones without OTG still install. -->
-    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- Without Ratspeak Core, Ratspeak's own host keeps the profile here (2b): uninstalling offers to keep it.
+         The agent keeps the XML rules and holds back keys stored in the clear from unencrypted backups. -->
     <application
+        android:allowBackup="true"
+        android:backupAgent="org.ratspeak.android.RatspeakBackupAgent"
+        android:fullBackupOnly="true"
+        android:hasFragileUserData="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:banner="@mipmap/ic_launcher"
@@ -55,7 +66,8 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.ratspeak"
-        android:usesCleartextTraffic="${usesCleartextTraffic}">
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
+        tools:targetApi="29">
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:screenOrientation="portrait"
@@ -78,7 +90,25 @@
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+        </activity>
 
+        <!-- Ratspeak's own alerts and calls open the window through this; no
+             other app can start it, so only they open or answer a call or
+             follow a route (RatspeakOwnIntents). -->
+        <activity-alias
+            android:name=".RatspeakAlertOpen"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
+
+        <!-- Shares and links reach MainActivity through this, with launch
+             flags of Ratspeak's choosing (ShareTargetActivity). -->
+        <activity
+            android:name=".ShareTargetActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <!-- Text/URLs or one image. Multi-image and arbitrary file shares are not advertised. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -86,16 +116,6 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="image/*" />
             </intent-filter>
-            <!-- USB device attached: launch/resume when a known RNode serial
-                 chipset (FTDI / CP210x / CH340 / CDC-ACM) is plugged in via
-                 USB-OTG. The matching VID/PID list lives in
-                 res/xml/usb_device_filter.xml. -->
-            <intent-filter>
-                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
-                android:resource="@xml/usb_device_filter" />
             <!-- Keep mobile scheme registration static. Build-time plugin
                  rewriting can mutate platform files during native build/sign
                  phases, so mobile configs intentionally omit deep-link setup. -->
@@ -119,11 +139,6 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".RatspeakService"
-            android:foregroundServiceType="connectedDevice|microphone"
-            android:exported="false" />
-
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"
@@ -133,5 +148,48 @@
             android:name="android.support.FILE_PROVIDER_PATHS"
             android:resource="@xml/file_paths" />
         </provider>
+        <!-- Exported services take Ratspeak's signature permission, and every
+             binder call checks its caller's signer (RatspeakCore.callerTrusted). -->
+        <!-- Ratspeak Core's service binds this while its host serves, so
+             Ratspeak's alerts reach the user with no window open. -->
+        <service
+          android:name="org.ratspeak.android.RatspeakAlertService"
+          android:process=":alerts"
+          android:exported="true"
+          android:permission="org.ratspeak.permission.APPS">
+          <intent-filter>
+            <action android:name="org.ratspeak.core.RESIDENT_CLIENT" />
+          </intent-filter>
+        </service>
+        <!-- Ratspeak Core takes the profile Ratspeak 1.x kept here, once. -->
+        <service
+          android:name="org.ratspeak.android.RatspeakProfileHandoverService"
+          android:process=":handover"
+          android:exported="true"
+          android:permission="org.ratspeak.permission.APPS" />
+        <!-- A call, from its answer or dial to its end, with Core-Telecom. -->
+        <service
+          android:name="org.ratspeak.android.RatspeakCallService"
+          android:foregroundServiceType="phoneCall|microphone"
+          android:exported="false" />
+        <!-- The call notification's Decline, where the alerts' client runs. -->
+        <receiver
+          android:name="org.ratspeak.android.RatspeakCallDeclineReceiver"
+          android:process=":alerts"
+          android:exported="false" />
+        <!-- A counted message alert swiped away, where the alerts' client counts. -->
+        <receiver
+          android:name="org.ratspeak.android.RatspeakAlertDismissReceiver"
+          android:process=":alerts"
+          android:exported="false" />
+        <!-- The ongoing call notification's Hang up, where the call runs. -->
+        <receiver
+          android:name="org.ratspeak.android.RatspeakCallHangUpReceiver"
+          android:exported="false" />
+        <!-- The window posts no alert and schedules none, so the notification
+             plugin's boot restore would only start this process at boot. -->
+        <receiver
+          android:name="app.tauri.notification.LocalNotificationRestoreReceiver"
+          tools:node="remove" />
     </application>
 </manifest>

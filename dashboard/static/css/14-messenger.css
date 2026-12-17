@@ -1,0 +1,325 @@
+/* Ratspeak, the messenger: what only this app draws. The shared modules stay
+   verbatim above; everything here builds on their tokens and kit classes. */
+
+:root { --z-host-gate: 9000; }
+
+/* Host gate: covers the window whenever Ratspeak Core is not ready. The
+   card fades in late so a fast attach never flashes it. */
+.host-gate {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-host-gate);
+    display: none;
+    background: var(--surface-page);
+}
+body.host-gated .host-gate { display: block; }
+/* Unlocking needs a ready host; the prompt returns when the gate lifts. */
+body.host-gated .hw-unlock-overlay { visibility: hidden; }
+.host-gate:focus { outline: none; }
+.host-gate [hidden] { display: none !important; }
+.host-gate .solo { padding-top: calc(40px + var(--sat)); padding-bottom: calc(40px + var(--sab)); }
+.host-gate-card { animation: hostGateReveal 0.24s ease 0.4s both; }
+.host-gate-spinner { display: block; margin: 24px auto 0; }
+.host-gate-detail { overflow-wrap: anywhere; }
+.host-gate-actions:not(:has(button:not([hidden]))) { display: none; }
+@keyframes hostGateReveal {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Ratspeak's welcome lives in the gate's card; the gate's own lines step aside. */
+.host-gate--welcome .host-gate-card > .host-gate-title,
+.host-gate--welcome .host-gate-card > .host-gate-detail,
+.host-gate--welcome .host-gate-card > .host-gate-spinner,
+.host-gate--welcome .host-gate-card > .host-gate-actions { display: none; }
+.host-gate--welcome .host-gate-card { animation: none; }
+.host-gate-welcome { animation: hostGateReveal 0.24s ease both; }
+.host-gate-welcome .solo-actions .ui-btn[aria-disabled="true"] { opacity: var(--opacity-disabled, 0.55); }
+.welcome-field { margin-top: 24px; text-align: left; }
+.welcome-note { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 16px 0 0; font-size: var(--text-sm); color: var(--text-muted); }
+.welcome-shake { animation: welcomeShake 0.32s ease; }
+@keyframes welcomeShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .host-gate-card, .host-gate-welcome, .welcome-shake { animation: none; }
+}
+
+/* Hand-off to Ratspeak Core for what it owns. */
+.app-handoff { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.app-handoff-text { flex: 1 1 220px; min-width: 0; margin: 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.45; }
+.app-handoff .ui-btn { flex-shrink: 0; }
+
+/* The announce tip and the companion note: readable, no timer. */
+.first-run-hint--coach {
+    align-items: flex-start;
+    width: min(360px, calc(100vw - 32px - var(--sal) - var(--sar)));
+    white-space: normal;
+    cursor: default;
+}
+.first-run-hint-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.first-run-hint-counter { color: var(--text-muted); font-size: var(--text-xs); font-weight: 500; }
+.first-run-hint--coach .first-run-hint-text { font-size: var(--text-base); }
+.first-run-hint-sub { color: var(--text-muted); font-size: var(--text-sm); font-weight: 400; line-height: 1.4; }
+.first-run-hint-sub:empty { display: none; }
+.first-run-hint-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.first-run-hint-actions:empty { display: none; }
+.first-run-hint--success .first-run-hint-icon {
+    color: var(--status-online);
+    background: var(--status-online-bg);
+    border-color: var(--status-online-border);
+}
+/* Desktop: under Home's Announce button, arrow up. */
+.first-run-hint--below {
+    bottom: auto;
+    transform: translateY(-8px) scale(0.96);
+    transform-origin: top left;
+}
+.first-run-hint--below.visible { transform: translateY(0) scale(1); }
+.first-run-hint--below.dismissing { transform: translateY(-4px) scale(0.97); }
+.first-run-hint--below::after {
+    bottom: auto;
+    top: -6px;
+    left: var(--first-run-arrow-x, 24px);
+    transform: rotate(225deg);
+}
+/* The companion note points at nothing. */
+.first-run-hint--note::after { display: none; }
+
+/* Channels: forgetting a saved hub from its review sheet. */
+.channel-connection-forget { flex: 0 0 auto; color: var(--danger-ink); }
+.channel-connection-forget:hover,
+.channel-connection-forget:focus-visible { background: var(--status-error-bg); }
+
+/* Settings: what Ratspeak Core owns opens there. */
+.settings-panel .app-handoff, .settings-network-update { margin-bottom: 16px; }
+.settings-panel .app-handoff .ui-notice-body, .settings-network-update .ui-notice-body { flex: 1 1 220px; }
+.settings-panel .ui-prop[data-network-route] .ui-prop-value:empty { display: none; }
+
+/* Profile: the name and status are buttons that open Edit profile at that field. */
+.profile-field-btn { display: inline; padding: 0; border: 0; border-radius: var(--radius-tag); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.profile-field-btn:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.profile-head .person-status .profile-field-btn { color: var(--text-muted); }
+.profile-head .person-id.is-fresh { animation: ui-fade-in .15s ease-out; }
+@media (prefers-reduced-motion: reduce) { .profile-head .person-id.is-fresh { animation: none; } }
+.profile-address { display: flex; flex-direction: column; align-items: flex-start; }
+.profile-counter-row { display: flex; align-items: baseline; gap: 12px; }
+.profile-counter-row > .ui-help:first-child { flex: 1; min-width: 0; }
+.profile-counter { font-variant-numeric: tabular-nums; }
+@media (max-width: 768px) { .profile-head .person-actions .ui-btn { flex: 1 1 0; min-width: 0; } }
+
+/* The network data move covers the host gate while it runs. */
+.migration-screen { z-index: calc(var(--z-host-gate) + 1); }
+
+/* Delivery details: status, actions, the network fix, facts (folded while nothing can send), the hand-off. */
+.delivery-details { --row-surface: var(--surface-dialog); }
+.dd-details { display: flex; flex-direction: column; gap: 8px; }
+.dd-details > .ui-caption--toggle { width: calc(100% + 24px); margin: -8px -12px; }
+.dd-status { display: flex; align-items: flex-start; gap: 12px; }
+.dd-status .ui-tile .ui-ico { stroke-width: 1.6; }
+.dd-status-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 2px; }
+.dd-status-title { margin: 0; font-size: var(--text-base); font-weight: 600; color: var(--text-primary); line-height: 1.3; }
+.dd-status-line { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); line-height: 1.4; }
+.dd-status-foot { margin: 2px 0 0; font-size: var(--text-xs); color: var(--text-muted); line-height: 1.4; font-variant-numeric: tabular-nums; }
+.dd-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dd-fix { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 768px) {
+    .delivery-details { --row-surface: var(--surface-page); }
+    .dd-actions { flex-direction: column-reverse; }
+    .dd-actions .ui-btn { width: 100%; }
+}
+
+/* W5, Connect to the internet: the server list sits in the welcome card, left aligned. */
+.welcome-counter { margin: 0 0 8px; font-size: var(--text-xs); font-weight: 500; color: var(--text-muted); }
+.welcome-servers { --ui-menu-item: 48px; margin-top: 24px; text-align: left; }
+@media (max-width: 768px), (pointer: coarse) { .welcome-servers { --ui-menu-item: 56px; } }
+.welcome-servers .ui-menu-item .trail { display: inline-flex; align-items: center; gap: 6px; }
+.welcome-servers .trail.is-up { color: var(--status-online-fg); font-weight: 500; }
+.welcome-servers .trail.is-up .ui-ico { width: 16px; height: 16px; }
+.welcome-servers .trail.is-failed { color: var(--danger-ink); }
+.welcome-servers .trail.is-join { color: var(--text-link); font-weight: 500; }
+.welcome-other { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 16px; }
+.welcome-other .ui-link { display: inline; text-align: center; text-wrap: balance; }
+.welcome-other .ui-link .ui-ico { display: inline; margin-right: 4px; vertical-align: -2px; }
+/* The Diamond confirm opens from the welcome, so it sits above the gate. */
+.ui-modal.is-over-gate { z-index: calc(var(--z-host-gate) + 1); }
+
+/* ===================================================================== You, the network, the Menu, and Calls */
+/* The tab roots' heads (phone): your face at the left opens your contact card; the network's tag at the right only
+   while the network needs you. At 390: face x 20-52, button x 14-58; the title from x 68; the tag's right edge on the gutter. */
+.shell-head-you { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; margin: 0 2px 0 -2px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.shell-head-you:is(:hover, .is-hover) { background: var(--control-hover); }
+.shell-head-you:is(:active, .is-press, [aria-expanded="true"]) { background: var(--control-press); }
+.shell-head-you:is(:focus-visible, .is-focus) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.ui-pane-head:has(> .shell-head-you) > .ui-pane-title { flex-shrink: 0; }
+.shell-head-status { flex: 0 1 auto; min-width: 0; }
+/* Sentence case, a solid dot, a tinted fill, no border; the word ellipsizes before the title does. */
+.ui-pane-head .shell-net-tag { gap: 6px; max-width: 100%; height: 32px; padding: 0 12px 0 10px; font-size: var(--text-sm); font-weight: 500; animation: shell-tag-in .15s ease-out both; }
+.ui-pane-head .shell-net-tag::before { inset: -6px -4px; }
+/* The dot takes the tag's ink, so it holds on every tint. */
+.ui-pane-head .shell-net-tag .ui-dot { background: currentColor; }
+.shell-net-tag-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-net-tag:is(.is-reach-muted, .is-reach-online) { --b-bg: var(--fill-control); --b-bg-h: var(--control-hover); --b-bg-a: var(--control-press); --b-fg: var(--text-secondary); }
+.shell-net-tag.is-reach-warning { --b-bg: rgba(var(--status-warning-rgb), .16); --b-bg-h: rgba(var(--status-warning-rgb), .22); --b-bg-a: rgba(var(--status-warning-rgb), .28); --b-fg: var(--status-warning-fg); }
+.shell-net-tag.is-reach-error { --b-bg: rgba(var(--status-error-rgb), .14); --b-bg-h: rgba(var(--status-error-rgb), .2); --b-bg-a: rgba(var(--status-error-rgb), .26); --b-fg: var(--danger-ink); }
+.shell-net-tag[aria-expanded="true"] { background: var(--b-bg-a); }
+.ui-pane-head .shell-net-tag.is-leaving { animation: shell-tag-out .12s ease-in both; }
+@keyframes shell-tag-in { from { opacity: 0; transform: translateX(4px); } }
+@keyframes shell-tag-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ui-pane-head .shell-net-tag, .ui-pane-head .shell-net-tag.is-leaving { animation: none; } }
+@media (min-width: 769px) { .shell-head-you, .shell-head-status { display: none; } }
+
+/* The Menu tab: the missed count where the tabs' unread dots sit, ringed in the page; else the games dot. */
+.ui-tab > .shell-tab-count { position: absolute; top: 9px; left: calc(50% + 4px); box-shadow: 0 0 0 2px var(--surface-page); }
+
+/* The Menu's Ratspeak Core row: the kit's network glyph, as its neighbours' glyphs; the reach word in its tone below. */
+.shell-more-core .lbl small { display: block; overflow: hidden; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; text-overflow: ellipsis; }
+.shell-more-core .lbl small > .ui-dot { margin-right: 6px; vertical-align: 1px; }
+.shell-more-core .lbl small > .ui-netstatus-word { font-size: inherit; font-weight: 500; }
+.shell-more-nav .shell-more-core > .ui-ico.chev { width: 16px; height: 16px; color: var(--text-muted); }
+
+/* The sidebar foot's cue: its popover opens beside the sidebar. */
+.shell-me--reach .lbl { flex: 1; min-width: 0; }
+.shell-me-more { display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px; margin-left: auto; color: var(--text-muted); }
+.shell-me-more .ui-ico { width: 16px; height: 16px; }
+.shell-me--reach:is(:hover, .is-hover, [aria-expanded="true"]) .shell-me-more { color: var(--text-secondary); }
+.shell-sidebar.collapsed .shell-me-more { display: none; }
+
+/* The Calls list: Messages' rows, grouped by day; the row opens the conversation, the trailing phone button calls back. */
+.calls-item { display: flex; align-items: center; gap: 4px; padding-right: 12px; }
+.calls-item > .ui-row { flex: 1; min-width: 0; }
+.calls-row .ui-row-sub { gap: 6px; }
+.calls-row .calls-dir { width: 16px; height: 16px; flex: 0 0 auto; color: var(--text-muted); }
+.calls-row.is-missed .ui-row-title { color: var(--danger-ink); }
+.calls-list > .ui-caption:first-child { padding-top: 4px; }
+@media (min-width: 769px) { .calls-item { padding-right: 4px; } .calls-item > .calls-back { width: var(--ui-icon-btn-sm); height: var(--ui-icon-btn-sm); } }
+.calls-off { margin: 0 var(--ui-gutter) 8px; }
+/* Desktop Calls' detail area: No active call, or the call itself on the call screen's parts. */
+.calls-detail > .calls-idle, .calls-detail > .calls-live { flex: 1 1 auto; min-height: 0; }
+.calls-idle[hidden], .calls-live[hidden] { display: none; }
+.calls-live { justify-content: center; padding: 32px 24px; }
+.calls-live .call-who { margin-top: 0; }
+.calls-live .call-foot { margin-top: 40px; padding: 0; width: min(360px, 100%); align-self: center; }
+
+/* Desktop sidebar: the call, above you, while neither Calls nor a conversation shows it. A click opens Calls. */
+.shell-call { position: relative; margin: auto 0 8px; padding: 8px; min-height: 0; gap: 8px; border: 1px solid var(--border-row); border-radius: var(--radius-control); }
+.shell-call:not([hidden]) + .shell-foot { margin-top: 0; }
+.shell-call .lxst-call-strip-indicator { width: 32px; height: 32px; }
+.shell-call .lxst-call-strip-main { gap: 2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.shell-call .lxst-call-strip-main:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.shell-call .lxst-call-strip-title { font-size: var(--text-sm); word-break: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell-call .lxst-call-strip-status { font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell-call .lxst-call-strip-actions { gap: 0; }
+.shell-call .lxst-call-strip-actions .ui-call-btn { --d: 32px; width: 36px; }
+.shell-call .lxst-call-strip-actions .ui-call-btn > .disc .ui-ico { width: 16px; height: 16px; }
+/* The collapsed rail keeps the face; the whole card opens Calls. */
+.shell-sidebar.collapsed .shell-call { width: 40px; padding: 4px; justify-content: center; }
+.shell-sidebar.collapsed .shell-call .lxst-call-strip-actions { display: none; }
+.shell-sidebar.collapsed .shell-call .lxst-call-strip-main { position: absolute; inset: 0; opacity: 0; }
+@media (max-width: 768px) { .shell-call { display: none !important; } }
+
+/* The companion note above the sidebar foot (desktop) or the Menu tab (phone), pointing down at it. */
+.first-run-hint--above { transform: translateY(8px) scale(0.96); transform-origin: bottom left; }
+.first-run-hint--above.visible { transform: translateY(0) scale(1); }
+.first-run-hint--above.dismissing { transform: translateY(4px) scale(0.97); }
+.first-run-hint--above::after { left: var(--first-run-arrow-x, 24px); transform: rotate(45deg); }
+.first-run-hint--note:is(.first-run-hint--above, .first-run-hint--below)::after { display: block; }
+
+/* Settings › Notifications on Android 14+: the lock-screen ring, asked once. */
+.settings-call-lock-screen-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Conversation backgrounds: one single-colour tile, tinted by the theme's ink, behind direct
+   conversations (.msg-log-wrap, which stays still while messages scroll) and the Appearance preview. None has no
+   attribute. Channels keep their plain surface. */
+:root[data-theme="light"] { --chat-bg-alpha: .065; }
+:root[data-theme="dark"] { --chat-bg-alpha: .07; }
+:root[data-chat-bg="polka"] { --chat-bg-tile: url("/static/assets/chat-bg/polka.svg"); --chat-bg-size: 28px 28px; --chat-bg-weight: .86; }
+:root[data-chat-bg="radio"] { --chat-bg-tile: url("/static/assets/chat-bg/radio.svg"); --chat-bg-size: 384px 384px; }
+:root[data-chat-bg="ratspeak"] { --chat-bg-tile: url("/static/assets/chat-bg/ratspeak.svg"); --chat-bg-size: 384px 384px; }
+:is(.msg-log-wrap, .settings-conv-preview, .settings-bg-thumb) { isolation: isolate; }
+:is(.msg-log-wrap, .settings-conv-preview, .settings-bg-thumb)::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background-color: var(--text-primary); opacity: 0;
+    -webkit-mask-image: var(--chat-bg-tile, linear-gradient(transparent, transparent)); mask-image: var(--chat-bg-tile, linear-gradient(transparent, transparent));
+    -webkit-mask-size: var(--chat-bg-size, auto); mask-size: var(--chat-bg-size, auto);
+    -webkit-mask-repeat: repeat; mask-repeat: repeat;
+}
+:root[data-chat-bg] :is(.msg-log-wrap, .settings-conv-preview)::before { opacity: calc(var(--chat-bg-alpha) * var(--chat-bg-weight, 1)); }
+@media (prefers-reduced-motion: no-preference) { :is(.msg-log-wrap, .settings-conv-preview)::before { transition: opacity .16s ease-out; } }
+/* Day labels sit on the log: over a background they get the panel as a pill. */
+:root[data-chat-bg] .msg-day > time { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--surface-panel); }
+/* Increase Contrast draws no background; the setting is kept. */
+@media (prefers-contrast: more) { :is(.msg-log-wrap, .settings-conv-preview, .settings-bg-thumb)::before { display: none; } }
+
+/* Settings › Appearance › Conversations: the live preview (real bubbles over the chosen background). */
+.settings-conv-preview { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 156px; padding: 14px 16px 16px; box-sizing: border-box; overflow: hidden; background: var(--surface-panel); }
+.settings-conv-preview .msg-col { max-width: 78%; }
+.settings-conv-preview .msg-bubble, .settings-conv-preview .msg-text { user-select: none; -webkit-user-select: none; cursor: default; }
+.settings-conv-preview + .ui-prop::before { left: 0; }
+@media (max-width: 768px) { .settings-conv-preview { min-height: 148px; } }
+
+/* The background picker: Text size's choice tiles, each a small conversation over its own background at 1.6 times
+   the strength, so it reads at small size. */
+.settings-bg-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 4px; }
+.settings-bg-choices .settings-choice { padding: 6px; gap: 6px; }
+.settings-bg-thumb { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 5px; height: 92px; padding: 0 8px; border-radius: 6px; background: var(--surface-panel); box-shadow: inset 0 0 0 1px var(--border-surface); overflow: hidden; }
+.settings-bg-thumb::before { opacity: calc(var(--chat-bg-alpha) * 1.6 * var(--chat-bg-weight, 1)); }
+.settings-bg-thumb[data-bg="none"]::before { display: none; }
+.settings-bg-thumb[data-bg="polka"] { --chat-bg-tile: url("/static/assets/chat-bg/polka.svg"); --chat-bg-size: 21px 21px; --chat-bg-weight: .86; }
+.settings-bg-thumb[data-bg="radio"] { --chat-bg-tile: url("/static/assets/chat-bg/radio.svg"); --chat-bg-size: 256px 256px; --chat-bg-weight: 1; }
+.settings-bg-thumb[data-bg="ratspeak"] { --chat-bg-tile: url("/static/assets/chat-bg/ratspeak.svg"); --chat-bg-size: 256px 256px; --chat-bg-weight: 1; }
+.settings-bg-thumb > i { display: block; height: 14px; border-radius: 8px; }
+.settings-bg-thumb > i:first-child { width: 62%; background: var(--surface-card-muted); border-bottom-left-radius: 3px; }
+.settings-bg-thumb > i:last-child { width: 54%; margin-left: auto; background: var(--bubble-out-bg); border-bottom-right-radius: 3px; }
+.settings-bg-pop { width: 520px; padding: 16px; }
+.settings-bg-pop-title { margin: 0 2px 10px; font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.settings-bg-foot { margin: 12px 2px 0; font-size: var(--text-xs); color: var(--text-muted); line-height: 1.4; }
+.settings-bg-sheet .ui-dialog-body { padding-top: 4px; }
+@media (max-width: 768px) {
+    .settings-bg-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .settings-bg-thumb { height: 112px; }
+}
+
+/* A full-screen detail's pop (back swipe, Back): the list's chrome waits under the dim as the list will
+   have it, so nothing appears when the pop ends. The list keeps its insets as clear padding (its fixed
+   button measures from the padding box). The tab bar takes no taps while a finger moves the page; once it lets
+   go (settling) it does, and the touch ends the pop at once (RS.gestures). */
+@media (max-width: 768px) {
+    body.view-chat-detail:has(#lxmf-chat-area.rs-pop-top) .shell-tabbar,
+    body.view-channel-detail:has(.channel-room-pane.rs-pop-top) .shell-tabbar,
+    body.view-game-detail:has(#games-detail.rs-pop-top) .shell-tabbar { display: flex; z-index: 1; pointer-events: none; }
+    body.view-chat-detail:has(#lxmf-chat-area.rs-pop-settling) .shell-tabbar,
+    body.view-channel-detail:has(.channel-room-pane.rs-pop-settling) .shell-tabbar,
+    body.view-game-detail:has(#games-detail.rs-pop-settling) .shell-tabbar { pointer-events: auto; }
+    html:not(.keyboard-open) body.view-chat-detail:not(.call-screen-open):has(#lxmf-chat-area.rs-pop-top) .lxst-call-global:not([hidden]),
+    html:not(.keyboard-open) body.view-game-detail:not(.call-screen-open):has(#games-detail.rs-pop-top) .lxst-call-global:not([hidden]) { display: flex; z-index: 1; pointer-events: none; }
+    body.view-chat-detail:has(#lxmf-chat-area.rs-pop-top) .lxmf-sidebar.rs-pop-under,
+    body.view-channel-detail:has(.channel-room-pane.rs-pop-top) .channels-sidebar.rs-pop-under,
+    body.view-game-detail:has(#games-detail.rs-pop-top) .games-pane.rs-pop-under {
+        box-sizing: border-box;
+        padding: var(--sat) var(--sar) calc(var(--tabbar-h) + var(--sab)) var(--sal);
+        background-clip: content-box;
+    }
+}
+
+/* Ratspeak Core is off (core_off.js): one banner at the top of the main column, under the tab's head on a
+   phone, and the one line that stands in for what needs the network. */
+body.is-core-off .main-content { display: flex; flex-direction: column; }
+body.is-core-off .main-content > .view.active { flex: 1 1 auto; height: auto; min-height: 0; }
+.core-off-notice { flex: none; padding: 12px 16px 0; }
+.core-off-notice[hidden] { display: none; }
+.core-off-notice > .ui-notice > .ui-btn { flex: 0 0 auto; align-self: center; }
+/* A narrow phone: the button goes under the words, in line with them, so the lead never wraps to a column. */
+@media (max-width: 420px) {
+    .core-off-notice > .ui-notice { flex-wrap: wrap; row-gap: 8px; }
+    .core-off-notice > .ui-notice > .ui-notice-body { flex-basis: calc(100% - 32px); }
+    .core-off-notice > .ui-notice > .ui-btn { margin-left: 32px; align-self: flex-start; }
+}
+.core-off-line { margin: 8px 16px; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.45; }
+.core-off-line[hidden] { display: none; }
+.ch-core-off { padding: 12px 16px calc(12px + var(--sab, 0px)); margin: 0; border-top: 1px solid var(--border-light); }
+body.is-core-off #channel-composer,
+body.is-core-off #channel-hub-strip,
+body.is-core-off [data-needs-core] { display: none !important; }

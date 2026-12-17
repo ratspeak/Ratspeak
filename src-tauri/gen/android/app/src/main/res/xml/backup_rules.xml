@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- RatspeakBackupAgent applies these excludes; a test keeps the two equal. -->
 <full-backup-content>
     <!-- Ciphertext is bound to a non-exportable device Keystore key. -->
     <exclude domain="sharedpref" path="shared_instance_credentials.xml" />
+    <!-- Adoption's 1.x copy holds clear keys and phrases; it is for this device only. -->
+    <exclude domain="root" path=".ratspeak/backups" />
 </full-backup-content>

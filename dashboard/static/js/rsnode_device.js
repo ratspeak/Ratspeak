@@ -249,7 +249,7 @@
         }
         if (fetchedFor !== hash) {
             fetchedFor = hash;
-            RS.invoke('rsnode_update_state', { dest_hash: hash }).then(function(p) {
+            RS.invoke('rsnode_update_state', { destHash: hash }).then(function(p) {
                 if (p && !updates[hash]) { updates[hash] = p; render(); }
             }).catch(function() {});
         }
@@ -385,7 +385,7 @@
                 if (target.dataset.rsnodeSend) send(target.dataset.rsnodeSend);
                 else if (target.dataset.rsnodeAction === 'more') showAllCommands();
                 else if (target.dataset.rsnodeAction === 'cancel') {
-                    RS.invoke('rsnode_update_cancel', { dest_hash: hashOf() }).catch(function() {});
+                    RS.invoke('rsnode_update_cancel', { destHash: hashOf() }).catch(function() {});
                 }
             });
         });
@@ -439,7 +439,7 @@
         render: render,
         isDevice: isDevice,
         interceptFile: interceptFile,
-        // Pure helpers, exercised by scripts/dashboard/test_rsnode_device.js.
+        // Pure helpers, exercised by tests/dashboard/test_rsnode_device.js.
         _suggestions: suggestions,
         _completion: completion,
         _commands: COMMANDS,

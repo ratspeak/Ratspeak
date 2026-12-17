@@ -57,6 +57,14 @@ class RatspeakNotificationsTest {
         assertNotNull(notification.contentIntent)
     }
 
+    @Test fun aNewAlertSoundsAgainUnderTheSameId() {
+        val delivery = RecordingDelivery()
+        val alert = JSONObject(payload()).put("alert", true).toString()
+        assertEquals(RatspeakNotifications.SENT, RatspeakNotifications.deliver(context, alert, delivery))
+        assertEquals(1_234, delivery.notificationId)
+        assertEquals(0, delivery.posted!!.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+    }
+
     @Test fun deniedPermissionNeverPostsOrRequestsPermission() {
         val delivery = RecordingDelivery(allowed = false)
         assertEquals(RatspeakNotifications.PERMISSION_DENIED, RatspeakNotifications.deliver(context, payload(), delivery))

@@ -17,6 +17,8 @@ DEFAULT_MANIFEST = Path(__file__).with_name("android-jni-boundaries.json")
 PROGUARD_RULES = REPO_ROOT / "src-tauri/gen/android/app/proguard-rules.pro"
 KOTLIN_ROOT = REPO_ROOT / "src-tauri/gen/android/app/src/main/java/org/ratspeak/android"
 CUSTOM_CLASS_RE = re.compile(r'org\.ratspeak\.android\.Ratspeak[A-Za-z0-9_$]+')
+# Rust names a class dotted (a class loader) or slashed (JNI).
+RUST_REFERENCE_RE = re.compile(r'org[./]ratspeak[./]android[./](Ratspeak[A-Za-z0-9_$]+)')
 
 
 class BoundaryError(RuntimeError):
@@ -142,19 +144,32 @@ def load_manifest(path: Path) -> dict:
         normalized = [tuple(method) for method in methods]
         if any(len(method) != 2 for method in normalized) or len(set(normalized)) != len(normalized):
             raise BoundaryError(f"invalid or duplicate methods for Android JNI boundary class: {name}")
+        if "module" in entry and not isinstance(entry["module"], str):
+            raise BoundaryError(f"invalid module for Android JNI boundary class: {name}")
     return manifest
 
 
+def class_home(entry: dict) -> tuple[Path, Path]:
+    """The R8 rules and Kotlin root keeping a class: this app's, or a library module's consumer rules."""
+    module = entry.get("module")
+    if module is None:
+        return PROGUARD_RULES, KOTLIN_ROOT
+    module_root = (REPO_ROOT / module).resolve()
+    return module_root / "consumer-rules.pro", module_root / "src/main/java/org/ratspeak/android"
+
+
 def verify_source(manifest: dict) -> None:
-    rules = PROGUARD_RULES.read_text(encoding="utf-8")
     declared = {entry["name"] for entry in manifest["classes"]}
     failures: list[str] = []
 
-    for class_name in sorted(declared):
+    for entry in sorted(manifest["classes"], key=lambda item: item["name"]):
+        class_name = entry["name"]
+        rules_path, kotlin_root = class_home(entry)
+        rules = rules_path.read_text(encoding="utf-8") if rules_path.is_file() else ""
         keep = re.compile(rf"^-keep class {re.escape(class_name)} \{{ \*; \}}$", re.MULTILINE)
         if not keep.search(rules):
-            failures.append(f"missing exact R8 keep rule for {class_name}")
-        kotlin_file = KOTLIN_ROOT / f"{class_name.rsplit('.', 1)[-1]}.kt"
+            failures.append(f"missing exact R8 keep rule for {class_name} in {rules_path}")
+        kotlin_file = kotlin_root / f"{class_name.rsplit('.', 1)[-1]}.kt"
         if not kotlin_file.is_file():
             failures.append(f"missing Kotlin source for {class_name}: {kotlin_file}")
 
@@ -164,7 +179,8 @@ def verify_source(manifest: dict) -> None:
         if not source_path.is_file():
             failures.append(f"missing Rust boundary source: {source_path}")
             continue
-        referenced.update(CUSTOM_CLASS_RE.findall(source_path.read_text(encoding="utf-8")))
+        text = source_path.read_text(encoding="utf-8")
+        referenced.update(f"org.ratspeak.android.{name}" for name in RUST_REFERENCE_RE.findall(text))
     for class_name in sorted(referenced - declared):
         failures.append(f"Rust references unregistered Android JNI class {class_name}")
 
@@ -205,12 +221,11 @@ def verify_archive(manifest: dict, archive: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST,
-                        help="boundary contract JSON; defaults to android-jni-boundaries.json beside this script")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("source", help="verify manifest, Kotlin sources, Rust references, and R8 rules")
     archive_parser = subparsers.add_parser("archive", help="verify required classes and methods in an APK or AAB")
-    archive_parser.add_argument("artifact", type=Path, help="APK or AAB whose DEX method definitions are checked")
+    archive_parser.add_argument("artifact", type=Path)
     args = parser.parse_args()
 
     try:

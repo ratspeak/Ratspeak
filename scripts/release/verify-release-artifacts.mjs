@@ -29,14 +29,19 @@ if (releaseTag !== expectedTag) {
   fail(`release tag ${releaseTag} does not match dependency-set display version ${expectedTag}`);
 }
 
+// Ratspeak builds on Ratspeak Core's crates, so its dependency set names Core.
+if (!dependencySet.components.some((component) => component.id === "ratspeak-core")) {
+  fail("dependency set has no ratspeak-core component");
+}
+
 const platformFiles = new Map([
   [
     "linux",
     [
       `Ratspeak-${releaseTag}-linux-amd64.deb`,
       `Ratspeak-${releaseTag}-linux-arm64.deb`,
-      `Ratspeak-${releaseTag}-linux-x86_64.AppImage`,
       `Ratspeak-${releaseTag}-linux-x86_64.rpm`,
+      `Ratspeak-${releaseTag}-linux-x86_64.AppImage`,
       `Ratspeak-${releaseTag}-linux-amd64-source-bom.json`,
       `Ratspeak-${releaseTag}-linux-arm64-source-bom.json`,
     ],
@@ -44,7 +49,6 @@ const platformFiles = new Map([
   [
     "windows",
     [
-      `Ratspeak-${releaseTag}-windows-x64.msi`,
       `Ratspeak-${releaseTag}-windows-x64-setup.exe`,
       `Ratspeak-${releaseTag}-windows-source-bom.json`,
     ],
@@ -67,6 +71,11 @@ const platformFiles = new Map([
     ],
   ],
 ]);
+
+// The promoted release adds one source archive and its pin file; qualification has neither.
+const sourceArchive = `Ratspeak-${releaseTag}-source.tar.gz`;
+const sourcePins = `Ratspeak-${releaseTag}-dependency-set.json`;
+if (!qualification) platformFiles.set("source", [sourceArchive, sourcePins]);
 
 const expectedFiles = new Set();
 for (const [platform, files] of platformFiles) {
@@ -92,10 +101,10 @@ const expectedProductCommit = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();
 const expectedDependencySetHash = createHash("sha256").update(dependencySetBytes).digest("hex");
-const expectedLockfiles = new Map([
-  ["Cargo.lock", sha256(join(repoRoot, "Cargo.lock"))],
-  ["src-tauri/Cargo.lock", sha256(join(repoRoot, "src-tauri/Cargo.lock"))],
-]);
+const expectedLockfiles = new Map(
+  ["src-tauri/Cargo.lock", "crates/ratspeak-messenger/Cargo.lock", "android/alerts/Cargo.lock"]
+    .map((name) => [name, sha256(join(repoRoot, name))]),
+);
 
 for (const [platform, expectedPlatformFiles] of platformFiles) {
   const checksumName = `checksums-${platform}.txt`;
@@ -118,6 +127,10 @@ for (const [platform, expectedPlatformFiles] of platformFiles) {
     const actualHash = sha256(join(artifactDirectory, name));
     if (actualHash !== expectedHash) fail(`${name}: SHA-256 mismatch`);
   }
+}
+
+if (!qualification && !readFileSync(join(artifactDirectory, sourcePins)).equals(dependencySetBytes)) {
+  fail(`${sourcePins}: not the release's dependency set`);
 }
 
 const canonicalComponents = new Map(
@@ -156,7 +169,7 @@ for (const bomName of bomFiles) {
   for (const [id, canonical] of canonicalComponents) {
     const component = components.get(id);
     if (!component) fail(`${bomName}: missing ${id}`);
-    for (const field of ["name", "repository", "commit", "version", "integrationTag"]) {
+    for (const field of ["name", "repository", "commit", "version"]) {
       if (component[field] !== canonical[field]) {
         fail(`${bomName}: ${id} ${field} drift`);
       }

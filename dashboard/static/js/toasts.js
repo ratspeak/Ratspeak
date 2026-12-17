@@ -26,7 +26,19 @@ function toastDeveloperDetailsEnabled() {
 }
 
 function toastErrorCopy(error, fallback) {
+    // The offline host's refusal: what it needs is Ratspeak Core.
+    if (error && error.code === 'core_off') return 'Turn on Ratspeak Core for this.';
     var base = String(fallback || 'Action failed');
+    // Errors an update would fix say which app to update.
+    var updates = {
+        app: 'Update Ratspeak to use this.',
+        network: 'Update Ratspeak Core to use this.',
+        both: 'Update Ratspeak and Ratspeak Core to use this.'
+    };
+    var update = error && Object.prototype.hasOwnProperty.call(updates, error.update)
+        ? updates[error.update]
+        : '';
+    if (update) return base + '. ' + update;
     var detail = error && error.message
         ? String(error.message)
         : (typeof error === 'string' ? error : '');
@@ -155,11 +167,6 @@ function showToast(message, colorClass, duration, onClick, actionLabel) {
 
 function showCopyConfirmationToast(noun) {
     showToast(noun + ' copied', 'toast-success', 1500);
-}
-
-// Matches RS.copySecret: a copied key or phrase leaves the clipboard after a minute.
-function showSecretCopiedToast(noun) {
-    showToast(noun + ' copied. It clears from the clipboard in a minute.', 'toast-success', 3000);
 }
 
 function showRateLimitedToast() {

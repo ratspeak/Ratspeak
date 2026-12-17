@@ -7,16 +7,8 @@ src-tauri/target/
 /checksums-*.txt
 /dashboard/static/style.css
 
-# Local developer helpers
-/dev.sh
-/dev.ps1
-/run-dev.ps1
-/start.sh
-/stop.sh
-
-# Maintainer-only scripts are local by default. CI still needs release helpers.
+# Scripts outside these folders are not tracked.
 /scripts/*
-!/scripts/dashboard/
 !/scripts/ci/
 !/scripts/ci/check-workflow-dependency-pins.sh
 !/scripts/release/
@@ -41,8 +33,6 @@ src-tauri/target/
 *.keystore
 src-tauri/gen/android/keystore.properties
 src-tauri/gen/android/upload-keystore.jks
-scripts/windows/*.cer
-scripts/windows/*.pfx
 
 # OS
 .DS_Store

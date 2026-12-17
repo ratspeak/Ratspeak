@@ -19,6 +19,11 @@ on:
         description: "Require Developer ID signing and Apple notarization."
         required: true
         type: boolean
+      macos_arches:
+        description: "arm64, or all for arm64 and x86_64."
+        required: false
+        default: all
+        type: string
       recovery_run_id:
         description: "Prior orchestrator run containing bounded-wait recovery state."
         required: false
@@ -55,6 +60,14 @@ on:
         required: true
         default: false
         type: boolean
+      macos_arches:
+        description: "arm64, or all for arm64 and x86_64."
+        required: true
+        default: all
+        type: choice
+        options:
+          - arm64
+          - all
       recovery_run_id:
         description: "Resume notarization from this prior workflow run without rebuilding."
         required: false
@@ -125,6 +138,14 @@ jobs:
           path: lrgp-rs
           fetch-depth: 0
 
+      - name: Checkout Ratspeak Core
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ steps.source.outputs.ratspeak_core_ref }}
+          path: ratspeak-core
+          fetch-depth: 0
+
       - name: Verify reviewed source set
         shell: bash
         working-directory: Ratspeak
@@ -136,9 +157,7 @@ jobs:
         working-directory: Ratspeak
         env:
           RELEASE_REF: ${{ inputs.release_tag }}
-        run: |
-          node scripts/release/source-integrity.mjs verify-tags
-          node scripts/release/source-integrity.mjs verify-release-ref "$RELEASE_REF"
+        run: node scripts/release/source-integrity.mjs verify-release-ref "$RELEASE_REF"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
@@ -152,7 +171,7 @@ jobs:
           cache-bin: true
           key: tauri-${{ steps.source.outputs.tauri_cli }}
           workspaces: |
-            Ratspeak
+            Ratspeak/crates/ratspeak-messenger
             Ratspeak/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -169,10 +188,13 @@ jobs:
         working-directory: Ratspeak
         run: bash scripts/release/assert-apple-toolchain.sh
 
+      - name: Keep tests off any real Ratspeak profile
+        shell: bash
+        run: echo "RATSPEAK_DATA_DIR=$RUNNER_TEMP/ratspeak-test-profile" >> "$GITHUB_ENV"
+
       - name: Build CSS
         shell: bash
-        working-directory: Ratspeak
-        run: bash dashboard/build-css.sh
+        run: bash Ratspeak/dashboard/build-css.sh
 
       - name: Check Tauri desktop shell
         shell: bash
@@ -210,55 +232,47 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path"
           security find-identity -v -p codesigning "$keychain_path"
 
+      - name: Select macOS architectures
+        shell: bash
+        env:
+          MACOS_ARCHES: ${{ inputs.macos_arches || 'all' }}
+        run: |
+          case "$MACOS_ARCHES" in
+            arm64) echo "RATSPEAK_MACOS_ARCHES=arm64" >> "$GITHUB_ENV" ;;
+            all) echo "RATSPEAK_MACOS_ARCHES=arm64 x86_64" >> "$GITHUB_ENV" ;;
+            *)
+              echo "macos_arches must be arm64 or all, found $MACOS_ARCHES" >&2
+              exit 1
+              ;;
+          esac
+
       - name: Build macOS DMGs
         shell: bash
-        working-directory: Ratspeak/src-tauri
+        working-directory: Ratspeak
         env:
           MACOS_NOTARIZE: ${{ inputs.notarize }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          # Tauri checks this for the literal string "true"; any other value
-          # keeps --skip-jenkins enabled, which skips the Finder .DS_Store layout.
-          TAURI_BUNDLER_DMG_IGNORE_CI: "true"
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          MACOS_ARCHES: ${{ inputs.macos_arches || 'all' }}
         run: |
           set -euo pipefail
-
-          unset TAURI_CONFIG
-          unset TAURI_DEV_HOST
-
-          rm -rf target/aarch64-apple-darwin/release/bundle
-          rm -rf target/x86_64-apple-darwin/release/bundle
-
+          # The DMG is notarized once, as a whole, below; Apple credentials
+          # never reach Tauri's own notarization of the app.
+          unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
           if [ "$MACOS_NOTARIZE" = "true" ]; then
-            for name in APPLE_SIGNING_IDENTITY; do
-              if [ -z "${!name:-}" ]; then
-                echo "Missing required macOS signing value: $name" >&2
-                exit 1
-              fi
-            done
-            # Produce the final signed outer DMGs first. Apple credentials are
-            # deliberately absent so Tauri cannot enter its opaque app-level
-            # `notarytool submit --wait` path.
-            unset APPLE_ID
-            unset APPLE_PASSWORD
-            unset APPLE_TEAM_ID
-            unset APPLE_API_KEY
-            unset APPLE_API_ISSUER
-            unset APPLE_API_KEY_PATH
-            cargo tauri build --target aarch64-apple-darwin --bundles dmg -- --locked
-            cargo tauri build --target x86_64-apple-darwin --bundles dmg -- --locked
+            if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+              echo "Missing required macOS signing value: APPLE_SIGNING_IDENTITY" >&2
+              exit 1
+            fi
           else
             echo "Building ad-hoc signed release-profile macOS DMGs. Gatekeeper will warn until Developer ID notarization is enabled."
             unset APPLE_SIGNING_IDENTITY
-            unset APPLE_ID
-            unset APPLE_PASSWORD
-            unset APPLE_TEAM_ID
-            unset APPLE_API_KEY
-            unset APPLE_API_ISSUER
-            unset APPLE_API_KEY_PATH
-            ad_hoc_signing_config='{"bundle":{"macOS":{"signingIdentity":"-","entitlements":"Entitlements.plist"}}}'
-            cargo tauri build --target aarch64-apple-darwin --bundles dmg --config "$ad_hoc_signing_config" -- --locked
-            cargo tauri build --target x86_64-apple-darwin --bundles dmg --config "$ad_hoc_signing_config" -- --locked
           fi
+          rm -rf dist/macos
+          bash scripts/release/build-macos-dmg.sh \
+            --arch "$MACOS_ARCHES" \
+            --version "$RELEASE_VERSION" \
+            --out dist/macos
 
       - name: Stage macOS release artifacts
         shell: bash
@@ -277,31 +291,11 @@ jobs:
           esac
 
           out_dir="dist/macos"
-          rm -rf "$out_dir"
-          mkdir -p "$out_dir"
-
-          stage_dmg() {
-            local target="$1"
-            local name="$2"
-            local expected_arch="$3"
-            local dmg_candidates=()
-            local dmg
-            while IFS= read -r -d '' candidate; do
-              dmg_candidates+=("$candidate")
-            done < <(find "src-tauri/target/$target/release/bundle/dmg" -maxdepth 1 -name '*.dmg' -type f -print0)
-            if [ "${#dmg_candidates[@]}" -ne 1 ]; then
-              echo "Expected exactly one DMG for $target, found ${#dmg_candidates[@]}" >&2
-              printf '%s\n' "${dmg_candidates[@]}" >&2
-              exit 1
-            fi
-            dmg="${dmg_candidates[0]}"
-            cp "$dmg" "$out_dir/$name"
-            hdiutil verify "$out_dir/$name"
-            bash scripts/release/verify-macos-dmg.sh "$out_dir/$name" "$expected_arch"
-          }
-
-          stage_dmg aarch64-apple-darwin "Ratspeak-${release_version}-macos-arm64.dmg" arm64
-          stage_dmg x86_64-apple-darwin "Ratspeak-${release_version}-macos-x64.dmg" x86_64
+          for arch in $RATSPEAK_MACOS_ARCHES; do
+            label="$arch"
+            [ "$arch" = x86_64 ] && label=x64
+            test -f "$out_dir/Ratspeak-${release_version}-macos-${label}.dmg"
+          done
 
           source_args=(bom --output "$out_dir/Ratspeak-${release_version}-macos-source-bom.json")
           if [[ "$QUALIFY_RELEASE_REF" == "true" ]]; then
@@ -320,11 +314,14 @@ jobs:
           NOTARY_WAIT_TIMEOUT: 30m
           RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          bash scripts/release/notarize-macos-dmgs.sh \
-            submit \
-            dist/macos-notarization \
-            "dist/macos/Ratspeak-${RELEASE_VERSION}-macos-arm64.dmg" \
-            "dist/macos/Ratspeak-${RELEASE_VERSION}-macos-x64.dmg"
+          set -euo pipefail
+          dmgs=()
+          for arch in $RATSPEAK_MACOS_ARCHES; do
+            label="$arch"
+            [ "$arch" = x86_64 ] && label=x64
+            dmgs+=("dist/macos/Ratspeak-${RELEASE_VERSION}-macos-${label}.dmg")
+          done
+          bash scripts/release/notarize-macos-dmgs.sh submit dist/macos-notarization "${dmgs[@]}"
 
       - name: Preserve bounded-wait notarization recovery state
         if: ${{ failure() && inputs.notarize }}
@@ -343,7 +340,24 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
           NOTARIZED: ${{ inputs.notarize }}
-        run: bash scripts/release/finalize-macos-dmgs.sh "$RELEASE_VERSION" "$NOTARIZED"
+        run: bash scripts/release/finalize-macos-dmgs.sh "$RELEASE_VERSION" "$NOTARIZED" "$RATSPEAK_MACOS_ARCHES"
+
+      - name: Install the app from the DMG
+        shell: bash
+        working-directory: Ratspeak
+        env:
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          mount="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "dist/macos/Ratspeak-${RELEASE_VERSION}-macos-arm64.dmg"
+          trap 'hdiutil detach -force "$mount" >/dev/null 2>&1 || true' EXIT
+          # Install as a user does, by copying the app out of the DMG.
+          applications="$RUNNER_TEMP/Applications"
+          mkdir -p "$applications"
+          ditto "$mount/Ratspeak.app" "$applications/Ratspeak.app"
+          codesign --verify --deep --strict "$applications/Ratspeak.app"
+          test ! -e "$mount/Ratspeak Core.app"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -398,20 +412,26 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           NOTARY_WAIT_TIMEOUT: 30m
-          RELEASE_VERSION: ${{ inputs.release_tag }}
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          MACOS_ARCHES: ${{ inputs.macos_arches || 'all' }}
         run: |
-          bash scripts/release/notarize-macos-dmgs.sh \
-            resume \
-            dist/macos-notarization \
-            "dist/macos/Ratspeak-${RELEASE_VERSION}-macos-arm64.dmg" \
-            "dist/macos/Ratspeak-${RELEASE_VERSION}-macos-x64.dmg"
+          set -euo pipefail
+          dmgs=("dist/macos/Ratspeak-${RELEASE_VERSION}-macos-arm64.dmg")
+          if [ "$MACOS_ARCHES" = all ]; then
+            dmgs+=("dist/macos/Ratspeak-${RELEASE_VERSION}-macos-x64.dmg")
+          fi
+          bash scripts/release/notarize-macos-dmgs.sh resume dist/macos-notarization "${dmgs[@]}"
 
       - name: Verify final macOS artifacts and write checksums
         shell: bash
         working-directory: Ratspeak
         env:
-          RELEASE_VERSION: ${{ inputs.release_tag }}
-        run: bash scripts/release/finalize-macos-dmgs.sh "$RELEASE_VERSION" true
+          RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
+          MACOS_ARCHES: ${{ inputs.macos_arches || 'all' }}
+        run: |
+          arches="arm64"
+          [ "$MACOS_ARCHES" = all ] && arches="arm64 x86_64"
+          bash scripts/release/finalize-macos-dmgs.sh "$RELEASE_VERSION" true "$arches"
 
       - name: Upload final macOS artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

@@ -8,5 +8,17 @@
         ]
       }
     }
+  },
+  "bundle": {
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/installer-hooks.nsh",
+        "customLanguageFiles": { "English": "windows/English.nsh" },
+        "headerImage": "resources/windows/nsis-header.bmp",
+        "sidebarImage": "resources/windows/nsis-sidebar.bmp",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    }
   }
 }

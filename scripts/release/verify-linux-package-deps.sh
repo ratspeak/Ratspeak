@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Tauri declares WebKitGTK, GTK, and the tray library it loads at runtime; every
-# other library the binary links must be declared once in tauri.conf.json.
+# other library a packaged binary links must be declared once in tauri.conf.json.
 if [[ "$#" -lt 1 ]]; then
   echo "usage: $0 <package.deb|package.rpm>..." >&2
   exit 2
@@ -17,6 +17,7 @@ declare -A deb_package=(
   [libasound.so.2]="libasound2t64 | libasound2"
   [libpcsclite.so.1]="libpcsclite1"
   [libudev.so.1]="libudev1"
+  [libdbus-1.so.3]="libdbus-1-3"
 )
 deb_runtime=("libayatana-appindicator3-1")
 rpm_runtime=("libayatana-appindicator3.so.1()(64bit)")
@@ -31,6 +32,7 @@ for package in "$@"; do
     *.deb)
       dpkg-deb --extract "$package" "$root"
       mapfile -t declared < <(dpkg-deb --field "$package" Depends | sed 's/, /\n/g')
+      kinds=("${declared[@]}")
       required=("${deb_runtime[@]}")
       ;;
     *.rpm)
@@ -38,6 +40,8 @@ for package in "$@"; do
       # Some rpm2cpio builds exit 1 after a complete stream; cpio still fails on a short one.
       (cd "$root" && { rpm2cpio "$source" || true; } | cpio --quiet -idm)
       mapfile -t declared < <(rpm -qpR "$package")
+      # Each scriptlet requires its interpreter; only repeats of one kind are duplicates.
+      mapfile -t kinds < <(rpm -qp --qf '[%{REQUIREFLAGS:deptype} %{REQUIRENAME}\n]' "$package")
       required=("${rpm_runtime[@]}")
       ;;
     *)
@@ -46,31 +50,34 @@ for package in "$@"; do
       ;;
   esac
 
-  duplicates="$(printf '%s\n' "${declared[@]}" | sort | uniq -d)"
+  duplicates="$(printf '%s\n' "${kinds[@]}" | sort | uniq -d)"
   if [[ -n "$duplicates" ]]; then
     echo "$package declares duplicate dependencies:" >&2
     printf '%s\n' "$duplicates" >&2
     exit 1
   fi
 
-  binary="$root/usr/bin/ratspeak"
-  if [[ ! -x "$binary" ]]; then
-    echo "$package has no /usr/bin/ratspeak" >&2
+  # Ratspeak ships /usr/bin/ratspeak; Ratspeak Core its app, ratspeakd and ratspeakctl.
+  mapfile -t binaries < <(find "$root/usr/bin" -maxdepth 1 -type f -perm -0100 2>/dev/null | sort)
+  if [[ "${#binaries[@]}" -eq 0 ]]; then
+    echo "$package has no executable in /usr/bin" >&2
     exit 1
   fi
-  while read -r soname; do
-    [[ "$soname" =~ $covered ]] && continue
-    case "$package" in
-      *.deb)
-        if [[ -z "${deb_package[$soname]:-}" ]]; then
-          echo "ratspeak links $soname, which has no Debian package mapping here" >&2
-          exit 1
-        fi
-        required+=("${deb_package[$soname]}")
-        ;;
-      *.rpm) required+=("$soname()(64bit)") ;;
-    esac
-  done < <(readelf -d "$binary" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+  for binary in "${binaries[@]}"; do
+    while read -r soname; do
+      [[ "$soname" =~ $covered ]] && continue
+      case "$package" in
+        *.deb)
+          if [[ -z "${deb_package[$soname]:-}" ]]; then
+            echo "$(basename "$binary") links $soname, which has no Debian package mapping here" >&2
+            exit 1
+          fi
+          required+=("${deb_package[$soname]}")
+          ;;
+        *.rpm) required+=("$soname()(64bit)") ;;
+      esac
+    done < <(readelf -d "$binary" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+  done
 
   for requirement in "${required[@]}"; do
     if ! printf '%s\n' "${declared[@]}" | grep -Fxq -- "$requirement"; then

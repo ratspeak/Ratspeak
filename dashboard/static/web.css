@@ -1,0 +1,33 @@
+/* Packaged web bundle only; the shared native stylesheet stays unchanged. */
+.rs-web .rs-web-unavailable { display: none !important; }
+#rs-web-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 42px;
+    padding: 7px max(14px, var(--sar)) 7px max(14px, var(--sal));
+    padding-top: max(7px, var(--sat));
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-shell, #e5e9f0);
+    color: var(--text-primary, #2e3440);
+    font-size: .8rem;
+    position: relative;
+    z-index: 10001;
+}
+#rs-web-bar.rs-web-bar-insecure { background: #e5c996; color: #29251e; }
+.rs-web-connection { flex: 1; }
+.rs-web-status { font-size: .72rem; white-space: nowrap; }
+#rs-web-bar button { flex: none; white-space: nowrap; }
+.rs-web .app-layout {
+    height: calc(var(--app-height, var(--web-viewport-height, 100dvh)) - var(--web-bar-height, 42px) - var(--web-header-height, 0px)) !important;
+    min-height: 0;
+}
+.rs-web #host-gate {
+    top: var(--web-bar-height, 42px);
+    height: calc(100% - var(--web-bar-height, 42px));
+}
+@media (max-width: 520px) {
+    #rs-web-bar { gap: 8px; flex-wrap: wrap; }
+    .rs-web-bar-insecure .rs-web-connection { flex-basis: 100%; }
+    .rs-web-status { flex: 1; }
+}

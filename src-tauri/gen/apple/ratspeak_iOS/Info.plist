@@ -15,7 +15,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.1</string>
+	<string>2.0.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -25,27 +25,30 @@
 			<array>
 				<string>ratspeak</string>
 				<string>lxm</string>
+				<string>ratspeak-2</string>
 			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>1000076</string>
+	<string>2000101</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>ratspeak-core</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Ratspeak uses Bluetooth to connect to hardware nodes and other Bluetooth peers when enabled.</string>
-	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Ratspeak uses Bluetooth to connect to hardware nodes and other Bluetooth peers when enabled.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Ratspeak uses your camera to scan QR codes and to take photos or videos to send in a message.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Required when you enable a TCP, Local, or Bluetooth Peer interface in Network settings so Ratspeak can reach other nodes on your local network.</string>
+	<string>Ratspeak reaches servers on your local network when you add one.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Ratspeak uses your microphone for voice calls, voice messages, and videos you choose to record.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Ratspeak saves received images to your photo library when you choose Save to Photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Ratspeak accesses your photo library so you can attach existing photos or videos to a message.</string>
+	<key>RatspeakAppGroup</key>
+	<string>$(RATSPEAK_APP_GROUP)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -54,8 +57,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
-		<string>bluetooth-central</string>
-		<string>bluetooth-peripheral</string>
+		<string>voip</string>
 	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>

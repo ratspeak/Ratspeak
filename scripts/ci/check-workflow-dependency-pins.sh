@@ -5,8 +5,6 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 canonical="$repo_root/.github/workflows/ci.yml"
-manual_build="$repo_root/.github/workflows/build-desktop.yml"
-integration_verifier="$repo_root/.github/workflows/verify-integration-tags.yml"
 release_workflows=(
   "$repo_root/.github/workflows/release-android.yml"
   "$repo_root/.github/workflows/release-desktop.yml"
@@ -15,8 +13,12 @@ release_workflows=(
   "$repo_root/.github/workflows/release-windows.yml"
 )
 
-if [[ ! -f "$canonical" || ! -f "$manual_build" || ! -f "$integration_verifier" ]]; then
-  echo "error: expected CI, desktop build, and integration-tag verification workflows below $repo_root/.github/workflows" >&2
+if [[ ! -f "$canonical" ]]; then
+  echo "error: expected ci.yml below $repo_root/.github/workflows" >&2
+  exit 1
+fi
+if [[ -e "$repo_root/.github/workflows/verify-integration-tags.yml" ]]; then
+  echo "error: sibling integration tags are retired; remove verify-integration-tags.yml" >&2
   exit 1
 fi
 
@@ -26,8 +28,9 @@ pin_keys=(
   RATSPEAK_RSLXMF_REF
   RATSPEAK_RSLXST_REF
   RATSPEAK_LRGP_REF
+  RATSPEAK_CORE_REF
 )
-output_keys=(rsreticulum_ref rslxmf_ref rslxst_ref lrgp_ref)
+output_keys=(rsreticulum_ref rslxmf_ref rslxst_ref lrgp_ref ratspeak_core_ref)
 
 pin_from_workflow() {
   local workflow="$1"
@@ -50,12 +53,20 @@ if ! grep -q "node-version: $expected_node" "$canonical"; then
   echo "error: ci.yml must use reviewed Node $expected_node" >&2
   status=1
 fi
+# Every setup-node in every workflow, qualification and publishing included.
+for workflow in "$repo_root"/.github/workflows/*.yml; do
+  while IFS= read -r found; do
+    if [[ "$found" != "$expected_node" ]]; then
+      echo "error: $(basename "$workflow") uses Node $found, not reviewed $expected_node" >&2
+      status=1
+    fi
+  done < <(awk '$1 == "node-version:" { gsub(/["\047]/, "", $2); print $2 }' "$workflow")
+done
 
 for index in "${!pin_keys[@]}"; do
   key="${pin_keys[$index]}"
   expected="$(reviewed_pin "${output_keys[$index]}")"
   ci_pin="$(pin_from_workflow "$canonical" "$key")"
-  build_pin="$(pin_from_workflow "$manual_build" "$key")"
 
   if [[ ! "$expected" =~ ^[0-9a-f]{40}$ ]]; then
     echo "error: dependency set has invalid ${output_keys[$index]} (found: ${expected:-missing})" >&2
@@ -63,10 +74,6 @@ for index in "${!pin_keys[@]}"; do
   fi
   if [[ "$ci_pin" != "$expected" ]]; then
     echo "error: $key in ci.yml must equal reviewed commit $expected (found: ${ci_pin:-missing})" >&2
-    status=1
-  fi
-  if [[ "$build_pin" != "$expected" ]]; then
-    echo "error: $key in build-desktop.yml must equal reviewed commit $expected (found: ${build_pin:-missing})" >&2
     status=1
   fi
 done
@@ -88,11 +95,11 @@ for workflow in "${release_workflows[@]}"; do
     echo "error: $(basename "$workflow") does not verify checked-out component commits" >&2
     status=1
   fi
+  if grep -q 'verify-tags\|integration_tag' "$workflow"; then
+    echo "error: $(basename "$workflow") still checks retired sibling integration tags" >&2
+    status=1
+  fi
   if [[ "$(basename "$workflow")" != "release-ios.yml" ]]; then
-    if ! grep -q 'source-integrity.mjs verify-tags' "$workflow"; then
-      echo "error: $(basename "$workflow") does not verify coordinated integration tags" >&2
-      status=1
-    fi
     if ! grep -q 'source-integrity.mjs verify-release-ref' "$workflow"; then
       echo "error: $(basename "$workflow") does not verify the exact annotated publishing ref" >&2
       status=1
@@ -108,31 +115,6 @@ for workflow in "${release_workflows[@]}"; do
       status=1
     fi
   done
-done
-
-for required in \
-  'permissions:' \
-  'actions: read' \
-  'contents: read' \
-  'source-integrity.mjs github-outputs' \
-  'source-integrity.mjs verify-release-source' \
-  'source-integrity.mjs verify-tags' \
-  'actions/workflows/qualify-release.yml' \
-  'WORKFLOW_SHA: ${{ github.sha }}'; do
-  if ! grep -Fq "$required" "$integration_verifier"; then
-    echo "error: verify-integration-tags.yml is missing required contract: $required" >&2
-    status=1
-  fi
-done
-if grep -q 'contents: write' "$integration_verifier"; then
-  echo "error: verify-integration-tags.yml must remain read-only" >&2
-  status=1
-fi
-for output_key in "${output_keys[@]}"; do
-  if ! grep -q "steps.source-set.outputs.$output_key" "$integration_verifier"; then
-    echo "error: verify-integration-tags.yml does not consume $output_key" >&2
-    status=1
-  fi
 done
 
 if [[ "$status" -ne 0 ]]; then

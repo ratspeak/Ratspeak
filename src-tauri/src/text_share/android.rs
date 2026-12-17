@@ -2,11 +2,17 @@ use super::{
     model::{self, Inbox},
     TextShareEdit,
 };
+use base64::Engine as _;
 use jni::objects::{JClass, JString, JValue};
-use ratspeak_tauri::{helpers::active_identity_snapshot, state::AppState};
+use ratspeak_messenger::api::messaging::{
+    AppendAttachmentStage, AppendAttachmentStageArgs, BeginAttachmentStage,
+    BeginAttachmentStageArgs, CancelAttachmentStage,
+};
+use ratspeak_shell::Shell;
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use tauri::Emitter;
+use tauri::Manager;
 
 const CLASS: &str = "org/ratspeak/android/RatspeakTextShares";
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -14,6 +20,22 @@ static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 
 pub(super) fn install(app: &tauri::AppHandle) {
     let _ = APP.set(app.clone());
+    // The host cannot open this store; it says when drafts must go.
+    ratspeak_shell::observe(app, |_, event| {
+        if event.name != <ratspeak_messenger::api::events::SharedDraftsForgotten as ratspeak_messenger::api::Event>::NAME {
+            return;
+        }
+        let identity = event
+            .payload
+            .get("identity")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        tauri::async_runtime::spawn_blocking(move || {
+            if forget(identity.as_deref()).is_err() {
+                tracing::warn!("shared drafts could not be forgotten");
+            }
+        });
+    });
 }
 pub(super) fn notify() {
     if let Some(app) = APP.get() {
@@ -22,7 +44,7 @@ pub(super) fn notify() {
 }
 
 fn read() -> Result<Inbox, String> {
-    let raw = crate::mobile_native::with_android_class(CLASS, |env, class| {
+    let raw = crate::android_native::with_android_class(CLASS, |env, class| {
         let value = env
             .call_static_method(class, "read", "()Ljava/lang/String;", &[])?
             .l()?;
@@ -34,7 +56,7 @@ fn read() -> Result<Inbox, String> {
 }
 
 fn write(raw: &str) -> Result<(), String> {
-    crate::mobile_native::with_android_class(CLASS, |env, class| {
+    crate::android_native::with_android_class(CLASS, |env, class| {
         let raw = env.new_string(raw)?;
         env.call_static_method(
             class,
@@ -71,7 +93,7 @@ fn prune_images(inbox: &Inbox) -> Result<(), String> {
         .map(|i| &i.id)
         .collect();
     let ids = serde_json::to_string(&ids).map_err(|_| "Shared photo cleanup failed.")?;
-    crate::mobile_native::with_android_class(CLASS, |env, class| {
+    crate::android_native::with_android_class(CLASS, |env, class| {
         let ids = env.new_string(ids)?;
         env.call_static_method(
             class,
@@ -84,96 +106,141 @@ fn prune_images(inbox: &Inbox) -> Result<(), String> {
     .ok_or_else(|| "Shared photo cleanup failed. Check device storage and retry.".into())
 }
 
-fn stage_image(
-    state: &Arc<AppState>,
+/// The photo goes to the host's staging in its chunks; a switch since the
+/// draft opened makes the host refuse the calls (each names its session).
+async fn stage_image(
+    app: &tauri::AppHandle,
     identity: &str,
     args: &TextShareEdit,
 ) -> Result<Value, String> {
-    let _serial = SERIAL
-        .lock()
-        .map_err(|_| "Shared drafts storage is busy.")?;
-    let inbox = read()?;
-    let item = inbox
-        .items
-        .iter()
-        .find(|i| {
-            i.id == args.id
-                && i.revision == args.revision
-                && i.identity.as_deref() == Some(identity)
-                && i.recipient.is_some()
+    let (item, image) = {
+        let _serial = SERIAL
+            .lock()
+            .map_err(|_| "Shared drafts storage is busy.")?;
+        let inbox = read()?;
+        let item = inbox
+            .items
+            .iter()
+            .find(|i| {
+                i.id == args.id
+                    && i.revision == args.revision
+                    && i.identity.as_deref() == Some(identity)
+                    && i.recipient.is_some()
+            })
+            .cloned()
+            .ok_or("This shared draft changed. Open it again.")?;
+        let image = item.image.clone().ok_or("This shared item has no photo.")?;
+        (item, image)
+    };
+    let shell = app.state::<Shell>();
+    let stage = shell
+        .link
+        .invoke(&BeginAttachmentStage {
+            args: BeginAttachmentStageArgs {
+                file_name: image.name.clone(),
+                mime: image.mime.clone(),
+                declared_size: image.size,
+                dest_hash: None,
+                is_image: true,
+                prepared: false,
+            },
         })
-        .ok_or("This shared draft changed. Open it again.")?;
-    let image = item
-        .image
-        .as_ref()
-        .ok_or("This shared item has no photo.")?;
-    let token = state
-        .begin_attachment_staging(image.name.clone(), image.mime.clone(), image.size, true)
+        .await
         .map_err(|_| "Could not prepare this photo. Finish any other attachment and retry.")?;
-    let result = (|| {
+    let token = stage.token.clone();
+    let result: Result<(), &str> = async {
         let mut offset = 0;
         for index in 0..image.size.div_ceil(model::IMAGE_CHUNK_BYTES) {
-            let mut bytes = crate::mobile_native::with_android_class(CLASS, |env, class| {
-                let id = env.new_string(&item.id)?;
-                let value = env
-                    .call_static_method(
-                        class,
-                        "readImageChunk",
-                        "(Ljava/lang/String;IJ)[B",
-                        &[
-                            JValue::Object(id.into()),
-                            JValue::Int(index as i32),
-                            JValue::Long(image.size as i64),
-                        ],
-                    )?
-                    .l()?;
-                let result = env.convert_byte_array(value.into_inner());
-                env.delete_local_ref(value)?;
-                result
+            let (id, size) = (item.id.clone(), image.size);
+            let mut bytes = tokio::task::spawn_blocking(move || {
+                crate::android_native::with_android_class(CLASS, |env, class| {
+                    let id = env.new_string(&id)?;
+                    let value = env
+                        .call_static_method(
+                            class,
+                            "readImageChunk",
+                            "(Ljava/lang/String;IJ)[B",
+                            &[
+                                JValue::Object(id.into()),
+                                JValue::Int(index as i32),
+                                JValue::Long(size as i64),
+                            ],
+                        )?
+                        .l()?;
+                    let result = env.convert_byte_array(value.into_inner());
+                    env.delete_local_ref(value)?;
+                    result
+                })
             })
+            .await
+            .ok()
+            .flatten()
             .ok_or("The saved photo could not be read. Discard it and share it again.")?;
             if bytes.len() != model::IMAGE_CHUNK_BYTES.min(image.size - offset) {
                 bytes.fill(0);
                 return Err("The saved photo is incomplete. Share it again.");
             }
-            let appended = state.append_attachment_staging(&token, offset, &bytes);
-            offset += bytes.len();
+            for part in bytes.chunks(stage.chunk_bytes.max(1)) {
+                let data_base64 = base64::engine::general_purpose::STANDARD.encode(part);
+                let appended = shell
+                    .link
+                    .invoke(&AppendAttachmentStage {
+                        args: AppendAttachmentStageArgs {
+                            token: token.clone(),
+                            offset,
+                            data_base64,
+                        },
+                    })
+                    .await;
+                offset += part.len();
+                if appended.is_err() {
+                    bytes.fill(0);
+                    return Err("Could not stage the shared photo.");
+                }
+            }
             bytes.fill(0);
-            appended.map_err(|_| "Could not stage the shared photo.")?;
         }
-        Ok(
-            json!({"item": item, "stage": {"token": token, "name": image.name, "mime": image.mime, "size": image.size}}),
-        )
-    })();
-    if result.is_err() {
-        state.cancel_attachment_staging(&token);
+        Ok(())
     }
-    result.map_err(String::from)
+    .await;
+    if let Err(error) = result {
+        let _ = shell.link.invoke(&CancelAttachmentStage { token }).await;
+        return Err(error.into());
+    }
+    Ok(
+        json!({"item": item, "stage": {"token": token, "name": image.name, "mime": image.mime, "size": image.size}}),
+    )
 }
 
-fn identity(state: &AppState) -> Result<String, String> {
-    if state.get_startup_stage() != "ready" {
-        return Err("Wait for identity setup to finish before sharing.".into());
+/// The active identity, once the host serves one that is unlocked.
+async fn identity(app: &tauri::AppHandle) -> Result<String, String> {
+    let shell = app.state::<Shell>();
+    match shell.link.state() {
+        ratspeak_shell::HostState::Ready { identity, .. } if identity.locked => {
+            return Err("Unlock your identity before sharing.".into());
+        }
+        ratspeak_shell::HostState::Ready { .. } => {}
+        _ => return Err("Wait for identity setup to finish before sharing.".into()),
     }
-    if state.hw_locked_hash().is_some() {
-        return Err("Unlock your identity before sharing.".into());
-    }
-    active_identity_snapshot(state)
-        .map(|(id, _)| id)
+    shell
+        .link
+        .invoke(&ratspeak_messenger::api::identity::GetIdentity {})
+        .await
+        .ok()
+        .and_then(|identity| identity.hash)
         .filter(|id| model::valid_hash(id))
         .ok_or_else(|| "Finish identity setup before sharing.".into())
 }
 
 fn owner(expected: Option<&str>) -> Result<String, String> {
-    crate::android_lifecycle::with_presentation_owner(expected, |generation| generation.to_string())
+    crate::android_lifecycle::with_presentation_owner(expected)
         .ok_or_else(|| "Open Ratspeak before using a shared draft.".into())
 }
 
-pub(super) async fn list(state: Arc<AppState>) -> Result<Value, String> {
-    let _identity = state.identity_switch_lock.lock_routine().await;
+pub(super) async fn list(app: tauri::AppHandle) -> Result<Value, String> {
     let activity = owner(None)?;
-    let identity = identity(&state)?;
-    let generation = state.current_identity_session_generation().to_string();
+    let identity = identity(&app).await?;
+    let generation = identity.clone();
     let rows = tokio::task::spawn_blocking(move || {
         let _serial = SERIAL
             .lock()
@@ -193,27 +260,24 @@ pub(super) async fn list(state: Arc<AppState>) -> Result<Value, String> {
     Ok(json!({"items": rows, "activity_generation": activity, "identity_generation": generation}))
 }
 
-pub(super) async fn edit(state: Arc<AppState>, args: TextShareEdit) -> Result<Value, String> {
-    let _identity = state.identity_switch_lock.lock_routine().await;
-    let identity = identity(&state)?;
-    if state.current_identity_session_generation().to_string() != args.identity_generation {
+pub(super) async fn edit(app: tauri::AppHandle, args: TextShareEdit) -> Result<Value, String> {
+    let identity = identity(&app).await?;
+    if identity != args.identity_generation {
         return Err("The identity changed. Open the shared draft again.".into());
     }
-    // Admit an explicit operation under current native authority. Disk/JNI work
-    // happens outside the lifecycle mutex, while identity replacement remains
-    // serialized. Later page retirement does not undo an admitted user action;
-    // exact item revisions prevent it consuming a newer draft.
     owner(Some(&args.activity_generation))?;
     if args.operation == "stage_image" {
         let activity = args.activity_generation.clone();
-        let staged_state = state.clone();
-        let result =
-            tokio::task::spawn_blocking(move || stage_image(&staged_state, &identity, &args))
-                .await
-                .map_err(|_| "Shared photo preparation failed.")??;
+        let result = stage_image(&app, &identity, &args).await?;
         if let Err(error) = owner(Some(&activity)) {
             if let Some(token) = result["stage"]["token"].as_str() {
-                state.cancel_attachment_staging(token);
+                let shell = app.state::<Shell>();
+                let _ = shell
+                    .link
+                    .invoke(&CancelAttachmentStage {
+                        token: token.to_owned(),
+                    })
+                    .await;
             }
             return Err(error);
         }
@@ -299,7 +363,7 @@ pub extern "system" fn Java_org_ratspeak_android_RatspeakTextShares_acceptImage(
                     "Eight shared drafts are pending. Use or discard one, then share again.".into(),
                 );
             }
-            let raw = crate::mobile_native::with_android_class(CLASS, |env, class| {
+            let raw = crate::android_native::with_android_class(CLASS, |env, class| {
                 let id = env.new_string(&id)?;
                 let uri = env.new_string(&uri)?;
                 let mime = env.new_string(&mime)?;

@@ -59,7 +59,49 @@
                 light: ['#FAF4ED', '#FFFAF3', '#9C4D69'],
                 dark: ['#232136', '#2A273F', '#EA9A97']
             }
+        },
+        {
+            id: 'burrow',
+            name: 'Burrow',
+            preview: {
+                light: ['#F6EFE6', '#FFFBF5', '#18694E'],
+                dark: ['#1C1613', '#29211C', '#7FD8B2']
+            }
+        },
+        {
+            id: 'broadsheet',
+            name: 'Broadsheet',
+            preview: {
+                light: ['#F4F2EC', '#FBFAF6', '#B5121A'],
+                dark: ['#121212', '#1C1C1B', '#FF5A4F']
+            }
+        },
+        {
+            id: 'delft',
+            name: 'Delft',
+            preview: {
+                light: ['#F5F7FB', '#FFFFFF', '#1F48B8'],
+                dark: ['#0D1530', '#16214A', '#E2B657']
+            }
+        },
+        {
+            id: 'funhouse',
+            name: 'Funhouse',
+            preview: {
+                light: ['#FFF6EC', '#FFFFFF', '#B3105A'],
+                dark: ['#160E26', '#221838', '#FF6BD6']
+            }
         }
+    ];
+
+    // Conversation backgrounds (the messenger's): one tile behind direct conversations. None has no attribute.
+    var BACKGROUND_STORAGE_KEY = 'rs-conversation-background';
+    var DEFAULT_BACKGROUND = 'none';
+    var BACKGROUNDS = [
+        { id: 'none', name: 'None' },
+        { id: 'polka', name: 'Polka dots' },
+        { id: 'radio', name: 'Radio' },
+        { id: 'ratspeak', name: 'Ratspeak' }
     ];
 
     function isFamily(value) {
@@ -76,6 +118,11 @@
 
     function normalizeMode(value) {
         return MODES.indexOf(value) !== -1 ? value : DEFAULT_MODE;
+    }
+
+    // An unknown background, from a newer client or a bad cache, reads as None.
+    function normalizeBackground(value) {
+        return BACKGROUNDS.some(function(entry) { return entry.id === value; }) ? value : DEFAULT_BACKGROUND;
     }
 
     function readStored(key) {
@@ -102,6 +149,13 @@
         var value = readStored(MODE_STORAGE_KEY);
         if (value && MODES.indexOf(value) === -1) removeStored(MODE_STORAGE_KEY);
         return normalizeMode(value);
+    }
+
+    function storedBackground() {
+        var value = readStored(BACKGROUND_STORAGE_KEY);
+        var normalized = normalizeBackground(value);
+        if (value && normalized === DEFAULT_BACKGROUND) removeStored(BACKGROUND_STORAGE_KEY);
+        return normalized;
     }
 
     function resolvedMode(preference) {
@@ -214,6 +268,25 @@
         return { family: family, preference: preference, mode: mode };
     }
 
+    function applyBackground(value, committed, announce) {
+        var background = normalizeBackground(value);
+        var root = document.documentElement;
+        if (background === DEFAULT_BACKGROUND) root.removeAttribute('data-chat-bg');
+        else root.setAttribute('data-chat-bg', background);
+        if (committed) {
+            try {
+                if (background === DEFAULT_BACKGROUND) localStorage.removeItem(BACKGROUND_STORAGE_KEY);
+                else localStorage.setItem(BACKGROUND_STORAGE_KEY, background);
+            } catch (_) {}
+        }
+        if (announce !== false && typeof window.CustomEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('ratspeak-chat-background-changed', {
+                detail: { background: background, committed: !!committed }
+            }));
+        }
+        return background;
+    }
+
     function refreshSystemAppearance() {
         var current = window.RS.appearance.get();
         if (current.preference === 'auto' && current.mode !== resolvedMode('auto')) {
@@ -237,7 +310,15 @@
         preview: function(family, mode) { return apply(family, mode, false, true); },
         commit: function(family, mode) { return apply(family, mode, true, true); },
         normalizeFamily: normalizeFamily,
-        normalizeMode: normalizeMode
+        normalizeMode: normalizeMode,
+        DEFAULT_BACKGROUND: DEFAULT_BACKGROUND,
+        backgrounds: BACKGROUNDS,
+        background: function() {
+            return normalizeBackground(document.documentElement.getAttribute('data-chat-bg'));
+        },
+        previewBackground: function(value) { return applyBackground(value, false, true); },
+        commitBackground: function(value) { return applyBackground(value, true, true); },
+        normalizeBackground: normalizeBackground
     };
 
     // Compatibility for callers that only know about the original mode API.
@@ -259,6 +340,7 @@
     };
 
     apply(storedFamily(), storedMode(), false, false);
+    applyBackground(storedBackground(), false, false);
 
     if (window.matchMedia) {
         var colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -277,4 +359,17 @@
         var current = window.RS.appearance.get();
         syncNativeMode(current.preference, current.mode);
     });
+})();
+
+// Android injects the system bars' insets; a reload drops them, and an older WebView's env()
+// reports no bottom inset, so the page asks as it loads (0 = not measured yet; env() stands).
+(function() {
+    var bridge = window.RatspeakAndroid;
+    if (!bridge || typeof bridge.insets !== 'function') return;
+    var parts = String(bridge.insets()).split(',');
+    var top = parseInt(parts[0], 10);
+    var bottom = parseInt(parts[1], 10);
+    var root = document.documentElement;
+    if (top > 0) root.style.setProperty('--sat', top + 'px');
+    if (bottom > 0) root.style.setProperty('--sab', bottom + 'px');
 })();

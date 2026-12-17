@@ -37,6 +37,9 @@ targets:
       - path: ratspeak_iOS
       - path: ratspeak_iOS/PrivacyInfo.xcprivacy
         buildPhase: resources
+      # CallKit's ringtone, the alert's tone (`RatspeakCallKit.ringtone`).
+      - path: ratspeak_iOS/ratspeak-ring.caf
+        buildPhase: resources
       - path: assets
         buildPhase: resources
         type: folder
@@ -49,24 +52,31 @@ targets:
       properties:
         CFBundleURLTypes:
           - CFBundleURLName: ratspeak
+            # ratspeak-2 opens nothing: Ratspeak Core tells 2.0 from 1.x by it.
             CFBundleURLSchemes:
               - ratspeak
               - lxm
+              - ratspeak-2
         LSRequiresIPhoneOS: true
-        NSBluetoothAlwaysUsageDescription: Ratspeak uses Bluetooth to connect to hardware nodes and other Bluetooth peers when enabled.
-        NSBluetoothPeripheralUsageDescription: Ratspeak uses Bluetooth to connect to hardware nodes and other Bluetooth peers when enabled.
+        # Ratspeak finds and opens Ratspeak Core by its scheme.
+        LSApplicationQueriesSchemes:
+          - ratspeak-core
+        # The App Group shared with Ratspeak Core: its tunnel's socket, the
+        # state it publishes, and the profile Ratspeak moves to it.
+        RatspeakAppGroup: $(RATSPEAK_APP_GROUP)
         NSCameraUsageDescription: Ratspeak uses your camera to scan QR codes and to take photos or videos to send in a message.
-        NSLocalNetworkUsageDescription: Required when you enable a TCP, Local, or Bluetooth Peer interface in Network settings so Ratspeak can reach other nodes on your local network.
+        NSLocalNetworkUsageDescription: Ratspeak reaches servers on your local network when you add one.
         NSMicrophoneUsageDescription: Ratspeak uses your microphone for voice calls, voice messages, and videos you choose to record.
         NSPhotoLibraryAddUsageDescription: Ratspeak saves received images to your photo library when you choose Save to Photos.
         NSPhotoLibraryUsageDescription: Ratspeak accesses your photo library so you can attach existing photos or videos to a message.
         # iOS 27 SDK apps must use the scene lifecycle; one scene, no multi-window.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        # voip: CallKit refuses a provider without it (calls arrive through the tunnel, no PushKit).
+        # No Bluetooth: it runs in Ratspeak Core's tunnel; standalone Ratspeak's host has none.
         UIBackgroundModes:
           - audio
-          - bluetooth-central
-          - bluetooth-peripheral
+          - voip
         UILaunchStoryboardName: LaunchScreen
         UIRequiredDeviceCapabilities: [arm64, metal]
         UISupportedInterfaceOrientations:
@@ -76,14 +86,17 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 1.1.1
-        CFBundleVersion: "1000076"
-    # AutoInterface uses raw UDP IPv6 multicast, not Bonjour. Apple approved
-    # this managed capability for org.ratspeak.apple on August 15, 2026.
+        CFBundleShortVersionString: 2.0.0
+        CFBundleVersion: "2000101"
+    # No multicast: Local Network discovery (AutoInterface) is Ratspeak Core's,
+    # and standalone Ratspeak's host has none. The App Group is Ratspeak Core's
+    # (registered for org.ratspeak.apple, 2026-11-22): without it Ratspeak
+    # never finds Ratspeak Core.
     entitlements:
       path: ratspeak_iOS/ratspeak_iOS.entitlements
       properties:
-        com.apple.developer.networking.multicast: true
+        com.apple.security.application-groups:
+          - $(RATSPEAK_APP_GROUP)
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full
@@ -91,6 +104,13 @@ targets:
     settings:
       base:
         ENABLE_BITCODE: false
+        # Ratspeak Core's App Group, in every configuration.
+        RATSPEAK_APP_GROUP: group.org.ratspeak.core
+        SWIFT_VERSION: "5.0"
+        # RatspeakAudioDevice.swift calls back into Rust through this header.
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/ratspeak/bindings/ratspeak_audio.h
+        # The Rust build phase writes to the cargo target directory.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         ARCHS: [arm64]
         # One universal iOS target supports both iPhone and iPad. Keep this in
         # the XcodeGen source so project regeneration cannot become
@@ -106,7 +126,7 @@ targets:
       - framework: libapp.a
         embed: false
       - sdk: AVFAudio.framework
-      - sdk: CoreBluetooth.framework
+      - sdk: CallKit.framework
       - sdk: CoreGraphics.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework
@@ -114,10 +134,12 @@ targets:
       - sdk: Security.framework
       - sdk: UIKit.framework
       - sdk: WebKit.framework
+    # Not `cargo tauri ios xcode-script`, which needs a running `tauri ios`
+    # command: ios/build-rust.sh builds the window's library for any xcodebuild
+    # or Xcode build, as Ratspeak Core's does.
     preBuildScripts:
-      - script: cargo tauri ios xcode-script -v --platform ${PLATFORM_DISPLAY_NAME:?} --sdk-root ${SDKROOT:?} --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration ${CONFIGURATION:?} ${FORCE_COLOR} ${ARCHS:?}
+      - script: exec "${SRCROOT}/../../../ios/build-rust.sh"
         name: Build Rust Code
         basedOnDependencyAnalysis: false
         outputFiles:
-          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a

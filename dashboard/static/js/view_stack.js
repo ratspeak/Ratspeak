@@ -58,6 +58,19 @@ RS._viewStack = RS._viewStack || [];
         }
     };
 
+    // The page each stack-only view shows, over the list it was opened from (for the back swipe).
+    var CLASS_TOGGLE_PAGES = {
+        'chat-detail': ['#lxmf-chat-area', '.lxmf-layout > .lxmf-sidebar'],
+        'game-detail': ['#games-detail', '.games-layout > .games-pane'],
+        'channel-detail': ['#channels-layout > .channel-room-pane', '#channels-layout > .channels-sidebar']
+    };
+
+    V.pages = function(viewId) {
+        var pages = CLASS_TOGGLE_PAGES[viewId];
+        return pages ? { top: document.querySelector(pages[0]), under: document.querySelector(pages[1]) } : null;
+    };
+
+    // opts.transition: 'none' when a back swipe has already moved the pages.
     V.pop = function(opts) {
         opts = opts || {};
         if (RS._viewStack.length <= 1) return;
@@ -78,7 +91,7 @@ RS._viewStack = RS._viewStack || [];
         }
 
         if (typeof switchView === 'function') {
-            switchView(prev.viewId, { back: true });
+            switchView(prev.viewId, { back: true, transition: opts.transition });
             // _animateViewSwitch is async — defer scroll restore one frame.
             requestAnimationFrame(function() {
                 var prevEl = document.getElementById('view-' + prev.viewId);
@@ -86,6 +99,24 @@ RS._viewStack = RS._viewStack || [];
             });
         }
         if (typeof opts.onPop === 'function') opts.onPop();
+    };
+
+    // Back (a Back button, the system Back): a stack page leaves over its list as the back swipe
+    // moves it, and pops once it has gone. Always handled while there is something to close.
+    V.back = function() {
+        var top = V.top();
+        if (RS._viewStack.length <= 1) return false;
+        var pages = V.pages(top.viewId);
+        if (!pages || !pages.top || !RS.gestures || typeof RS.gestures.popPage !== 'function') {
+            V.pop();
+            return true;
+        }
+        RS.gestures.popPage({
+            top: pages.top,
+            under: pages.under,
+            commit: function() { if (V.top() === top) V.pop({ transition: 'none' }); }
+        });
+        return true;
     };
 
     V.replace = function(viewId, opts) {
@@ -107,17 +138,9 @@ RS._viewStack = RS._viewStack || [];
         return s.length ? s[s.length - 1] : null;
     };
 
-    // chat-detail / game-detail bind their own attachSwipe scoped to their
-    // container instead of using this document-level binding.
-    V.attachBackGesture = function() {
-        if (!RS.gestures || typeof RS.gestures.attachSwipe !== 'function') return;
-        return RS.gestures.attachSwipe(document, {
-            direction: 'right',
-            edgeZone: RS.gestures.EDGE_ZONE_PX,
-            distanceThreshold: RS.gestures.SWIPE_DISTANCE_DRILLBACK_PX,
-            hapticAt: { commit: 'selection' },
-            skipIf: function() { return V.depth() <= 1; },
-            onCommit: function() { V.pop(); }
-        });
+    // The entry a pop returns to.
+    V.below = function() {
+        var s = RS._viewStack;
+        return s.length > 1 ? s[s.length - 2] : null;
     };
 })();

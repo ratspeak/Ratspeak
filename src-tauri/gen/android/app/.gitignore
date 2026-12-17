@@ -5,3 +5,5 @@
 /tauri.build.gradle.kts
 /proguard-tauri.pro
 /tauri.properties
+/src/main/assets/LICENSE
+/src/main/assets/NOTICE

@@ -2,8 +2,10 @@
 # Verify the exact final macOS artifact set and write its checksum manifest.
 set -euo pipefail
 
-release_version="${1:?usage: finalize-macos-dmgs.sh RELEASE_VERSION NOTARIZED}"
-notarized="${2:?usage: finalize-macos-dmgs.sh RELEASE_VERSION NOTARIZED}"
+usage="usage: finalize-macos-dmgs.sh RELEASE_VERSION NOTARIZED [ARCHES]"
+release_version="${1:?$usage}"
+notarized="${2:?$usage}"
+arches="${3:-arm64 x86_64}"
 if [[ "$release_version" == *"/"* || "$release_version" == *"\\"* ]]; then
   echo "Release version must not contain path separators: $release_version" >&2
   exit 1
@@ -13,17 +15,31 @@ if [[ "$notarized" != "true" && "$notarized" != "false" ]]; then
   exit 1
 fi
 
-declare -a artifacts=(
-  "dist/macos/Ratspeak-${release_version}-macos-arm64.dmg:arm64"
-  "dist/macos/Ratspeak-${release_version}-macos-x64.dmg:x86_64"
-)
+# Release assets name the product without spaces: Ratspeak, RatspeakCore.
+product="$(plutil -extract productName raw -o - src-tauri/tauri.conf.json)"
+prefix="${product// /}"
+declare -a artifacts=()
+for arch in $arches; do
+  case "$arch" in
+    arm64) artifacts+=("dist/macos/${prefix}-${release_version}-macos-arm64.dmg:arm64") ;;
+    x86_64) artifacts+=("dist/macos/${prefix}-${release_version}-macos-x64.dmg:x86_64") ;;
+    *)
+      echo "Unknown macOS architecture: $arch" >&2
+      exit 1
+      ;;
+  esac
+done
 
 for artifact in "${artifacts[@]}"; do
   dmg="${artifact%%:*}"
   expected_arch="${artifact##*:}"
   test -f "$dmg"
   hdiutil verify "$dmg"
-  bash scripts/release/verify-macos-dmg.sh "$dmg" "$expected_arch"
+  if [[ "$notarized" == "true" ]]; then
+    bash scripts/release/verify-macos-dmg.sh --developer-id "$dmg" "$expected_arch"
+  else
+    bash scripts/release/verify-macos-dmg.sh "$dmg" "$expected_arch"
+  fi
   if [[ "$notarized" == "true" ]]; then
     codesign --verify --strict --verbose=2 "$dmg"
     xcrun stapler validate -v "$dmg"
@@ -33,6 +49,8 @@ done
 
 bash scripts/release/assert-no-tauri-dev-url.sh dist/macos
 
+# build-macos-dmg.sh writes its own manifest, stale once notarization staples.
+rm -f dist/macos/checksums-macos.txt
 checksum_file="checksums-macos.txt"
 : > "$checksum_file"
 find dist/macos -type f -print0 |

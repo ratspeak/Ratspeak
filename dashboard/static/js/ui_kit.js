@@ -99,6 +99,11 @@ function identityAvatar(hashValue, size) {
         x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
         plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
         check: '<polyline points="20 6 9 17 4 12"/>',
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        'phone-incoming': '<polyline points="16 2 16 8 22 8"/><line x1="23" y1="1" x2="16" y2="8"/><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/>',
+        'phone-outgoing': '<polyline points="23 7 23 1 17 1"/><line x1="16" y1="8" x2="23" y2="1"/><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/>',
+        'phone-missed': '<line x1="23" y1="1" x2="17" y2="7"/><line x1="17" y1="1" x2="23" y2="7"/><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/>',
+        'phone-plus': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/><line x1="18" y1="2" x2="18" y2="8"/><line x1="15" y1="5" x2="21" y2="5"/>',
         more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
         battery: '<rect x="1" y="6" width="18" height="12" rx="2"/><line x1="23" y1="13" x2="23" y2="11"/>',
         'battery-half': '<rect x="1" y="6" width="18" height="12" rx="2"/><line x1="23" y1="13" x2="23" y2="11"/><rect class="bar" x="4" y="9" width="5.25" height="6" rx="1"/>',
@@ -157,6 +162,8 @@ function identityAvatar(hashValue, size) {
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
         moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
         monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+        // Auto colour mode: a half-filled circle.
+        contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>',
         qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
         mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/>',
         clip: '<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
@@ -187,12 +194,146 @@ function identityAvatar(hashValue, size) {
         opportunistic: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
         direct: '<path d="M8 19V5"/><path d="m4 9 4-4 4 4"/><path d="M16 5v14"/><path d="m12 15 4 4 4-4"/>',
         envelope: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
-        trophy: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h2.5a1.5 1.5 0 0 1 1.5 1.5V7a4 4 0 0 1-4 4"/><path d="M7 5H4.5A1.5 1.5 0 0 0 3 6.5V7a4 4 0 0 0 4 4"/>'
+        trophy: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h2.5a1.5 1.5 0 0 1 1.5 1.5V7a4 4 0 0 1-4 4"/><path d="M7 5H4.5A1.5 1.5 0 0 0 3 6.5V7a4 4 0 0 0 4 4"/>',
+        // The call's controls and audio outputs.
+        'mic-off': '<line x1="2" y1="2" x2="22" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V4a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" y1="19" x2="12" y2="23"/>',
+        volume: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+        headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
+        smartphone: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/>'
     };
 
     function esc(value) {
         return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
             .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // A live view's refresh: root's children become `content` (an HTML string, or a built element whose
+    // children are the new ones) while every node still there is kept. WKWebView clicks only if the node
+    // a finger went down on still answers where it lifts, so a control a refresh replaces under a finger
+    // never clicks. Siblings match by tag and key (data-key, id, data-hash); a keyed node is never reused
+    // for another key. From HTML, unkeyed elements match in order and update in place, so their handlers
+    // must be delegated or bound once. From built elements, whose handlers close over their data, an
+    // unkeyed one is kept only if it is identical and a keyed one only for its key, so a key must name
+    // everything its handlers act on. A switch or field keeps what the person set unless the markup
+    // changes it, and a tap's ripple stays.
+    var MORPH_KEEP_CLASSES = ['ripple-host', 'is-press'];
+    function morphKey(n) {
+        return n.nodeType === 1 ? (n.getAttribute('data-key') || n.getAttribute('id') || n.getAttribute('data-hash') || null) : null;
+    }
+    function morphClass(had, v) {
+        var next = (v || '').split(/\s+/).filter(Boolean);
+        (had || '').split(/\s+/).forEach(function(c) {
+            if (MORPH_KEEP_CLASSES.indexOf(c) !== -1 && next.indexOf(c) === -1) next.push(c);
+        });
+        return next.join(' ');
+    }
+    function morphAttrs(from, to) {
+        var had = {};
+        from.getAttributeNames().forEach(function(name) {
+            had[name] = from.getAttribute(name);
+            if (!to.hasAttribute(name) && name !== 'class') from.removeAttribute(name);
+        });
+        to.getAttributeNames().forEach(function(name) {
+            var v = name === 'class' ? morphClass(had['class'], to.getAttribute(name)) : to.getAttribute(name);
+            if (from.getAttribute(name) !== v) from.setAttribute(name, v);
+        });
+        if (!to.hasAttribute('class') && from.hasAttribute('class')) {
+            var kept = morphClass(from.getAttribute('class'), '');
+            if (kept) from.setAttribute('class', kept); else from.removeAttribute('class');
+        }
+        // What a person set stays theirs unless the markup changes it.
+        if ('checked' in from && (had.checked != null) !== to.hasAttribute('checked')) from.checked = to.hasAttribute('checked');
+        if ('value' in from && from.tagName === 'INPUT' && (had.value == null ? null : had.value) !== to.getAttribute('value')) from.value = to.getAttribute('value') || '';
+        if ('selected' in from && (had.selected != null) !== to.hasAttribute('selected')) from.selected = to.hasAttribute('selected');
+    }
+    function morphNode(from, to, built) {
+        if (from.nodeType !== 1) {
+            if (from.data !== to.data) from.data = to.data;
+            return;
+        }
+        // Drawn by its own code (a map's plane): kept as it is.
+        if (from.getAttribute('data-morph') === 'keep' && to.getAttribute('data-morph') === 'keep') return;
+        morphAttrs(from, to);
+        if (from.tagName === 'TEXTAREA') return;
+        morphChildren(from, to, built);
+    }
+    function isRipple(n) {
+        return n.nodeType === 1 && n.classList && n.classList.contains('ripple');
+    }
+    function sameNode(a, b) {
+        return typeof a.isEqualNode === 'function' ? a.isEqualNode(b) : a.outerHTML === b.outerHTML;
+    }
+    function morphChildren(from, to, built) {
+        var old = Array.prototype.slice.call(from.childNodes).filter(function(n) { return !isRipple(n); });
+        var keyed = {};
+        old.forEach(function(n) {
+            var k = morphKey(n);
+            if (k != null) (keyed[k] = keyed[k] || []).push(n);
+        });
+        var used = new Set();
+        var scan = 0;
+        var at = null;
+        Array.prototype.slice.call(to.childNodes).forEach(function(next) {
+            var k = morphKey(next);
+            var match = null;
+            if (k != null) {
+                match = (keyed[k] || []).filter(function(n) { return n.tagName === next.tagName && !used.has(n); })[0] || null;
+            } else if (next.nodeType === 1 || next.nodeType === 3) {
+                for (var i = scan; i < old.length; i++) {
+                    var n = old[i];
+                    if (used.has(n) || n.nodeType !== next.nodeType || morphKey(n) != null) continue;
+                    if (n.nodeType === 1 && (n.tagName !== next.tagName || n.getAttribute('type') !== next.getAttribute('type'))) continue;
+                    if (built && n.nodeType === 1 && !sameNode(n, next)) continue;
+                    match = n;
+                    scan = i + 1;
+                    break;
+                }
+            }
+            var place = at ? at.nextSibling : from.firstChild;
+            while (place && isRipple(place)) place = place.nextSibling;
+            if (match) {
+                used.add(match);
+                morphNode(match, next, built);
+                if (match !== place) from.insertBefore(match, place);
+                at = match;
+            } else {
+                to.removeChild(next);
+                from.insertBefore(next, place);
+                at = next;
+            }
+        });
+        old.forEach(function(n) { if (!used.has(n) && n.parentNode === from) from.removeChild(n); });
+    }
+    function morph(root, content) {
+        if (!root) return root;
+        var built = typeof content !== 'string';
+        var doc = root.ownerDocument;
+        if (!doc || typeof root.getAttributeNames !== 'function') {
+            if (!built) { root.innerHTML = content; return root; }
+            root.textContent = '';
+            while (content.firstChild) root.appendChild(content.firstChild);
+            return root;
+        }
+        var next = content;
+        if (!built) {
+            next = doc.createElement(root.tagName);
+            next.innerHTML = content;
+        }
+        morphChildren(root, next, built);
+        return root;
+    }
+    // The element itself becomes `html`'s one element, in place.
+    function morphElement(el, html) {
+        var tmp = el.ownerDocument.createElement('div');
+        tmp.innerHTML = html;
+        var next = tmp.firstElementChild;
+        if (!next) return el;
+        if (typeof el.getAttributeNames !== 'function' || next.tagName !== el.tagName) {
+            el.parentNode.replaceChild(next, el);
+            return next;
+        }
+        morphNode(el, next, false);
+        return el;
     }
 
     // "Address" reads "address" mid-sentence; "LXMF address" keeps its acronym.
@@ -205,6 +346,21 @@ function identityAvatar(hashValue, size) {
         var glyph = Object.prototype.hasOwnProperty.call(GLYPHS, name) ? GLYPHS[name] : '';
         if (!glyph) return '';
         return '<svg class="ui-ico' + (cls ? ' ' + esc(cls) : '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + glyph + '</svg>';
+    }
+
+    // A theme family's swatch: its light page and accent on the left, its dark ones on the right, from
+    // theme.js's preview colours. family: an entry of RS.appearance.families, or its id. Decorative.
+    function swatch(family) {
+        var entry = family && family.preview ? family : null;
+        if (!entry && RS.appearance) {
+            entry = RS.appearance.families.filter(function(f) { return f.id === family; })[0] || null;
+        }
+        if (!entry) return '';
+        var l = entry.preview.light, d = entry.preview.dark;
+        return '<svg class="ui-swatch" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+            '<path d="M12 0a12 12 0 0 0 0 24z" fill="' + esc(l[0]) + '"/><path d="M12 0a12 12 0 0 1 0 24z" fill="' + esc(d[0]) + '"/>' +
+            '<circle cx="7.2" cy="12" r="3.2" fill="' + esc(l[2]) + '"/><circle cx="16.8" cy="12" r="3.2" fill="' + esc(d[2]) + '"/>' +
+            '<circle cx="12" cy="12" r="11.5" fill="none" stroke="currentColor" stroke-opacity=".22"/></svg>';
     }
 
     // Times: Unix seconds as the runtime sends them; milliseconds are accepted too.
@@ -257,10 +413,10 @@ function identityAvatar(hashValue, size) {
             return monthDay(new Date(ms), now);
         },
         // Mid-sentence: just now, 4 minutes ago, today at 9:12, yesterday at 9:12, Tuesday at 9:12, Nov 2 at 9:12.
-        sentence: function(ts) {
+        sentence: function(ts, nowMs) {
             var ms = toMs(ts);
             if (!ms) return '';
-            var now = Date.now(), seconds = Math.max(0, (now - ms) / 1000), days = dayDiff(ms, now);
+            var now = nowMs || Date.now(), seconds = Math.max(0, (now - ms) / 1000), days = dayDiff(ms, now);
             if (seconds < 60) return 'just now';
             if (seconds < 3600) {
                 var minutes = Math.floor(seconds / 60);
@@ -316,10 +472,10 @@ function identityAvatar(hashValue, size) {
         recent: [' ui-presence--warning', 'Seen recently'],
         older: [' ui-presence--older', 'Older / unknown']
     };
-    var AVATAR_SIZES = { 24: 'ui-avatar--24', 32: 'ui-avatar--32', 40: 'ui-avatar--40', 48: 'ui-avatar--48', 64: 'ui-avatar--64', row: 'ui-avatar--row', compact: 'ui-avatar--compact' };
+    var AVATAR_SIZES = { 24: 'ui-avatar--24', 32: 'ui-avatar--32', 40: 'ui-avatar--40', 48: 'ui-avatar--48', 64: 'ui-avatar--64', 112: 'ui-avatar--112', row: 'ui-avatar--row', compact: 'ui-avatar--compact' };
     var AVATAR_FACE = { row: 48, compact: 40 };
 
-    // size: 24, 32, 40, 48, 64, 'row' (40 desktop, 48 touch), or 'compact' (32 desktop, 40 touch).
+    // size: 24, 32, 40, 48, 64, 112 (a call's face), 'row' (40 desktop, 48 touch), or 'compact' (32 desktop, 40 touch).
     // presence: 'active', 'recent', 'older', or true for active; omit it for no dot. heard adds
     // "last heard …" to the label.
     function avatar(seed, size, presence, heard) {
@@ -481,6 +637,163 @@ function identityAvatar(hashValue, size) {
         return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches;
     }
 
+    // A stamp cost as people read it: one decimal, no trailing zero (22.5, 23.2, 13).
+    function stampCost(value) {
+        var v = Number(value);
+        if (value === null || value === undefined || value === '' || !isFinite(v)) return '';
+        return String(Math.round(v * 10) / 10);
+    }
+
+    function sliderFormat(fmt) {
+        return fmt === 'int' ? function(v) { return String(Math.round(Number(v))); } : stampCost;
+    }
+
+    function sliderAt(v, min, max) {
+        return (max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0).toFixed(4);
+    }
+
+    function sliderValueText(v, o, fmt) {
+        var s = fmt(v);
+        if (Math.abs(v - o.def) < 1e-9) return s + ', the default';
+        if (v <= o.min) return s + ', the lowest';
+        if (v >= o.max) return s + ', the highest';
+        return s;
+    }
+
+    function sliderScaleAt(changed, disabled, def, fmt) {
+        return changed && !disabled
+            ? '<button type="button" class="ui-link at" data-slider-reset aria-label="Use the default, ' + esc(fmt(def)) + '">Use default</button>'
+            : '<span class="at" aria-hidden="true">Default</span>';
+    }
+
+    // One number on a range, as a stacked property row. o: { id, label, desc, help (text), value, min, max,
+    // step, def, ticks (a tick per step), format: 'cost' | 'int', disabled }. RS.kit.wireSlider makes it live.
+    function slider(o) {
+        var fmt = sliderFormat(o.format);
+        var value = Number(o.value), min = Number(o.min), max = Number(o.max), def = Number(o.def), step = Number(o.step) || 1;
+        var changed = Math.abs(value - def) > 1e-9;
+        var ticks = '';
+        if (o.ticks) {
+            for (var t = min; t <= max + 1e-9; t += step) {
+                if (Math.abs(t - def) > 1e-9) ticks += '<span class="ui-slider-tick" style="--at:' + sliderAt(t, min, max) + '"></span>';
+            }
+        }
+        var described = [o.desc ? o.id + '-desc' : '', o.help ? o.id + '-help' : ''].filter(Boolean).join(' ');
+        return '<div class="ui-prop settings-prop-stack ui-prop--slider' + (o.disabled ? ' is-disabled' : '') + '" id="' + esc(o.id) + '-row"' +
+                ' data-min="' + min + '" data-max="' + max + '" data-def="' + def + '" data-step="' + step + '" data-fmt="' + (o.format === 'int' ? 'int' : 'cost') + '">' +
+            '<span class="ui-prop-text"><span class="ui-slider-head"><span class="ui-prop-label" id="' + esc(o.id) + '-label">' + esc(o.label) + '</span>' +
+                '<span class="ui-prop-value" aria-hidden="true" data-slider-value>' + esc(fmt(value)) + '</span></span>' +
+                (o.desc ? '<span class="ui-prop-desc" id="' + esc(o.id) + '-desc">' + esc(o.desc) + '</span>' : '') + '</span>' +
+            '<div class="ui-slider-box">' +
+                '<div class="ui-slider" style="--v:' + sliderAt(value, min, max) + '">' + ticks +
+                    '<span class="ui-slider-mark" style="--at:' + sliderAt(def, min, max) + '"></span>' +
+                    '<input type="range" id="' + esc(o.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '"' +
+                        ' aria-labelledby="' + esc(o.id) + '-label"' + (described ? ' aria-describedby="' + esc(described) + '"' : '') +
+                        ' aria-valuetext="' + esc(sliderValueText(value, { min: min, max: max, def: def }, fmt)) + '"' + (o.disabled ? ' disabled' : '') + '>' +
+                '</div>' +
+                '<div class="ui-slider-scale" style="--at:' + sliderAt(def, min, max) + '">' +
+                    '<span class="min" aria-hidden="true">' + esc(fmt(min)) + '</span>' +
+                    sliderScaleAt(changed, o.disabled, def, fmt) +
+                    '<span class="max" aria-hidden="true">' + esc(fmt(max)) + '</span>' +
+                '</div>' +
+                (o.help ? '<p class="ui-help" id="' + esc(o.id) + '-help" data-slider-help>' + esc(o.help) + '</p>' : '') +
+            '</div></div>';
+    }
+
+    // Makes a slider row live. opts: { onInput(v), onCommit(v) }. Pointer changes commit on release; keys
+    // commit 500 ms after the last press. Page Up/Down move ten steps, Home/End to the ends.
+    // Returns { value(), set(v), setDisabled(on), setHelp(text) }.
+    function wireSlider(row, opts) {
+        opts = opts || {};
+        var input = row && row.querySelector('input[type=range]');
+        if (!input) return null;
+        if (row._rsSlider) { row._rsSlider.opts = opts; return row._rsSlider.api; }
+        var o = { min: Number(row.dataset.min), max: Number(row.dataset.max), def: Number(row.dataset.def), step: Number(row.dataset.step) || 1 };
+        var fmt = sliderFormat(row.dataset.fmt);
+        var state = { opts: opts, timer: null, keyed: false };
+        function value() { return Number(input.value); }
+        function paint(restoreFocus) {
+            var v = value();
+            row.querySelector('.ui-slider').style.setProperty('--v', sliderAt(v, o.min, o.max));
+            row.querySelector('[data-slider-value]').textContent = fmt(v);
+            input.setAttribute('aria-valuetext', sliderValueText(v, o, fmt));
+            var at = row.querySelector('.ui-slider-scale .at');
+            var changed = Math.abs(v - o.def) > 1e-9;
+            var wantButton = changed && !input.disabled;
+            if (at && (at.tagName === 'BUTTON') !== wantButton) {
+                var hadFocus = document.activeElement === at;
+                var holder = document.createElement('div');
+                holder.innerHTML = sliderScaleAt(changed, input.disabled, o.def, fmt);
+                at.parentNode.insertBefore(holder.firstChild, at);
+                at.parentNode.removeChild(at);
+                if (hadFocus || restoreFocus) input.focus();
+            } else if (restoreFocus) {
+                input.focus();
+            }
+        }
+        function commit() {
+            clearTimeout(state.timer);
+            state.timer = null;
+            if (typeof state.opts.onCommit === 'function') state.opts.onCommit(value());
+        }
+        function later() {
+            clearTimeout(state.timer);
+            state.timer = setTimeout(commit, 500);
+        }
+        function moved() {
+            paint(false);
+            if (typeof state.opts.onInput === 'function') state.opts.onInput(value());
+        }
+        input.addEventListener('input', moved);
+        input.addEventListener('change', function() {
+            if (state.keyed) later();
+            else commit();
+        });
+        input.addEventListener('pointerdown', function() { state.keyed = false; });
+        input.addEventListener('keydown', function(event) {
+            state.keyed = true;
+            var to = null;
+            if (event.key === 'PageUp') to = value() + o.step * 10;
+            else if (event.key === 'PageDown') to = value() - o.step * 10;
+            else if (event.key === 'Home') to = o.min;
+            else if (event.key === 'End') to = o.max;
+            if (to === null || input.disabled) return;
+            event.preventDefault();
+            input.value = String(Math.min(o.max, Math.max(o.min, to)));
+            moved();
+            later();
+        });
+        row.addEventListener('click', function(event) {
+            if (!event.target.closest || !event.target.closest('[data-slider-reset]') || input.disabled) return;
+            input.value = String(o.def);
+            paint(true);
+            if (typeof state.opts.onInput === 'function') state.opts.onInput(value());
+            commit();
+        });
+        var api = {
+            value: value,
+            set: function(v) {
+                clearTimeout(state.timer);
+                state.timer = null;
+                input.value = String(v);
+                paint(false);
+            },
+            setDisabled: function(on) {
+                input.disabled = !!on;
+                row.classList.toggle('is-disabled', !!on);
+                paint(false);
+            },
+            setHelp: function(text) {
+                var help = row.querySelector('[data-slider-help]');
+                if (help) help.textContent = text;
+            },
+            busy: function() { return state.timer !== null; }
+        };
+        state.api = api;
+        row._rsSlider = state;
+        return api;
+    }
+
     var FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
     var dialogSeq = 0;
 
@@ -589,6 +902,21 @@ function identityAvatar(hashValue, size) {
                 (o.sub ? '<span class="ui-who-sub">' + o.sub + '</span>' : '') + '</span></button>' +
             (o.actions ? '<div class="ui-pane-actions">' + o.actions + '</div>' : '') + (o.after || '') +
         '</header>';
+    }
+
+    // A call control: a disc with its label under it, the whole box the target. kind: answer, end (the
+    // handset turned down), toggle (Mute, Speaker, the audio route, Message, Close) or hold (Hold to talk).
+    // o: { pressed (aria-pressed; a pressed toggle says so in its label too), menu (opens one), disabled,
+    // aria (a name beyond the label), sub (a second line), id, cls, data ({ name: value }) }.
+    function callBtn(kind, glyphName, label, o) {
+        o = o || {};
+        var data = o.data ? Object.keys(o.data).map(function(key) { return ' data-' + esc(key) + '="' + esc(o.data[key]) + '"'; }).join('') : '';
+        return '<button type="button" class="ui-call-btn ui-call-btn--' + esc(kind) + (o.cls ? ' ' + esc(o.cls) : '') + '"' +
+            (o.id ? ' id="' + esc(o.id) + '"' : '') + data +
+            (o.pressed != null ? ' aria-pressed="' + (o.pressed ? 'true' : 'false') + '"' : '') +
+            (o.menu ? ' aria-haspopup="menu"' : '') + (o.aria ? ' aria-label="' + esc(o.aria) + '"' : '') + (o.disabled ? ' disabled' : '') + '>' +
+            '<span class="disc" aria-hidden="true">' + icon(glyphName) + '</span>' +
+            '<span class="lbl">' + esc(label) + (o.sub ? '<small>' + esc(o.sub) + '</small>' : '') + '</span></button>';
     }
 
     function glyph(value) { return /^\s*</.test(value || '') ? value : icon(value); }
@@ -823,21 +1151,1190 @@ function identityAvatar(hashValue, size) {
         };
         openMenu = handle;
         if (!opts.keepFocus) {
-            var first = pop.querySelector('.ui-menu-item[aria-checked="true"], .ui-menu-item:not([disabled])');
+            // The checked item when there is one, else the first that can be picked.
+            var first = pop.querySelector('.ui-menu-item[aria-checked="true"]:not([disabled])') ||
+                pop.querySelector('.ui-menu-item:not([disabled])');
             if (first) try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); }
         }
         return handle;
     }
 
+    // ------------------------------------------------------------------ RS.kit.popover
+    // An anchored, non-modal panel above or below its trigger on desktop; a kit.dialog sheet on a
+    // phone. opts: { html, label, describedBy, className, sheetClass, head (sheet head markup), sheet
+    // (force true or false), focus (selector), align: 'end' (right edges together; default the left
+    // edges), placement: 'below' (under the trigger; default above when there is room) or 'side' (beside
+    // the trigger's sidebar, bottoms level; the other side when there is no room), onClose() }.
+    // Escape, an outside click, or a second press on the trigger closes it, and focus returns to the
+    // trigger. Returns { el, close(), isOpen() }.
+    var openPopover = null;
+    function popover(trigger, opts) {
+        opts = opts || {};
+        if (openPopover && openPopover.trigger === trigger) { openPopover.close(true); return null; }
+        if (openPopover) openPopover.close(false);
+        var handle = { trigger: trigger, closed: false };
+        var expands = !!(trigger && trigger.setAttribute);
+        if (expands) trigger.setAttribute('aria-expanded', 'true');
+        function finish() {
+            if (openPopover === handle) openPopover = null;
+            if (expands) trigger.setAttribute('aria-expanded', 'false');
+            if (typeof opts.onClose === 'function') opts.onClose();
+        }
+        var useSheet = opts.sheet != null ? !!opts.sheet : compact();
+        if (useSheet) {
+            var sheet = dialog({
+                className: opts.sheetClass || opts.className,
+                head: opts.head,
+                title: opts.head ? null : opts.label,
+                body: opts.html,
+                focus: opts.focus || null,
+                onClose: function() { handle.closed = true; finish(); }
+            });
+            if (opts.describedBy) sheet.dialog.setAttribute('aria-describedby', opts.describedBy);
+            if (opts.label) sheet.dialog.setAttribute('aria-label', opts.label);
+            handle.el = sheet.dialog;
+            handle.close = function() { sheet.close(null); };
+            handle.isOpen = function() { return !handle.closed; };
+            openPopover = handle;
+            return handle;
+        }
+        var pop = document.createElement('div');
+        pop.className = 'ui-pop ui-pop--panel' + (opts.className ? ' ' + opts.className : '');
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-modal', 'false');
+        if (opts.label) pop.setAttribute('aria-label', opts.label);
+        if (opts.describedBy) pop.setAttribute('aria-describedby', opts.describedBy);
+        pop.innerHTML = opts.html || '';
+        document.body.appendChild(pop);
+        function place() {
+            if (handle.closed || !trigger.isConnected) return;
+            var r = trigger.getBoundingClientRect(), m = 8;
+            if (opts.placement === 'side') {
+                var rail = (trigger.closest && trigger.closest('.ui-sidebar')) || trigger;
+                var box = rail.getBoundingClientRect();
+                var foot = Math.max(8, window.innerHeight - r.bottom);
+                pop.style.bottom = Math.round(foot) + 'px';
+                pop.style.top = '';
+                pop.style.maxHeight = Math.round(Math.min(640, window.innerHeight - foot - 16)) + 'px';
+                var flip = box.right + m + pop.offsetWidth > window.innerWidth - 8;
+                pop.style.left = Math.round(flip ? Math.max(8, box.left - m - pop.offsetWidth) : box.right + m) + 'px';
+                pop.style.transformOrigin = 'bottom ' + (flip ? 'right' : 'left');
+                return;
+            }
+            var room = r.top - m - 16;
+            var below = opts.placement === 'below';
+            if (below) {
+                var under = window.innerHeight - r.bottom - m - 16;
+                pop.style.maxHeight = Math.round(Math.max(240, Math.min(640, under))) + 'px';
+                pop.style.top = Math.round(Math.max(16, Math.min(r.bottom + m, window.innerHeight - pop.offsetHeight - 16))) + 'px';
+                pop.style.bottom = '';
+            } else if (room < 240) {
+                pop.style.top = Math.round(Math.min(r.bottom + m, window.innerHeight - pop.offsetHeight - 16)) + 'px';
+                pop.style.bottom = '';
+            } else {
+                pop.style.bottom = Math.round(window.innerHeight - r.top + m) + 'px';
+                pop.style.top = '';
+                pop.style.maxHeight = Math.round(Math.min(640, room)) + 'px';
+            }
+            var end = opts.align === 'end';
+            pop.style.left = Math.round(Math.max(8, Math.min(end ? r.right - pop.offsetWidth : r.left, window.innerWidth - pop.offsetWidth - 8))) + 'px';
+            if (below || end) pop.style.transformOrigin = (below ? 'top ' : 'bottom ') + (end ? 'right' : 'left');
+        }
+        place();
+        function outside(e) {
+            if (pop.contains(e.target) || (trigger && trigger.contains && trigger.contains(e.target))) return;
+            // A menu or dialog opened from inside the popover keeps it open.
+            if (e.target.closest && e.target.closest('.ui-pop, .ui-modal')) return;
+            handle.close(false);
+        }
+        function onKey(e) {
+            if (e.key === 'Escape') {
+                if (document.querySelector('.ui-modal.open, .ui-menu.ui-pop')) return;
+                e.preventDefault();
+                handle.close(true);
+            } else if (e.key === 'Tab' && pop.contains(document.activeElement)) {
+                var items = Array.prototype.filter.call(pop.querySelectorAll(FOCUSABLE), function(el) { return el.offsetParent !== null; });
+                if (!items.length) return;
+                var first = items[0], last = items[items.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+        }
+        document.addEventListener('pointerdown', outside, true);
+        document.addEventListener('keydown', onKey);
+        window.addEventListener('resize', place);
+        handle.el = pop;
+        handle.place = place;
+        handle.isOpen = function() { return !handle.closed; };
+        handle.close = function(returnFocus) {
+            if (handle.closed) return;
+            handle.closed = true;
+            document.removeEventListener('pointerdown', outside, true);
+            document.removeEventListener('keydown', onKey);
+            window.removeEventListener('resize', place);
+            var hadFocus = pop.contains(document.activeElement);
+            pop.classList.add('is-closing');
+            setTimeout(function() { if (pop.parentNode) pop.parentNode.removeChild(pop); }, 120);
+            if ((hadFocus || returnFocus) && trigger && trigger.focus && trigger.isConnected) {
+                try { trigger.focus({ preventScroll: true }); } catch (_) { trigger.focus(); }
+            }
+            finish();
+        };
+        openPopover = handle;
+        var target = (opts.focus && pop.querySelector(opts.focus)) || pop;
+        if (target === pop) pop.setAttribute('tabindex', '-1');
+        try { target.focus({ preventScroll: true }); } catch (_) {}
+        return handle;
+    }
+
+    // ------------------------------------------------------------------ RS.kit.netStatus
+    // One status component for every client: you and the network. It shows and
+    // switches existing connections; it never adds, edits, or hosts. model(status, ctx) turns the
+    // host's api_network_status (and network_status events) into words; render(model, opts) draws a
+    // form; update(root, model, opts) changes it in place; bind(root, opts) runs its controls.
+    // While the offline host serves (status.core 'off') it is one line and ctx.coreOffAction ({ label, route }).
+    var WAYS = {
+        tcp: { label: 'Internet', tile: 'info', glyph: 'globe' },
+        ble: { label: 'Bluetooth Peer', tile: 'purple', glyph: 'bluetooth' },
+        local: { label: 'Local Network', tile: 'warning', glyph: 'wifi' },
+        lora: { label: 'Radio', tile: 'online', glyph: 'tower' }
+    };
+    var WAY_ORDER = ['tcp', 'ble', 'local', 'lora'];
+    var STAY = [[600, '10 min'], [1800, '30 min'], [3600, '1 hour'], [0, 'Always']];
+    var TONES = {
+        online: { dot: 'ui-dot ui-dot--online', word: 'ui-netstatus-word ui-netstatus-word--online' },
+        warning: { dot: 'ui-dot ui-dot--warning', word: 'ui-netstatus-word ui-netstatus-word--warning' },
+        muted: { dot: 'ui-dot', word: 'ui-netstatus-word' },
+        error: { dot: 'ui-dot ui-dot--error', word: 'ui-netstatus-word ui-netstatus-word--error' }
+    };
+    // Plain words for the host's trouble codes; its own text wins when it sends one.
+    var TROUBLE = {
+        refused: 'Couldn’t reach the server', timed_out: 'Couldn’t reach the server', dns: 'Server name not found',
+        unreachable: 'Couldn’t reach the server', closed_by_peer: 'The server closed the connection', other: 'Couldn’t connect',
+        blocked: 'Blocked by the server', unverified: 'Failed verification', bluetooth_off: 'Bluetooth is off',
+        permission: 'Needs Bluetooth permission. Tap to allow it in Ratspeak Core.', multicast: 'Multicast unavailable', usb: 'Waiting for USB', wifi: 'Waiting for Wi-Fi',
+        start: 'Couldn’t start. Turn it off and on to try again.'
+    };
+    // Conditions take the warning ink; everything else in trouble is a failure.
+    var CONDITIONS = { bluetooth_off: 1, permission: 1, multicast: 1, usb: 1, wifi: 1 };
+    var SHORT = { bluetooth_off: 'Bluetooth is off', permission: 'Needs permission', multicast: 'Unavailable', usb: 'Waiting for USB', wifi: 'Needs Wi-Fi', start: 'Can’t start' };
+
+    function oxford(names) {
+        if (names.length <= 1) return names.join('');
+        if (names.length === 2) return names[0] + ' and ' + names[1];
+        return names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1];
+    }
+    function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+    function minutesLeft(expiresAt, now) {
+        if (!expiresAt) return null;
+        var secs = Math.max(0, Number(expiresAt) - now / 1000);
+        return Math.max(1, Math.round(secs / 60));
+    }
+    function stayLabel(duration) {
+        for (var i = 0; i < STAY.length; i++) if (STAY[i][0] === Number(duration || 0)) return STAY[i][1];
+        return duration ? Math.round(duration / 60) + ' min' : 'Always';
+    }
+    function itemState(item) {
+        var state = String(item.state || 'off');
+        if (state !== 'up' && state !== 'paused' && state !== 'off' && (item.trouble_code || item.trouble)) return 'trouble';
+        return state === 'connecting' || state === 'starting' ? 'pending' : state;
+    }
+    function troubleText(item) { return item.trouble || TROUBLE[item.trouble_code] || TROUBLE.other; }
+    function battery(item) {
+        var b = item.battery;
+        if (b == null) return null;
+        var pct = typeof b === 'object' ? b.percent : b;
+        return pct == null ? null : Math.round(Number(pct));
+    }
+
+    // One way's row and tile words.
+    function wayModel(kind, items, status, now) {
+        var w = { kind: kind, label: WAYS[kind].label, glyph: WAYS[kind].glyph, tile: WAYS[kind].tile, items: items };
+        var states = items.map(itemState);
+        var up = states.filter(function(s) { return s === 'up'; }).length;
+        var pending = states.filter(function(s) { return s === 'pending'; }).length;
+        var paused = states.filter(function(s) { return s === 'paused'; }).length;
+        var trouble = states.filter(function(s) { return s === 'trouble'; }).length;
+        var on = states.filter(function(s) { return s !== 'off'; }).length;
+        w.on = on > 0;
+        w.state = !w.on ? 'off' : up ? 'up' : paused === on ? 'paused' : trouble && !pending ? 'trouble' : 'pending';
+        var names = items.filter(function(it, i) { return states[i] !== 'off' && it.name; }).map(function(it) { return it.name; });
+        var firstTrouble = items.filter(function(it, i) { return states[i] === 'trouble'; })[0];
+        w.t = null; w.st = null; w.stTone = null;
+        if (kind === 'ble') {
+            var ble = status.ble || {};
+            var left = ble.duration ? minutesLeft(ble.expires_at, now) : null;
+            var time = ble.duration ? (left ? left + ' min left' : '') : 'Stays on';
+            var peers = Number(ble.peer_count || 0);
+            // Linked, but no signed announce yet: connected, just not named.
+            var unnamed = peers ? 0 : Number(ble.unnamed || 0);
+            var bleTrouble = ble.state === 'bluetooth_off' ? 'bluetooth_off' : ble.permission === 'needed' || ble.state === 'permission_needed' ? 'permission' : null;
+            if (!w.on && !ble.on) { w.on = false; w.state = 'off'; w.st = 'Off'; }
+            else if (ble.paused || w.state === 'paused') { w.on = true; w.state = 'paused'; w.st = 'Paused'; }
+            else if (bleTrouble) { w.on = true; w.state = 'trouble'; w.st = TROUBLE[bleTrouble]; w.stTone = 'warning'; w.code = bleTrouble; }
+            else {
+                w.on = true;
+                w.state = peers || unnamed ? 'up' : 'pending';
+                var who = peers === 1 && ble.peers && ble.peers[0] ? ble.peers[0] : peers ? plural(peers, 'peer', 'peers')
+                    : unnamed ? plural(unnamed, 'device connected', 'devices connected') : 'Looking nearby…';
+                w.t = who; w.st = time;
+            }
+            w.stay = w.on && (w.state === 'up' || w.state === 'pending') ? { value: Number(ble.duration || 0), label: stayLabel(ble.duration), left: left } : null;
+            w.short = w.state === 'off' ? 'Off' : w.state === 'paused' ? 'Paused' : w.state === 'trouble' ? SHORT[w.code] :
+                (peers ? plural(peers, 'peer', 'peers') : unnamed ? plural(unnamed, 'device', 'devices') : 'Looking') + ' · ' + (ble.duration ? (left || 0) + ' min' : 'Always');
+            w.full = w.state === 'off' ? 'Off' : w.state === 'paused' ? 'Paused. Tap to resume.' : w.state === 'trouble' ? w.st : (w.t + ', ' + (ble.duration ? left + ' min left' : 'stays on'));
+            return w;
+        }
+        if (!w.on) {
+            w.st = 'Off';
+        } else if (kind === 'local') {
+            var lpeers = items.reduce(function(n, it) { return n + Number(it.peers || 0); }, 0);
+            if (w.state === 'paused') { w.t = names.join(', ') || null; w.st = 'Paused'; }
+            else if (firstTrouble && !lpeers) { w.st = troubleText(firstTrouble); w.stTone = CONDITIONS[firstTrouble.trouble_code] ? 'warning' : 'trouble'; w.code = firstTrouble.trouble_code; w.state = 'trouble'; }
+            else if (lpeers) { w.t = names.join(', ') || null; w.st = plural(lpeers, 'peer', 'peers'); w.state = 'up'; }
+            else { w.st = 'Looking for peers…'; w.state = 'pending'; }
+            w.peers = lpeers;
+        } else {
+            // Names while all are up; one name with its state; a count with a state;
+            // trouble's reason alone. The names stay in the tooltip and the switch's description.
+            w.names = names.length ? oxford(names) : null;
+            w.t = w.names;
+            if (w.state === 'paused') w.st = 'Paused';
+            else if (w.state === 'pending') { w.st = 'Connecting…'; w.stTone = 'warning'; }
+            else if (w.state === 'trouble') { w.st = troubleText(firstTrouble); w.stTone = CONDITIONS[firstTrouble.trouble_code] ? 'warning' : 'trouble'; w.code = firstTrouble.trouble_code; w.t = null; }
+            else if (up < on) { w.t = null; w.st = up + ' of ' + on + ' connected'; }
+            if (w.t && w.st && on > 1) w.t = kind === 'lora' ? plural(on, 'radio', 'radios') : plural(on, 'server', 'servers');
+            if (kind === 'lora') {
+                var b = items.map(battery).filter(function(v) { return v != null; });
+                if (b.length === 1 && names.length === 1) w.batt = b[0];
+            }
+        }
+        // Short tile words.
+        if (w.state === 'off') w.short = 'Off';
+        else if (w.state === 'paused') w.short = 'Paused';
+        else if (w.state === 'pending') w.short = kind === 'local' ? 'Looking…' : 'Connecting…';
+        else if (w.state === 'trouble') w.short = SHORT[w.code] || (kind === 'tcp' ? 'Can’t connect' : 'Can’t start');
+        else if (kind === 'tcp') w.short = up === 1 ? (items.filter(function(it, i) { return states[i] === 'up'; })[0].name || '1 server') : up + ' servers';
+        else if (kind === 'local') w.short = plural(w.peers, 'peer', 'peers');
+        else w.short = up === 1 ? (items.filter(function(it, i) { return states[i] === 'up'; })[0].name || 'Radio') + (w.batt != null ? ' · ' + w.batt + '%' : '') : up + ' radios';
+        w.full = w.state === 'off' ? 'Off' : w.state === 'paused' ? 'Paused. Tap to resume.' :
+            w.state === 'trouble' ? w.st : [w.names || w.t, w.st].filter(Boolean).join(', ') + (w.state === 'up' && kind !== 'local' && !w.st ? ', connected' : '') + (w.batt != null ? ', battery ' + w.batt + '%' : '');
+        return w;
+    }
+
+    // ctx: { now (ms), reconnecting, absent (the host is gone where no gate covers) }.
+    function netModel(status, ctx) {
+        ctx = ctx || {};
+        var now = ctx.now || Date.now();
+        var m = { status: status || null, now: now, ways: [] };
+        if (ctx.absent || !status) {
+            m.key = 'netoff'; m.tone = 'error'; m.word = 'Network is off'; m.empty = 'netoff';
+            return m;
+        }
+        // The offline host (API 1.1): Ratspeak Core is off, so nothing here is the network's.
+        if (status.core === 'off') {
+            m.key = 'coreoff'; m.tone = 'muted'; m.word = m.title = 'Ratspeak Core is off'; m.empty = 'coreoff';
+            m.action = ctx.coreOffAction && ctx.coreOffAction.label ? ctx.coreOffAction : { label: 'Open Ratspeak Core', route: 'app' };
+            return m;
+        }
+        var byKind = {};
+        (status.ways || []).forEach(function(way) { if (way && WAYS[way.kind]) byKind[way.kind] = (way.items || []).slice(); });
+        var ble = status.ble || {};
+        var hasServer = (byKind.tcp || []).length > 0, hasRadio = (byKind.lora || []).length > 0;
+        WAY_ORDER.forEach(function(kind) {
+            var items = byKind[kind] || [];
+            if (kind === 'ble') { if (!ble.available && !ble.on) return; }
+            else if (kind === 'local') { if (status.local && status.local.available === false && !items.length) return; }
+            else if (!items.length) return;
+            m.ways.push(wayModel(kind, items, status, now));
+        });
+        var ago = status.last_announce_at ? time.sentence(status.last_announce_at, now) : '';
+        m.foot = ago ? 'Announced ' + ago : 'Not announced yet';
+        m.footTitle = status.last_announce_at ? time.full(status.last_announce_at) : '';
+        var bleWay = m.ways.filter(function(w) { return w.kind === 'ble'; })[0];
+        m.stay = bleWay && bleWay.stay ? bleWay.stay : null;
+        var reach = Number(status.reach_count || 0);
+        var upWays = m.ways.filter(function(w) { return w.state === 'up'; });
+        var onWays = m.ways.filter(function(w) { return w.on; });
+        var connections = m.ways.reduce(function(n, w) {
+            return n + (w.kind === 'ble' ? (w.state === 'up' ? 1 : 0) : w.items.filter(function(it) { return itemState(it) === 'up'; }).length);
+        }, 0);
+        if (ctx.reconnecting) {
+            m.key = 'reconnecting'; m.tone = 'warning'; m.word = m.title = 'Reconnecting…';
+            m.line = 'Reconnecting to Ratspeak Core.'; m.foot = '';
+            m.disabled = true;
+            m.acts = { pauseDisabled: 'Reconnecting', announceDisabled: 'Reconnecting' };
+            return m;
+        }
+        if (!hasServer && !hasRadio && !upWays.length && !(status.paused_all)) {
+            m.key = 'notconn'; m.tone = 'muted'; m.word = 'Not connected'; m.empty = 'notconn';
+            m.title = 'Not connected'; m.line = 'Join a server to reach people anywhere.';
+            return m;
+        }
+        if (status.paused_all) {
+            var n = Number(status.paused_count || onWays.length);
+            m.key = 'paused'; m.tone = 'muted'; m.word = m.title = 'Paused';
+            m.line = plural(n, 'connection', 'connections') + ' paused. Messages wait until you resume.';
+            m.qline = 'Messages wait until you resume.';
+            m.acts = { resume: true, announceDisabled: 'Resume to announce' };
+            m.ways.forEach(function(w) { if (w.on) { w.state = 'paused'; w.st = 'Paused'; w.stTone = null; w.short = 'Paused'; w.full = 'Paused. Tap to resume.'; w.stay = null; } });
+            m.stay = null;
+            return m;
+        }
+        if (upWays.length) {
+            var bleOnly = upWays.length === 1 && upWays[0].kind === 'ble';
+            m.tone = 'online';
+            m.acts = {};
+            if (bleOnly) {
+                var left = bleWay && bleWay.stay ? bleWay.stay.left : null;
+                m.key = 'bt'; m.title = 'Bluetooth only';
+                m.word = bleWay && bleWay.stay && bleWay.stay.value ? 'Bluetooth · ' + (left || 0) + ' min' : 'Bluetooth only';
+                m.line = 'Reaching ' + plural(reach, 'peer', 'peers') + ' nearby';
+                m.qline = m.line + ' · ' + m.foot;
+            } else {
+                m.key = 'online'; m.word = m.title = 'Online';
+                m.line = 'Reaching ' + plural(reach, 'peer', 'peers') + ' through ' + plural(connections, 'connection', 'connections');
+                m.qline = 'Reaching ' + plural(reach, 'peer', 'peers') + ' · ' + m.foot;
+            }
+            return m;
+        }
+        if (!onWays.length) {
+            m.key = 'alloff'; m.tone = 'muted'; m.word = m.title = 'Offline';
+            m.line = 'Every connection is off. Turn one on to send and receive.';
+            m.qline = 'Every connection is off. Turn one on to send.';
+            m.acts = null;
+            return m;
+        }
+        var pendingWays = onWays.filter(function(w) { return w.state === 'pending'; });
+        // Bluetooth Peer and Local Network that hear nobody yet are working: they look, nothing starts.
+        var looking = pendingWays.filter(function(w) { return w.kind === 'ble' || w.kind === 'local'; });
+        if (looking.length && looking.length === pendingWays.length) {
+            var kinds = looking.map(function(w) { return w.kind; });
+            m.key = 'looking'; m.tone = 'warning'; m.word = m.title = 'Looking nearby…';
+            m.line = m.qline = kinds.length > 1 ? 'Looking for people nearby and on this network.'
+                : kinds[0] === 'ble' ? 'Bluetooth Peer is looking for people nearby.' : 'Local Network is looking for devices on this network.';
+            m.acts = { announceDisabled: 'Nobody nearby yet' };
+            return m;
+        }
+        if (pendingWays.length) {
+            m.key = 'connecting'; m.tone = 'warning'; m.word = m.title = 'Connecting…';
+            m.line = m.qline = 'Your connections are starting.';
+            m.acts = { announceDisabled: 'Connect first' };
+            return m;
+        }
+        // Bluetooth Peer alone, waiting for the phone's permission: it says so, as its tile does.
+        if (onWays.length === 1 && onWays[0].kind === 'ble' && onWays[0].code === 'permission') {
+            m.key = 'permission'; m.tone = 'warning'; m.word = m.title = SHORT.permission;
+            m.line = m.qline = 'Bluetooth Peer needs permission to find people nearby.';
+            m.acts = { announceDisabled: SHORT.permission };
+            return m;
+        }
+        m.key = 'trouble'; m.tone = 'error'; m.word = m.title = 'Offline';
+        m.line = 'No connection is up. Messages wait on this device and send when one is.';
+        m.qline = 'Messages wait and send when a connection is up.';
+        m.acts = { announceDisabled: 'Connect first' };
+        m.ways.forEach(function(w) { if (w.state === 'trouble') w.stay = null; });
+        m.stay = null;
+        return m;
+    }
+
+    // { word, tone, title, line, footnote } for a trigger, a tray line, or a sidebar foot.
+    function netSummary(m) {
+        return { key: m.key, word: m.word, tone: m.tone, title: m.title || m.word, line: m.line || '', footnote: m.foot || '' };
+    }
+
+    function nsSwitch(w, id, m) {
+        var busy = !!w.busy;
+        return '<label class="ui-switch' + (busy ? ' is-busy' : '') + '"><input type="checkbox" role="switch" data-ns-way="' + w.kind + '"' +
+            ' aria-labelledby="' + id + '-l" aria-describedby="' + id + '-d"' + (w.on ? ' checked' : '') + (busy || m.disabled ? ' disabled' : '') +
+            '><span class="track"></span></label>';
+    }
+    function nsBattery(pct) {
+        var level = pct >= 60 ? 'high' : pct >= 25 ? 'mid' : 'low';
+        return '<span class="ui-row-trail batt batt--' + level + '" aria-hidden="true" title="Battery ' + pct + '%"><span class="n">' + pct + '%</span>' +
+            icon(pct >= 60 ? 'battery-full' : pct >= 25 ? 'battery-half' : 'battery') + '</span>';
+    }
+    // A count or a reason stands in for the names; the tooltip and the switch's description keep them.
+    function nsDesc(w, id) {
+        var shown = [w.t, w.st].filter(Boolean).join(' · ');
+        var full = w.names && w.t !== w.names ? [w.names, w.st].filter(Boolean).join(' · ') : '';
+        var t = w.t ? '<span class="t">' + esc(w.t) + '</span>' : '';
+        var st = w.st ? '<span class="st">' + (w.t ? '<span aria-hidden="true">·</span> ' : '') +
+            '<span' + (w.stTone ? ' class="is-' + w.stTone + '"' : '') + '>' + esc(w.st) + '</span></span>' : '';
+        if (full && full !== shown) {
+            return '<span class="ui-prop-desc ui-netstatus-desc" id="' + id + '-d" title="' + esc(full) + '">' +
+                '<span class="ui-netstatus-desc-shown" aria-hidden="true">' + t + st + '</span><span class="ui-sr">' + esc(full) + '</span></span>';
+        }
+        return '<span class="ui-prop-desc ui-netstatus-desc" id="' + id + '-d">' + t + st + '</span>';
+    }
+    function nsStay(stay, id) {
+        return '<div class="ui-netstatus-stay" data-ns-stay><span class="ui-label" id="' + id + '-stay-l">Stay on for</span>' +
+            '<div class="ui-seg ui-seg--block" role="radiogroup" aria-labelledby="' + id + '-stay-l">' +
+            STAY.map(function(o) {
+                var on = o[0] === stay.value;
+                return '<button type="button" role="radio" data-ns-stay-value="' + o[0] + '" aria-checked="' + on + '"' + (on ? '' : ' tabindex="-1"') + '>' + o[1] + '</button>';
+            }).join('') + '</div></div>';
+    }
+    function nsWayRow(w, m, pre) {
+        var id = (pre || 'ns') + '-' + w.kind;
+        var row = '<div class="ui-prop" data-way="' + w.kind + '"' + (w.busy ? ' aria-busy="true"' : '') + '><span class="ui-tile ui-tile--' + w.tile + '">' + icon(w.glyph) + '</span>' +
+            '<span class="ui-prop-text"><span class="ui-prop-label" id="' + id + '-l">' + esc(w.label) + '</span>' + nsDesc(w, id) + '</span>' +
+            (w.batt != null ? nsBattery(w.batt) : '') + nsSwitch(w, id, m) + '</div>';
+        if (w.kind === 'ble' && w.stay) row += nsStay(w.stay, id);
+        return row;
+    }
+    function nsWays(m, ways, pre) {
+        return '<div class="ui-netstatus-ways">' + ways.map(function(w) { return nsWayRow(w, m, pre); }).join('') + '</div>';
+    }
+    function nsSummary(m) {
+        return '<div class="ui-netstatus-sum"><h2 class="ui-netstatus-title" data-ns-title tabindex="-1"><span class="' + TONES[m.tone].dot + '" aria-hidden="true"></span>' +
+            '<span data-ns-title-text>' + esc(m.title) + '</span></h2>' +
+            '<p class="ui-netstatus-line" data-ns-line>' + esc(m.line || '') + '</p>' +
+            '<p class="ui-netstatus-foot" data-ns-foot>' + (m.foot ? '<time' + (m.footTitle ? ' title="' + esc(m.footTitle) + '"' : '') + '>' + esc(m.foot) + '</time>' : '') + '</p></div>';
+    }
+    function nsActions(m) {
+        if (!m.acts) return '';
+        var a = m.acts;
+        var left = a.resume
+            ? '<button type="button" class="ui-btn ui-btn--primary" data-ns-act="resume">' + icon('play') + '<span>Resume all</span></button>'
+            : '<button type="button" class="ui-btn ui-btn--quiet" data-ns-act="pause"' + (a.pauseDisabled ? ' disabled title="' + esc(a.pauseDisabled) + '"' : '') + '>' + icon('pause') + '<span>Pause all</span></button>';
+        var right = '<button type="button" class="ui-btn" data-ns-act="announce"' + (a.announceDisabled ? ' disabled title="' + esc(a.announceDisabled) + '"' : '') + '>' + icon('megaphone') + '<span>Announce</span></button>';
+        return '<div class="ui-netstatus-acts">' + left + right + '</div>';
+    }
+    function nsHandoff(label, route, arg) {
+        return '<button type="button" class="ui-prop ui-netstatus-handoff" data-ns-open="' + esc(route || 'connections') + '"' + (arg ? ' data-ns-arg="' + esc(arg) + '"' : '') + '>' + icon('network', 'lead') +
+            '<span class="ui-prop-text"><span class="ui-prop-label">' + esc(label) + '</span></span>' + icon('external') + '</button>';
+    }
+    // Ratspeak Core is off: one line and the way to turn it on, and nothing to switch.
+    function nsCoreOff(m) {
+        return '<button type="button" class="ui-btn ui-btn--primary ui-btn--block" data-ns-open="' + esc(m.action.route || 'app') + '">' +
+            icon('power') + '<span>' + esc(m.action.label) + '</span></button>';
+    }
+    function nsEmpty(kind, opts, m) {
+        if (kind === 'coreoff') {
+            return '<div class="ui-empty"><p class="ui-empty-title" data-ns-title tabindex="-1">' + esc(m.title) + '</p>' +
+                '<div class="ui-empty-actions">' + nsCoreOff(m) + '</div></div>';
+        }
+        if (kind === 'netoff') {
+            return '<div class="ui-empty"><span class="ui-tile ui-tile--lg ui-tile--error">' + icon('power') + '</span>' +
+                '<p class="ui-empty-title" data-ns-title tabindex="-1">' + esc(opts.offTitle || 'Ratspeak Core isn’t running') + '</p><p class="ui-empty-body">' + esc(opts.offBody || 'Ratspeak sends and receives messages through it.') + '</p>' +
+                '<div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn--primary ui-btn--block" data-ns-open="app">' + icon('external') + '<span>' + esc(opts.offAction || 'Open Ratspeak Core') + '</span></button></div></div>';
+        }
+        return '<div class="ui-empty"><span class="ui-tile ui-tile--lg">' + icon('globe') + '</span>' +
+            '<p class="ui-empty-title" data-ns-title tabindex="-1">Connect to start messaging</p><p class="ui-empty-body">Join a server to reach people anywhere, or turn on Bluetooth Peer to reach people nearby.</p>' +
+            '<div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn--primary ui-btn--block" data-ns-open="connections_new" data-ns-arg="tcp">' + icon('external') + '<span>Connect in Ratspeak Core</span></button></div></div>';
+    }
+    // The ringed face that marks your reach; rows keep their dots.
+    function nsRing(seed, size, m, cls) {
+        return '<span class="ui-avatar ui-avatar--' + size + ' shell-reach-ring' + (cls ? ' ' + cls : '') + '" role="img" aria-label="' + esc(m.word) + '">' +
+            (typeof identityAvatar === 'function' ? identityAvatar(seed, size) : '') + '</span>';
+    }
+    function nsWho(m, who) {
+        var sub = who.status ? esc(who.status) : esc(who.short || '');
+        return '<div class="ui-netstatus-who is-reach-' + m.tone + '"><button type="button" class="ui-row" data-ns-profile aria-label="' + esc(who.name) + (who.status ? ', ' + esc(who.status) : '') + '. Open Profile">' +
+            nsRing(who.hash, 40, m) +
+            '<span class="ui-row-main"><span class="ui-row-top"><span class="ui-row-title">' + esc(who.name) + '</span></span>' +
+            '<span class="ui-row-sub"><span class="t">' + sub + '</span></span></span>' + icon('chevron-right') + '</button>' +
+            (who.share === false ? '' : '<button type="button" class="ui-icon-btn ui-icon-btn--sm" data-ns-share aria-label="Share your contact card" title="Share your contact card">' + icon('qr') + '</button>') + '</div>';
+    }
+    // Quick controls tile: trying tiles take the primary fill.
+    function nsTile(w, m) {
+        var id = 'ns-qt-' + w.kind, trying = w.state === 'up' || w.state === 'pending' || w.state === 'trouble';
+        var glyphName = w.state === 'paused' ? 'pause' : w.state === 'trouble' ? 'alert' : w.glyph;
+        return '<button type="button" class="ui-qtile' + (w.state === 'paused' ? ' is-paused' : '') + '" role="switch" data-ns-tile="' + w.kind + '" aria-checked="' + trying + '" aria-describedby="' + id + '-d"' +
+            (w.busy ? ' aria-busy="true" disabled' : m.disabled ? ' disabled' : '') + '>' + (w.busy ? '<span class="ui-spin" aria-hidden="true"></span>' : icon(glyphName)) +
+            '<span class="lbl">' + esc(w.label) + '</span><span class="st" aria-hidden="true">' + esc(w.short) + '</span>' +
+            '<span class="ui-sr" id="' + id + '-d">' + esc(w.full) + '</span></button>';
+    }
+    function nsQuickHead(m) {
+        return '<div class="ui-netstatus-qhead"><h2 class="ui-dialog-title" data-ns-title tabindex="-1"><span class="' + TONES[m.tone].dot + '" aria-hidden="true"></span><span data-ns-title-text>' +
+            esc(m.empty === 'netoff' ? 'Ratspeak Core isn’t running' : m.title || m.word) + '</span></h2>' +
+            '<p class="ui-netstatus-qline" id="ns-qline" data-ns-line>' + esc(m.empty === 'netoff' ? 'Ratspeak sends and receives messages through it.' : m.qline || m.line || '') + '</p></div>';
+    }
+    function nsQuick(m, opts) {
+        if (m.empty === 'coreoff') return '<div class="ui-netstatus ui-netstatus--quick">' + nsCoreOff(m) + '</div>';
+        if (m.empty === 'netoff') {
+            return '<div class="ui-netstatus ui-netstatus--quick"><button type="button" class="ui-btn ui-btn--primary ui-btn--block" data-ns-open="app">' + icon('external') + '<span>' + esc(opts.offAction || 'Open Ratspeak Core') + '</span></button></div>';
+        }
+        if (m.empty === 'notconn') {
+            return '<div class="ui-netstatus ui-netstatus--quick"><button type="button" class="ui-btn ui-btn--primary ui-btn--block" data-ns-open="connections_new" data-ns-arg="tcp">' + icon('external') + '<span>Connect in Ratspeak Core</span></button>' +
+                (m.ways.length ? '<p class="ui-caption">Nearby</p><div class="ui-qtiles">' + m.ways.map(function(w) { return nsTile(w, m); }).join('') + '</div>' : '') + '</div>';
+        }
+        var bleWay = m.ways.filter(function(w) { return w.kind === 'ble'; })[0];
+        var stay = bleWay && bleWay.stay ? '<div class="ui-netstatus-qstay"><span class="lbl">Bluetooth Peer stays on for</span>' +
+            '<button type="button" class="ui-select ui-select--inline" data-ns-stay-menu aria-haspopup="menu" aria-expanded="false" aria-label="Bluetooth Peer stays on for, ' + esc(bleWay.stay.label) + '">' +
+            '<span class="v">' + esc(bleWay.stay.label) + '</span>' + icon('updown') + '</button></div>' : '';
+        return '<div class="ui-netstatus ui-netstatus--quick"><div class="ui-qtiles">' + m.ways.map(function(w) { return nsTile(w, m); }).join('') + '</div>' + stay +
+            nsActions(m) +
+            (opts.handoff === false ? '' : '<button type="button" class="ui-link ui-netstatus-qlink" data-ns-open="connections">' + icon('external') + 'Open Ratspeak Core</button>') + '</div>';
+    }
+
+    // form: 'panel' (desktop popover), 'inline' (Settings), 'fix' (Delivery details), 'quick' (phone).
+    // opts: { form, who: { name, status, hash, share } , handoff (false hides it),
+    // offTitle, offBody, offAction }.
+    function netRender(m, opts) {
+        opts = opts || {};
+        var form = opts.form || 'panel';
+        if (form === 'quick') return nsQuick(m, opts);
+        if (form === 'fix' && m.empty === 'coreoff') return '<div class="ui-netstatus ui-netstatus--fix" data-reach="coreoff"></div>';
+        if (form === 'fix') {
+            var fixWays = m.ways.filter(function(w) { return m.empty !== 'notconn' || w.kind === 'ble' || w.kind === 'local'; });
+            return '<div class="ui-netstatus ui-netstatus--fix" data-reach="' + esc(m.key) + '">' +
+                (m.key === 'paused' ? '<div class="ui-netstatus-acts">' + '<button type="button" class="ui-btn ui-btn--primary" data-ns-act="resume">' + icon('play') + '<span>Resume all</span></button></div>' : nsWays(m, fixWays, 'nsfix')) + '</div>';
+        }
+        var body;
+        if (m.empty) {
+            body = nsEmpty(m.empty, opts, m) + (m.empty === 'notconn' && m.ways.length ? '<div class="ui-netstatus-ways"><p class="ui-caption">Nearby</p>' +
+                m.ways.map(function(w) { return nsWayRow(w, m); }).join('') + '</div>' : '');
+        } else {
+            body = nsSummary(m) + nsWays(m, m.ways) + nsActions(m);
+        }
+        return '<div class="ui-netstatus ui-netstatus--' + form + '" data-reach="' + esc(m.key) + '">' +
+            (opts.who ? nsWho(m, opts.who) : '') +
+            (form === 'inline' ? body : '<div class="ui-netstatus-body ui-scroll">' + body + '</div>') +
+            (opts.handoff === false || m.empty || form === 'inline' ? '' : nsHandoff('Open Ratspeak Core', 'connections')) + '</div>';
+    }
+
+    // Change a rendered form in place, so focus and an open menu survive. A change of shape (empty
+    // state, ways added or removed, Stay on for shown or hidden) re-renders and restores focus.
+    function netUpdate(root, m, opts) {
+        if (!root) return;
+        opts = opts || {};
+        var form = opts.form || 'panel';
+        var shape = [m.empty || '', m.ways.map(function(w) { return w.kind + (w.stay ? '+' : ''); }).join(','), m.acts ? (m.acts.resume ? 'r' : 'p') : '-'].join('|');
+        var host = root.matches && root.matches('.ui-netstatus') ? root : root.querySelector('.ui-netstatus');
+        if (!host || host.getAttribute('data-shape') !== shape) {
+            var focused = document.activeElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+            var html = netRender(m, opts);
+            if (host && host.parentNode) {
+                host = morphElement(host, html);
+            } else {
+                root.innerHTML = html;
+                host = root.querySelector('.ui-netstatus');
+            }
+            if (host) host.setAttribute('data-shape', shape);
+            if (focused) {
+                var again = root.querySelector(focused);
+                if (again) try { again.focus({ preventScroll: true }); } catch (_) {}
+            }
+            return;
+        }
+        host.setAttribute('data-reach', m.key || '');
+        var title = root.querySelector('[data-ns-title]');
+        if (title) {
+            var dot = title.querySelector('.ui-dot');
+            if (dot) dot.className = TONES[m.tone].dot;
+            var tt = title.querySelector('[data-ns-title-text]');
+            if (tt) tt.textContent = form === 'quick' ? (m.title || m.word) : m.title;
+        }
+        var line = root.querySelector('[data-ns-line]');
+        if (line) line.textContent = form === 'quick' ? (m.qline || m.line || '') : (m.line || '');
+        var foot = root.querySelector('[data-ns-foot]');
+        if (foot) foot.innerHTML = m.foot ? '<time' + (m.footTitle ? ' title="' + esc(m.footTitle) + '"' : '') + '>' + esc(m.foot) + '</time>' : '';
+        var who = root.querySelector('.ui-netstatus-who');
+        if (who) who.className = 'ui-netstatus-who is-reach-' + m.tone;
+        m.ways.forEach(function(w) {
+            var row = root.querySelector('[data-way="' + w.kind + '"]');
+            if (row) {
+                var id = (form === 'fix' ? 'nsfix' : 'ns') + '-' + w.kind;
+                var desc = row.querySelector('.ui-netstatus-desc');
+                if (desc) desc.outerHTML = nsDesc(w, id);
+                var input = row.querySelector('input[data-ns-way]');
+                if (input) { input.checked = !!w.on; input.disabled = !!w.busy || !!m.disabled; }
+                var sw = row.querySelector('.ui-switch');
+                if (sw) sw.classList.toggle('is-busy', !!w.busy);
+                if (w.busy) row.setAttribute('aria-busy', 'true'); else row.removeAttribute('aria-busy');
+                var trail = row.querySelector('.batt');
+                if (trail && w.batt != null) trail.outerHTML = nsBattery(w.batt);
+            }
+            var tile = root.querySelector('[data-ns-tile="' + w.kind + '"]');
+            if (tile) {
+                morphElement(tile, nsTile(w, m));
+            }
+            var stay = w.stay && root.querySelector('[data-ns-stay]');
+            if (stay) Array.prototype.forEach.call(stay.querySelectorAll('[data-ns-stay-value]'), function(b) {
+                var on = Number(b.getAttribute('data-ns-stay-value')) === w.stay.value;
+                b.setAttribute('aria-checked', on ? 'true' : 'false');
+                if (on) b.removeAttribute('tabindex'); else b.setAttribute('tabindex', '-1');
+            });
+            var sel = w.stay && root.querySelector('[data-ns-stay-menu]');
+            if (sel) {
+                sel.querySelector('.v').textContent = w.stay.label;
+                sel.setAttribute('aria-label', 'Bluetooth Peer stays on for, ' + w.stay.label);
+            }
+        });
+        var acts = root.querySelector('.ui-netstatus-acts');
+        if (acts && m.acts) {
+            var pause = acts.querySelector('[data-ns-act="pause"]'), ann = acts.querySelector('[data-ns-act="announce"]');
+            if (pause) { pause.disabled = !!m.acts.pauseDisabled; if (m.acts.pauseDisabled) pause.title = m.acts.pauseDisabled; else pause.removeAttribute('title'); }
+            if (ann && !ann.classList.contains('is-success')) { ann.disabled = !!m.acts.announceDisabled; if (m.acts.announceDisabled) ann.title = m.acts.announceDisabled; else ann.removeAttribute('title'); }
+        }
+    }
+    function focusKey(el) {
+        var attrs = ['data-ns-way', 'data-ns-tile', 'data-ns-act', 'data-ns-stay-value', 'data-ns-open', 'data-ns-profile', 'data-ns-share', 'data-ns-stay-menu', 'data-ns-title'];
+        for (var i = 0; i < attrs.length; i++) {
+            if (el.hasAttribute(attrs[i])) {
+                var v = el.getAttribute(attrs[i]);
+                return '[' + attrs[i] + (v ? '="' + v.replace(/"/g, '') + '"' : '') + ']';
+            }
+        }
+        return null;
+    }
+
+    // The commands behind each control. opts: { model() (current), invoke(name, args),
+    // toast(text, tone), open(route, arg), profile(), share(), busy(kind, on) (redraw), announced() }.
+    function netCommands(kind, turnOn, m) {
+        var way = m.ways.filter(function(w) { return w.kind === kind; })[0];
+        if (!way) return [];
+        if (kind === 'ble') {
+            if (!turnOn) return [['disable_ble_peer_interface', {}]];
+            var ble = (m.status && m.status.ble) || {};
+            if (way.state === 'paused') return [['resume_interface', { args: { name: 'Bluetooth Peer', iface_type: 'ble_peer' } }]];
+            return [['enable_ble_peer_interface', { args: { duration: ble.duration != null && ble.duration !== '' ? Number(ble.duration) : 1800 } }]];
+        }
+        if (kind === 'local') {
+            var paused = way.items.filter(function(it) { return itemState(it) === 'paused'; });
+            if (turnOn && paused.length) return paused.map(function(it) { return ['resume_interface', { args: { name: it.name, iface_type: it.iface_type || null } }]; });
+            if (turnOn) return [['enable_auto_interface', {}]];
+            return [['disable_auto_interface', way.items[0] && way.items[0].name ? { name: way.items[0].name } : {}]];
+        }
+        return way.items.filter(function(it) {
+            var st = itemState(it);
+            return turnOn ? (st === 'off' || st === 'paused') : st !== 'off';
+        }).map(function(it) {
+            return turnOn ? ['resume_interface', { args: { name: it.name, iface_type: it.iface_type || null } }]
+                : ['pause_interface', { args: { name: it.name, iface_type: it.iface_type || null, off: true } }];
+        });
+    }
+    var OFF_TOAST = { tcp: 'Internet is off', ble: 'Bluetooth Peer is off', local: 'Local Network is off', lora: 'Radio is off' };
+    function netBind(root, opts) {
+        if (!root || root._nsBound) return;
+        root._nsBound = true;
+        var invoke = opts.invoke || function(name, args) { return RS.invoke(name, args); };
+        var toast = opts.toast || function(text, tone) { if (typeof showToast === 'function') showToast(text, tone === 'error' ? 'toast-error' : 'toast-success', tone === 'error' ? 5000 : 2500); };
+        function run(list) {
+            return list.reduce(function(p, c) { return p.then(function() { return invoke(c[0], c[1]); }); }, Promise.resolve());
+        }
+        function setWay(kind, turnOn) {
+            var m = opts.model();
+            var cmds = netCommands(kind, turnOn, m);
+            if (!cmds.length) return;
+            if (opts.busy) opts.busy(kind, true);
+            run(cmds).then(function() {
+                if (!turnOn) toast(OFF_TOAST[kind]);
+            }, function(err) {
+                toast(turnOn ? 'Could not turn it on' : 'Could not turn it off', 'error');
+                if (opts.failed) opts.failed(kind, err);
+            }).then(function() { if (opts.busy) opts.busy(kind, false); });
+        }
+        root.addEventListener('change', function(e) {
+            var input = e.target.closest && e.target.closest('input[data-ns-way]');
+            if (!input) return;
+            setWay(input.getAttribute('data-ns-way'), input.checked);
+        });
+        root.addEventListener('click', function(e) {
+            var t = e.target.closest ? e.target : null;
+            if (!t) return;
+            var tile = t.closest('[data-ns-tile]');
+            if (tile && !tile.disabled) {
+                var kind = tile.getAttribute('data-ns-tile');
+                var w = opts.model().ways.filter(function(x) { return x.kind === kind; })[0];
+                // A permission only Ratspeak Core can ask for: it asks, then turns it on.
+                if (w && w.code === 'permission' && opts.open) { opts.open('connections_new', kind); return; }
+                if (w) setWay(kind, w.state === 'off' || w.state === 'paused');
+                return;
+            }
+            var stay = t.closest('[data-ns-stay-value]');
+            if (stay) { setStay(Number(stay.getAttribute('data-ns-stay-value'))); return; }
+            var stayMenu = t.closest('[data-ns-stay-menu]');
+            if (stayMenu) {
+                var mm = opts.model(), bw = mm.ways.filter(function(x) { return x.kind === 'ble'; })[0];
+                menu(stayMenu, {
+                    title: 'Bluetooth Peer stays on for',
+                    caption: bw && bw.stay && bw.stay.value && bw.stay.left ? 'Turns off in ' + bw.stay.left + ' min' : '',
+                    items: STAY.map(function(o) { return { label: o[1], checked: bw && bw.stay && bw.stay.value === o[0], onSelect: function() { setStay(o[0]); } }; })
+                });
+                return;
+            }
+            var act = t.closest('[data-ns-act]');
+            if (act && !act.disabled) {
+                var which = act.getAttribute('data-ns-act');
+                if (which === 'announce') {
+                    if (opts.announce) opts.announce(act); return;
+                }
+                var mc = opts.model();
+                var count = mc.ways.filter(function(w) { return w.on; }).length;
+                act.disabled = true;
+                // Pause all leaves the servers this device hosts running; they live on Ratspeak Core's Hosting.
+                invoke(which === 'resume' ? 'resume_all_interfaces' : 'pause_all_interfaces', which === 'resume' ? {} : { keepHosted: true }).then(function(reply) {
+                    var n = reply && typeof reply.count === 'number' ? reply.count : Number((mc.status && mc.status.paused_count) || count);
+                    toast(which === 'resume' ? 'Resumed ' + plural(n, 'connection', 'connections') + '.' : (n === 1 ? 'Paused 1 connection.' : 'Paused all ' + n + ' connections.'));
+                }, function() {
+                    toast(which === 'resume' ? 'Could not resume connections' : 'Could not pause connections', 'error');
+                }).then(function() { act.disabled = false; });
+                return;
+            }
+            var open = t.closest('[data-ns-open]');
+            if (open) { if (opts.open) opts.open(open.getAttribute('data-ns-open'), open.getAttribute('data-ns-arg') || null); return; }
+            if (t.closest('[data-ns-profile]')) { if (opts.profile) opts.profile(); return; }
+            if (t.closest('[data-ns-share]')) { if (opts.share) opts.share(); return; }
+        });
+        root.addEventListener('keydown', function(e) {
+            var b = e.target.closest && e.target.closest('[data-ns-stay-value]');
+            if (!b || !/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(e.key)) return;
+            var all = Array.prototype.slice.call(b.parentNode.querySelectorAll('[data-ns-stay-value]'));
+            var i = all.indexOf(b) + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1);
+            var next = all[(i + all.length) % all.length];
+            e.preventDefault();
+            next.focus();
+            setStay(Number(next.getAttribute('data-ns-stay-value')));
+        });
+        function setStay(secs) {
+            invoke('set_ble_peer_duration', { durationSecs: secs }).then(function() {
+                toast(secs ? 'Bluetooth Peer stays on for ' + stayLabel(secs) + ' from now.' : 'Bluetooth Peer stays on until you turn it off.');
+            }, function() { toast('Could not change the time', 'error'); });
+        }
+    }
+
+    // ------------------------------------------------------------------ RS.kit.ringMap
+    // The network map's rules: you in the middle, a node per connection on one ring, each way's nodes together,
+    // clockwise from the first way at the top.
+    var RING_D2R = Math.PI / 180;
+    // Every gap inside a way is one size and every gap between ways another, twice as wide when there is room, so the
+    // ring reads level whatever its labels say. `within` (degrees) is the least an inside gap may be, up to an even spread.
+    // The middle of the first way's best-ranked nodes (`rank[i]`: 0 connected, then connecting, paused, off) sits at the
+    // top, so the way's one connected server is exactly there whatever else the way holds.
+    function ringAngles(kinds, within, rank) {
+        var n = kinds.length, same = [], ns = 0, last = 0, i;
+        if (n < 2) return kinds.map(function() { return -90; });
+        for (i = 0; i < n; i++) { same[i] = kinds[i] === kinds[(i + 1) % n]; if (same[i]) ns++; }
+        var s = Math.min(360 / n, Math.max(within || 0, 360 / (2 * n - ns))), b = ns < n ? (360 - ns * s) / (n - ns) : s, at = [0];
+        for (i = 1; i < n; i++) at.push(at[i - 1] + (same[i - 1] ? s : b));
+        while (last < n - 1 && same[last]) last++;
+        var best = Infinity, lo = 0, hi = last;
+        for (i = 0; rank && i <= last; i++) {
+            if (rank[i] < best) { best = rank[i]; lo = hi = i; } else if (rank[i] === best) hi = i;
+        }
+        var mid = (at[lo] + at[hi]) / 2;
+        return at.map(function(a) { return a - 90 - mid; });
+    }
+    // A label is centred on its node: above it on the ring's upper part, below it elsewhere, whatever its width.
+    function ringSide(a) { return Math.sin(a * RING_D2R) < -0.25 ? 'at-top' : 'at-bottom'; }
+    // The room a node and its label (lw × lh, measured) take along the ring at angle a.
+    function ringAlong(it, a, nodeR) {
+        var w = Math.max(2 * nodeR, it.lw || 0), h = 2 * nodeR + 8 + (it.lh || 0);
+        return Math.abs(Math.sin(a * RING_D2R)) * w + Math.abs(Math.cos(a * RING_D2R)) * h;
+    }
+    // Gives each item ({ kind, rank, lw, lh }) its angle `a` and label side `at`. The gaps inside ways widen, all alike,
+    // until the widest neighbours in any way clear each other.
+    function ringSpread(items, r, nodeR) {
+        var kinds = items.map(function(it) { return it.kind; }), rank = items.map(function(it) { return it.rank; }), within = 0, ang = ringAngles(kinds, 0, rank);
+        for (var pass = 0; pass < 4; pass++) {
+            var need = 2 * nodeR + 12;
+            items.forEach(function(it, i) {
+                var j = (i + 1) % items.length;
+                if (j !== i && kinds[j] === it.kind) need = Math.max(need, (ringAlong(it, ang[i], nodeR) + ringAlong(items[j], ang[j], nodeR)) / 2 + 10);
+            });
+            if (need <= within + 0.5) break;
+            within = need;
+            ang = ringAngles(kinds, within / r / RING_D2R, rank);
+        }
+        items.forEach(function(it, i) { it.a = ang[i]; it.at = ringSide(ang[i]); });
+        return items;
+    }
+    // Groups are a way's connections ({ all, shown }). "+N" always stands for two or more. A way keeps one node of its
+    // own until nothing else can fold; then a whole way folds into its "+N". Each fold leaves one node fewer.
+    function ringFold(groups) {
+        var pick = function(min) {
+            var best = null;
+            groups.forEach(function(g) {
+                var folded = g.shown < g.all.length;
+                if (g.shown > min && (folded || g.shown >= min + 2) && (!best || g.shown > best.shown)) best = g;
+            });
+            return best;
+        };
+        var g = pick(1) || pick(0);
+        if (!g) return false;
+        g.shown -= g.shown < g.all.length ? 1 : 2;
+        return true;
+    }
+    function ringRect(el) { var r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }
+    function ringMeets(a, b, pad) { return a.l < b.r + pad && b.l < a.r + pad && a.t < b.b + pad && b.t < a.b + pad; }
+    // A box against a node or your face, which are round: their corners are empty.
+    function ringMeetsRound(a, c, pad) {
+        var x = (c.l + c.r) / 2, y = (c.t + c.b) / 2, rad = (c.r - c.l) / 2 + pad;
+        var dx = Math.max(a.l - x, 0, x - a.r), dy = Math.max(a.t - y, 0, y - a.b);
+        return dx * dx + dy * dy < rad * rad;
+    }
+    function ringRank(node) {
+        var c = node.classList;
+        return c.contains('is-ghost') ? 4 : c.contains('is-paused') ? 3 : c.contains('is-more') ? 2 : c.contains('is-pending') ? 1 : 0;
+    }
+    // Nodes never move. A label past the map's side slides back in; one that meets another label, a node, or the
+    // middle gives way: first its second line, then its width, then it hides. Returns how many hid.
+    function ringGiveWay(plane, map) {
+        var edge = map.getBoundingClientRect();
+        for (var pass = 0; pass < 5; pass++) {
+            var labels = Array.prototype.slice.call(plane.querySelectorAll('.netmap-label:not(.is-quiet)')), moved = false;
+            labels.forEach(function(l) { l.style.marginLeft = ''; });
+            var boxes = labels.map(ringRect);
+            boxes.forEach(function(a, i) {
+                var dx = a.l < edge.left + 8 ? edge.left + 8 - a.l : a.r > edge.right - 8 ? edge.right - 8 - a.r : 0;
+                if (dx) { labels[i].style.marginLeft = Math.round(dx) + 'px'; a.l += dx; a.r += dx; }
+            });
+            var fixed = Array.prototype.map.call(plane.querySelectorAll('.netmap-node-btn, .netmap-you-ring, .netmap-you-name'), function(el) {
+                return { el: el, r: ringRect(el), round: !el.classList.contains('netmap-you-name') };
+            });
+            labels.forEach(function(l, i) {
+                var a = boxes[i], own = l.parentNode.firstChild;
+                var lose = fixed.some(function(f) { return f.el !== own && (f.round ? ringMeetsRound(a, f.r, 2) : ringMeets(a, f.r, 2)); }) || labels.some(function(o, j) {
+                    if (j === i || !ringMeets(a, boxes[j], 3)) return false;
+                    var mine = ringRank(l.parentNode), theirs = ringRank(o.parentNode);
+                    return mine > theirs || (mine === theirs && i > j);
+                });
+                if (!lose) return;
+                moved = true;
+                l.classList.add(!l.classList.contains('is-short') ? 'is-short' : !l.classList.contains('is-tight') ? 'is-tight' : 'is-quiet');
+            });
+            if (!moved) break;
+        }
+        return plane.querySelectorAll('.netmap-label.is-quiet').length;
+    }
+    // Draws (draw() paints the groups as they stand and returns the plane), then folds one node more while a label
+    // has to hide or two nodes touch, and keeps whichever drawing does least of that.
+    function ringFit(groups, draw, map) {
+        var best = null, plane;
+        var score = function() {
+            plane = draw();
+            var quiet = ringGiveWay(plane, map), btns = Array.prototype.map.call(plane.querySelectorAll('.netmap-node-btn'), ringRect), touching = 0;
+            btns.forEach(function(a, i) {
+                for (var j = i + 1; j < btns.length; j++) {
+                    var b = btns[j];
+                    if (Math.hypot((a.l + a.r - b.l - b.r) / 2, (a.t + a.b - b.t - b.b) / 2) < (a.r - a.l + b.r - b.l) / 2 + 4) touching++;
+                }
+            });
+            return quiet + touching;
+        };
+        for (var tries = 0; tries < 24; tries++) {
+            var bad = score();
+            if (!best || bad < best.bad) best = { bad: bad, shown: groups.map(function(g) { return g.shown; }) };
+            if (!bad || !ringFold(groups)) break;
+        }
+        if (best.shown.some(function(n, i) { return n !== groups[i].shown; })) {
+            groups.forEach(function(g, i) { g.shown = best.shown[i]; });
+            plane = draw();
+            ringGiveWay(plane, map);
+        }
+        return plane;
+    }
+    // How far the drawing reaches above and below, from the plane's top: nodes, the labels left, and you.
+    function ringExtent(plane) {
+        var top = plane.getBoundingClientRect().top, lo = Infinity, hi = -Infinity;
+        Array.prototype.forEach.call(plane.querySelectorAll('.netmap-node-btn, .netmap-label:not(.is-quiet), .netmap-you-ring, .netmap-you-name'), function(el) {
+            var r = el.getBoundingClientRect();
+            lo = Math.min(lo, r.top - top); hi = Math.max(hi, r.bottom - top);
+        });
+        return { lo: lo, hi: hi };
+    }
+
+    // ---- The first-run agreement: each document is opened before Agree works ----
+
+    var LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+    // "2026-11-21" reads "November 21, 2026"; anything else comes back as it is.
+    function longDate(iso) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso == null ? '' : iso));
+        if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return String(iso == null ? '' : iso);
+        return LONG_MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]) + ', ' + m[1];
+    }
+
+    var AGREE_TITLES = { first: 'Before you start', existing: 'Before you continue', update: 'Updated policies' };
+    var AGREE_CONSENT = 'By continuing, you confirm you’re 18 or older and agree to the Terms of Use and Community Guidelines.';
+    var agreeSeq = 0;
+
+    // What an app's acceptance still needs. docs: [{ id, version }], versions being effective dates;
+    // accepted: the stored record ({ documents: { id: version } }) or null. With no record every document
+    // is required ('first'; a caller with a profile already in use shows it as 'existing'); with one, only
+    // those newer than accepted ('update'), and nothing when none is (variant null).
+    function agreementPlan(docs, accepted) {
+        var ids = docs.map(function(doc) { return doc.id; });
+        var versions = accepted && accepted.documents && typeof accepted.documents === 'object' ? accepted.documents : null;
+        if (!versions) return { variant: 'first', required: ids, updated: [] };
+        var updated = docs.filter(function(doc) {
+            var seen = versions[doc.id];
+            return typeof seen !== 'string' || seen < doc.version;
+        }).map(function(doc) { return doc.id; });
+        return { variant: updated.length ? 'update' : null, required: updated, updated: updated };
+    }
+
+    // What Agree stores: each document's version as this app shows it.
+    function agreementRecord(docs) {
+        var record = {};
+        docs.forEach(function(doc) { record[doc.id] = doc.version; });
+        return record;
+    }
+
+    // How a row is named mid-sentence: "the Privacy Policy", or its own phrase (“Your data”).
+    function agreementPhrase(row) {
+        return row.phrase || 'the ' + row.name;
+    }
+
+    // "The Privacy Policy changed on March 1, 2027. It now covers …"
+    function agreementUpdateLead(rows, updated) {
+        var changed = rows.filter(function(row) { return updated.indexOf(row.id) !== -1; });
+        if (!changed.length) return '';
+        var dates = changed.map(function(row) { return row.version; })
+            .filter(function(date, i, all) { return all.indexOf(date) === i; });
+        var names = oxford(changed.map(agreementPhrase));
+        var lead = names.charAt(0).toUpperCase() + names.slice(1) + ' changed' +
+            (dates.length === 1 && dates[0] ? ' on ' + longDate(dates[0]) : '') + '.';
+        return changed.length === 1 && changed[0].change ? lead + ' ' + changed[0].change : lead;
+    }
+
+    // Short facts before a choice or in a one-time notice: rows of [glyph, label, desc]; label names the list.
+    function agreementFacts(rows, label) {
+        return '<ul class="ui-agreement-facts"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + rows.map(function(row) {
+            return '<li class="ui-agreement-fact">' + icon(row[0]) + '<span><span class="ui-agreement-fact-label">' + esc(row[1]) +
+                '</span><span class="ui-agreement-fact-desc">' + esc(row[2]) + '</span></span></li>';
+        }).join('') + '</ul>';
+    }
+
+    // The step, rendered into opts.root. opts: { root, variant ('first' | 'existing' | 'update'),
+    // rows: [{ id, name, summary, version, change, phrase (mid-sentence, default "the " + name) }], required (ids to view; default all), updated (ids
+    // tagged Updated), viewed (an object the caller keeps, so marks last across renders), lead, titleId,
+    // titleClass, label, busy (the button's words while agree runs), next (the line once ready), back
+    // (shows Back), open(id) → a promise of the ids it showed once its sheet closes, agree() → a promise,
+    // onBack() }. Waiting is aria-disabled, never disabled: a press explains and moves to the first row left.
+    function agreement(opts) {
+        opts = opts || {};
+        var p = 'ui-agree-' + (++agreeSeq) + '-';
+        var rows = opts.rows || [];
+        var required = (opts.required || rows.map(function(row) { return row.id; })).slice();
+        var updated = opts.updated || [];
+        var viewed = opts.viewed || {};
+        var variant = AGREE_TITLES[opts.variant] ? opts.variant : 'first';
+        var label = opts.label || 'Agree and continue';
+        var titleId = opts.titleId || p + 'title';
+        var opening = false;
+        var saving = false;
+
+        function row(id) { return rows.filter(function(r) { return r.id === id; })[0] || null; }
+        function seen(id) { return required.indexOf(id) === -1 || viewed[id] === true; }
+        function left() { return required.filter(function(id) { return viewed[id] !== true; }); }
+        function ready() { return left().length === 0; }
+        function rowLabel(r) {
+            return r.name + (updated.indexOf(r.id) !== -1 ? ', updated' : '') + (seen(r.id) ? ', viewed' : ', not viewed yet');
+        }
+        function hint() {
+            if (ready()) return opts.next || '';
+            if (required.length === 1) {
+                var only = row(required[0]) || { name: '' };
+                var phrase = agreementPhrase(only);
+                if (updated.indexOf(required[0]) === -1) return 'View “' + only.name + '” to continue.';
+                return /^the /.test(phrase) ? 'View the updated ' + phrase.slice(4) + ' to continue.' : 'View ' + phrase + ' again to continue.';
+            }
+            return 'View each one to continue. ' + (required.length - left().length) + ' of ' + required.length + ' viewed.';
+        }
+        function rowHtml(r) {
+            var on = seen(r.id);
+            return '<div role="listitem"><button type="button" class="ui-menu-item' + (on ? ' is-viewed' : '') + '" data-agreement-doc="' + esc(r.id) + '"' +
+                ' aria-label="' + esc(rowLabel(r)) + '" aria-describedby="' + p + 'sub-' + esc(r.id) + '">' +
+                '<span class="ui-agreement-mark" aria-hidden="true" data-on="' + on + '">' + (on ? icon('check') : '') + '</span>' +
+                '<span class="lbl"><span>' + esc(r.name) + (updated.indexOf(r.id) !== -1 ? '<span class="ui-tag">Updated</span>' : '') + '</span>' +
+                '<small id="' + p + 'sub-' + esc(r.id) + '">' + esc(r.summary || '') + '</small></span>' +
+                icon('chevron-right', 'chev') + '</button></div>';
+        }
+
+        var el = document.createElement('div');
+        el.className = 'ui-agreement';
+        el.setAttribute('data-variant', variant);
+        el.innerHTML =
+            '<h1 class="solo-title' + (opts.titleClass ? ' ' + esc(opts.titleClass) : '') + '" id="' + esc(titleId) + '" tabindex="-1">' +
+                esc(opts.title || AGREE_TITLES[variant]) + '</h1>' +
+            '<p class="solo-lead">' + esc(opts.lead || '') + '</p>' +
+            '<div class="ui-choices ui-agreement-docs" role="list" aria-label="Before you agree, view each one">' + rows.map(rowHtml).join('') + '</div>' +
+            '<p class="ui-agreement-consent" id="' + p + 'consent">' + esc(opts.consent || AGREE_CONSENT) + '</p>' +
+            '<p class="ui-error" id="' + p + 'error" role="alert" hidden></p>' +
+            '<div class="solo-actions">' +
+                '<button type="button" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" data-agreement-agree>' + esc(label) + '</button>' +
+                '<p class="ui-agreement-hint" id="' + p + 'hint"></p>' +
+                (opts.back ? '<button type="button" class="ui-link" data-agreement-back>Back</button>' : '') +
+            '</div>' +
+            '<p class="ui-sr" role="status" aria-live="polite" data-agreement-live></p>';
+        var button = el.querySelector('[data-agreement-agree]');
+        var hintEl = el.querySelector('.ui-agreement-hint');
+        var errorEl = el.querySelector('.ui-error');
+        var live = el.querySelector('[data-agreement-live]');
+        var liveTimer = null;
+
+        function focus(target) {
+            try { target.focus({ preventScroll: true }); } catch (_) { target.focus(); }
+        }
+
+        // Cleared first, so the same words are said again.
+        function say(text) {
+            live.textContent = '';
+            clearTimeout(liveTimer);
+            liveTimer = setTimeout(function() { live.textContent = text; }, 50);
+        }
+
+        function sync() {
+            var ok = ready();
+            var text = hint();
+            hintEl.textContent = text;
+            hintEl.hidden = !text;
+            if (ok) button.removeAttribute('aria-disabled');
+            else button.setAttribute('aria-disabled', 'true');
+            button.setAttribute('aria-describedby', ok
+                ? p + 'consent' + (text ? ' ' + p + 'hint' : '')
+                : p + 'hint ' + p + 'consent');
+            rows.forEach(function(r) {
+                var b = el.querySelector('[data-agreement-doc="' + r.id + '"]');
+                if (!b) return;
+                var on = seen(r.id);
+                b.classList.toggle('is-viewed', on);
+                b.setAttribute('aria-label', rowLabel(r));
+                var mark = b.querySelector('.ui-agreement-mark');
+                if (mark && mark.getAttribute('data-on') !== String(on)) {
+                    mark.setAttribute('data-on', String(on));
+                    mark.innerHTML = on ? icon('check') : '';
+                }
+            });
+        }
+
+        // The mark changes as the sheet closes, on the row the person comes back to.
+        function openRow(target) {
+            var id = target.getAttribute('data-agreement-doc');
+            if (opening || typeof opts.open !== 'function') return;
+            opening = true;
+            Promise.resolve().then(function() { return opts.open(id); }).then(function(shown) {
+                opening = false;
+                var wasReady = ready();
+                var fresh = (Array.isArray(shown) ? shown : []).filter(function(x) {
+                    return required.indexOf(x) !== -1 && viewed[x] !== true;
+                });
+                fresh.forEach(function(x) { viewed[x] = true; });
+                sync();
+                var active = document.activeElement;
+                if (target.isConnected !== false && (!active || active === document.body || !el.contains(active))) focus(target);
+                if (!fresh.length) return;
+                if (ready() && !wasReady) say('All viewed. You can agree now.');
+                else {
+                    var name = row(fresh.indexOf(id) !== -1 ? id : fresh[0]);
+                    say((name ? name.name : '') + ' viewed. ' + (required.length - left().length) + ' of ' + required.length + '.');
+                }
+            }, function() { opening = false; });
+        }
+
+        // A programmatic focus shows no ring, so the row also looks focused until focus leaves it.
+        function explain() {
+            var first = el.querySelector('[data-agreement-doc="' + left()[0] + '"]');
+            if (first) {
+                first.classList.add('is-focus');
+                focus(first);
+            }
+            say(hint());
+        }
+
+        function agree() {
+            if (!ready()) return explain();
+            if (saving) return;
+            saving = true;
+            errorEl.hidden = true;
+            errorEl.textContent = '';
+            var slow = setTimeout(function() {
+                button.setAttribute('aria-busy', 'true');
+                button.innerHTML = '<span class="ui-spin" aria-hidden="true"></span>' + esc(opts.busy || 'Saving…');
+            }, 300);
+            function settle() {
+                clearTimeout(slow);
+                saving = false;
+                button.removeAttribute('aria-busy');
+                button.textContent = label;
+            }
+            Promise.resolve().then(function() { return opts.agree ? opts.agree() : null; }).then(settle, function(error) {
+                settle();
+                errorEl.textContent = (error && error.message) || 'Couldn’t save your agreement. Try again.';
+                errorEl.hidden = false;
+            });
+        }
+
+        el.addEventListener('click', function(event) {
+            var target = event.target && event.target.closest &&
+                event.target.closest('[data-agreement-doc], [data-agreement-agree], [data-agreement-back]');
+            if (!target || !el.contains(target)) return;
+            event.preventDefault();
+            if (target.hasAttribute('data-agreement-doc')) openRow(target);
+            else if (target.hasAttribute('data-agreement-agree')) agree();
+            // Back waits out a save in flight, which continues on its own.
+            else if (!saving && typeof opts.onBack === 'function') opts.onBack();
+        });
+        el.addEventListener('focusout', function(event) {
+            var row = event.target && event.target.closest && event.target.closest('[data-agreement-doc]');
+            if (row) row.classList.remove('is-focus');
+        });
+
+        sync();
+        if (opts.root) {
+            opts.root.innerHTML = '';
+            opts.root.appendChild(el);
+        }
+        return {
+            el: el,
+            ready: ready,
+            viewed: viewed,
+            title: el.querySelector('#' + titleId),
+            press: agree
+        };
+    }
+    // Settings' footnote under the policies, from the record's time in local days; '' without a record.
+    agreement.agreedLine = function(accepted) {
+        var at = accepted && Number(accepted.at);
+        if (!at || !isFinite(at)) return '';
+        var day = new Date(at * 1000);
+        return 'You agreed on ' + LONG_MONTHS[day.getMonth()] + ' ' + day.getDate() + ', ' + day.getFullYear() + '.';
+    };
+    agreement.plan = agreementPlan;
+    agreement.record = agreementRecord;
+    agreement.updateLead = agreementUpdateLead;
+    agreement.facts = agreementFacts;
+    agreement.titles = AGREE_TITLES;
+    agreement.consent = AGREE_CONSENT;
+
+    kit.popover = popover;
+    kit.netStatus = {
+        model: netModel,
+        summary: netSummary,
+        render: netRender,
+        update: netUpdate,
+        bind: netBind,
+        commands: netCommands,
+        ring: nsRing,
+        quickHead: nsQuickHead,
+        stayLabel: stayLabel,
+        ways: WAYS,
+        tones: TONES
+    };
+    kit.ringMap = { angles: ringAngles, side: ringSide, spread: ringSpread, fold: ringFold, fit: ringFit, extent: ringExtent };
+
     kit.esc = esc;
+    kit.morph = morph;
+    kit.morphElement = morphElement;
+    kit.longDate = longDate;
+    kit.agreement = agreement;
     kit.mark = mark;
     kit.compact = compact;
+    kit.stampCost = stampCost;
+    kit.slider = slider;
+    kit.wireSlider = wireSlider;
     kit.dialog = dialog;
     kit.menu = menu;
     kit.closeMenu = closeMenu;
     kit.placeAround = placeAround;
     kit.detailHead = detailHead;
+    kit.callBtn = callBtn;
     kit.icon = icon;
+    kit.swatch = swatch;
     kit.icons = Object.keys(GLYPHS);
     kit.time = time;
     kit.presenceFor = presenceFor;

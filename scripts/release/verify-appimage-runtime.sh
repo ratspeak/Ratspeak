@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "$#" -ne 1 ]]; then
-  echo "usage: $0 <appimage-path|extracted-appdir>" >&2
+if [[ "$#" -lt 2 ]]; then
+  echo "usage: $0 <appimage-path|extracted-appdir> <binary in usr/bin>..." >&2
   exit 2
 fi
 
 target="$(realpath "$1")"
+shift
+# The app's own executables: Ratspeak's, or Ratspeak Core's with its host.
+binaries=("$@")
 extract_dir="$(mktemp -d)"
 cleanup() {
   rm -rf "$extract_dir"
@@ -75,6 +78,27 @@ if [[ "$(uname -s)" == "Linux" ]]; then
 else
   echo "Skipping indicator closure check: ldd needs Linux" >&2
 fi
+
+for binary in "${binaries[@]}"; do
+  [[ -x "$appdir/usr/bin/$binary" ]] || fail "AppImage is missing usr/bin/$binary"
+done
+
+# linuxdeploy proves the closure only of what it deployed, and the build host has
+# every -dev package: each binary's own libraries must be in the AppImage, or on
+# every desktop (glibc, ALSA, which must be the host's, and the host's Wayland).
+host_linked='^(ld-linux-x86-64\.so\.2|libc\.so\.6|libm\.so\.6|libdl\.so\.2|libpthread\.so\.0|librt\.so\.1|libgcc_s\.so\.1|libasound\.so\.2|libwayland-client\.so\.0)$'
+if command -v readelf >/dev/null 2>&1; then
+  for binary in "${binaries[@]}"; do
+    while read -r soname; do
+      [[ "$soname" =~ $host_linked || -e "$runtime_dir/$soname" ]] ||
+        fail "usr/bin/$binary links $soname, which the AppImage does not carry"
+    done < <(readelf -d "$appdir/usr/bin/$binary" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+  done
+else
+  echo "Skipping the linked-library check: readelf is missing" >&2
+fi
+report "AppImage bundles libasound, whose plugins must come from the host:" \
+  "$(find "$appdir" -name 'libasound.so*' \( -type f -o -type l \))"
 
 # A bundled libwayland-client breaks EGL against newer host Mesa (mesa#11316); the host copy must win.
 report "AppImage bundles libwayland-client, which must come from the host:" \

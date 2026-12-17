@@ -6,7 +6,7 @@
 
     function getRecent() {
         try {
-            var data = localStorage.getItem(RECENT_KEY);
+            var data = (RS.connection && RS.connection.kind === 'web' ? RS.connection.privateStorage : localStorage).getItem(RECENT_KEY);
             return data ? JSON.parse(data) : [];
         } catch (e) { return []; }
     }
@@ -16,7 +16,7 @@
         recent = recent.filter(function(e) { return e !== emoji; });
         recent.unshift(emoji);
         if (recent.length > MAX_RECENT) recent = recent.slice(0, MAX_RECENT);
-        try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch (e) {}
+        try { (RS.connection && RS.connection.kind === 'web' ? RS.connection.privateStorage : localStorage).setItem(RECENT_KEY, JSON.stringify(recent)); } catch (e) {}
     }
 
     function EmojiPicker(opts) {

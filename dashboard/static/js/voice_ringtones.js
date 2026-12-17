@@ -38,7 +38,8 @@
         { startMs: 238, freqHz: RATSPEAK_RINGTONE_E5_HZ, durationMs: 168, gain: 0.68 }
     ];
     var RATSPEAK_TIMEOUT_CUE_MS = 520;
-    var OUTGOING_TIMEOUT_MS = 25000;
+    // A caller gives up after 30 s, as the host does.
+    var OUTGOING_TIMEOUT_MS = 30000;
     var activeMode = null;
     var activeToken = null;
     var timedOutToken = null;
@@ -50,10 +51,7 @@
     var handlers = {};
 
     function _androidRingtoneBridge() {
-        if (!window.RatspeakAndroid) return null;
-        if (typeof window.RatspeakAndroid.playCallRingtone !== 'function') return null;
-        if (typeof window.RatspeakAndroid.stopCallRingtone !== 'function') return null;
-        return window.RatspeakAndroid;
+        return window.RS.androidCallAudio || null;
     }
 
     function _ringCtx() {
@@ -108,9 +106,10 @@
         timers.push(timer);
     }
 
+    // By who the call is with, not its link: the link id arriving mid-ring must not restart the tone.
     function _callToken(mode, call) {
         if (!call) return '';
-        return mode + ':' + (call.link_id || call.remote_identity || 'unknown');
+        return mode + ':' + (call.remote_lxmf_destination || call.remote_identity || call.link_id || 'unknown');
     }
 
     function _startNativeRingtone(mode) {
@@ -152,9 +151,9 @@
         try { bridge.stopCallRingtone(); } catch (_) {}
     }
 
+    // Ringback only while the far phone rings, as a phone's: Calling… is silent.
     function _shouldRingOutgoing(active) {
-        if (!active || active.role !== 'outgoing') return false;
-        return active.status !== 'established' && active.status !== 'busy' && active.status !== 'rejected';
+        return !!active && active.role === 'outgoing' && active.status === 'ringing';
     }
 
     function _desired(state) {
@@ -345,6 +344,8 @@
             var desired = _desired(state);
             if (!desired) {
                 stop();
+                // The next call to the same person rings again.
+                timedOutToken = null;
                 return;
             }
             start(desired.mode, desired.call);

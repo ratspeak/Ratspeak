@@ -19,11 +19,11 @@
     var loading = false, again = false, needsRefresh = true, offered = Object.create(null);
     var refreshRevision = 0, mutationRevision = 0, editChain = Promise.resolve();
     var drafts = Object.create(null), saveTimer = null, selecting = false;
-    var recipient = null, reviewing = false;
+    var recipient = null, reviewing = false, shown = false;
 
     function visible() {
         return document.visibilityState === 'visible' && !window._identitySwitchInProgress &&
-            !(typeof _isSetupActive === 'function' && _isSetupActive());
+            !(typeof _isHostGated === 'function' && _isHostGated());
     }
     function mediaBusy() {
         return !!lxmfPendingFile || !!_replyTarget ||
@@ -45,6 +45,7 @@
     }
     function close() {
         epoch += 1;
+        shown = false;
         selected = null;
         recipient = null;
         selecting = false;
@@ -225,6 +226,7 @@
         items.forEach(function(item) { offered[item.id] = true; });
         selected = items.length === 1 && !items[0].recipient ? { item: items[0] } : null;
         mode = 'recent'; render();
+        shown = true;
         RS.ui.openExistingSheet(sheet, overlay);
         var first = list.querySelector('button') || document.getElementById('text-share-close');
         RS.ui.focusAfterUpdate(first);
@@ -357,7 +359,8 @@
         try {
             await edit(holder, 'discard');
             if (holder.item.recipient && drafts[holder.item.recipient] && drafts[holder.item.recipient].item.id === holder.item.id) delete drafts[holder.item.recipient];
-            if (current(owner, session)) { selected = null; render(); }
+            // Nothing left to review: the sheet closes rather than stay open empty.
+            if (current(owner, session)) { if (items.length) { selected = null; render(); } else close(); }
         } catch (err) { if (current(owner, session)) error(err); }
     });
     pendingButton.addEventListener('click', function() { refresh(true); });
@@ -383,9 +386,15 @@
     RS.listen('identity_switched', reset).catch(function() {});
     RS.listen('identity_reset', reset).catch(function() {});
     RS.listen('text_shares_available', function() { needsRefresh = true; refresh(false); }).catch(function() {});
-    RS.listen('stats_update', function() { if (needsRefresh && visible()) refresh(false); }).catch(function() {});
+    RS.listen('network_reach', function() { if (needsRefresh && visible()) refresh(false); }).catch(function() {});
     RS.listen('system_status', function() { if (needsRefresh && visible()) refresh(false); }).catch(function() {});
+    // A share can open before the identity's chats load (a cold start from
+    // another app's share sheet); list them once they arrive.
+    function recipientsChanged() {
+        if (shown && !selecting) render();
+    }
     RS.textShares = { interceptSend: interceptSend, accepted: accepted, failed: failed, refresh: refresh, reset: reset,
+        recipientsChanged: recipientsChanged,
         dispatched: function(holder) { if (drafts[holder.item.recipient] === holder) delete drafts[holder.item.recipient]; }
     };
     refresh(false);

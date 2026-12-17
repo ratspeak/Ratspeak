@@ -8,9 +8,7 @@ RS.config = {
     TOAST_CRITICAL_DURATION: 8000,
     TOAST_FADE_MS: 350,
 
-    CONNECTIONS_THROTTLE: 5000,
     CONTACT_STATUS_POLL: 30000,
-    CONNECTION_TIMEOUT: 30000,
     VOICE_PLAYBACK_START_TIMEOUT: 2000,
 
     DEBOUNCE_SEARCH: 150,
@@ -21,17 +19,7 @@ RS.config = {
 
     SERVER_RESTART_DELAY: 6000,
 
-    CONNECTION_SUMMARY_DELAY: 10000,
-
-    // Seconds, not ms.
-    STATUS_EVENT_THROTTLE_S: 280,
-
     FIRST_RUN_TOOLTIP_DELAY: 2000,
-
-    MAX_EVENTS: 200,
-    MAX_ANNOUNCES: 200,
-    MAX_ANNOUNCES_DISPLAY: 50,
-    MAX_INTERFACE_HISTORY: 60,
 
     MOBILE_BREAKPOINT: 768,
     MOBILE_TOUCH_BREAKPOINT: 1024,
@@ -39,18 +27,32 @@ RS.config = {
 
 // Gesture thresholds consumed by gestures.js / view_stack.js.
 RS.gestures = {
-    EDGE_ZONE_PX: 40,
+    // The one tap slop (iOS's 10 pt): a touch that moves less is a tap to every recognizer.
+    TAP_SLOP_PX: 10,
     EDGE_MARGIN_TAB_SWIPE_PX: 30,
     SWIPE_VELOCITY_PX_MS: 0.3,
     SWIPE_DISTANCE_PX: 60,
-    SWIPE_DISTANCE_DRILLBACK_PX: 80,
     SWIPE_DISTANCE_TOAST_DISMISS_PX: 40,
+    // Back swipe, after iOS: a pan past the tap slop; a 20 pt edge strip that pops over controls;
+    // commit past half the width or on a release faster than the flick speed, never while
+    // reversing; the page beneath starts 30% left under a 10% dim. Android's system back owns
+    // a strip at each edge.
+    BACK_SWIPE_EDGE_PX: 20,
+    BACK_SWIPE_SYSTEM_EDGE_PX: 32,
+    BACK_SWIPE_CONTENT_ANGLE_DEG: 45,
+    BACK_SWIPE_EDGE_ANGLE_DEG: 60,
+    BACK_SWIPE_FLICK_PX_MS: 0.3,
+    BACK_SWIPE_REVERSE_PX_MS: 0.1,
+    BACK_SWIPE_VELOCITY_WINDOW_MS: 60,
+    BACK_SWIPE_SETTLE_MIN_MS: 100,
+    BACK_SWIPE_SETTLE_MAX_MS: 350,
+    BACK_SWIPE_PARALLAX: 0.3,
+    BACK_SWIPE_DIM: 0.1,
     SWIPE_DWELL_SIDEBAR_OPEN_MS: 200,
     LONG_PRESS_BOTTOM_BAR_MS: 1350,
     LONG_PRESS_BOTTOM_BAR_DELAY_MS: 150,
     LONG_PRESS_GAMES_ROW_MS: 500,
     LONG_PRESS_SEND_MS: 500,
-    LONG_PRESS_MOVE_CANCEL_PX: 20,
     DRAG_DISMISS_THRESHOLD_PX: 60,
     DRAG_DISMISS_OPACITY_DENOM_PX: 300,
     DRAG_DISMISS_EXIT_MIN_MS: 140,

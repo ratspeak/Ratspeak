@@ -22,7 +22,7 @@
 
     function uiBlocksPaperLink() {
         if (document.visibilityState !== 'visible') return true;
-        if (typeof _isSetupActive === 'function' && _isSetupActive()) return true;
+        if (typeof _isHostGated === 'function' && _isHostGated()) return true;
         return !!document.querySelector(
             '.bottom-sheet.open, .bottom-sheet-overlay.active, ' +
             '.modal-overlay.active, .game-modal-overlay, .block-list-overlay, ' +

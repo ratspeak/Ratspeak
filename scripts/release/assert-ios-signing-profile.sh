@@ -4,6 +4,8 @@ set -euo pipefail
 profile="${1:-}"
 expected_team_id="${2:-}"
 expected_bundle_id="${3:-org.ratspeak.apple}"
+# Ratspeak finds Ratspeak Core only through its App Group.
+expected_group="${4:-group.org.ratspeak.core}"
 
 if [[ ! -f "$profile" ]]; then
   echo "Provisioning profile is missing: ${profile:-<not supplied>}" >&2
@@ -32,7 +34,6 @@ profile_team="$(plist_raw "$decoded_profile" TeamIdentifier.0 || true)"
 application_identifier="$(plist_raw "$decoded_profile" Entitlements.application-identifier || true)"
 entitlement_team="$(plist_raw "$decoded_profile" 'Entitlements.com\.apple\.developer\.team-identifier' || true)"
 debuggable="$(plist_raw "$decoded_profile" Entitlements.get-task-allow || true)"
-multicast_enabled="$(plist_raw "$decoded_profile" 'Entitlements.com\.apple\.developer\.networking\.multicast' || true)"
 expires="$(plist_raw "$decoded_profile" ExpirationDate || true)"
 
 if [[ ! "$uuid" =~ ^[A-Fa-f0-9-]+$ ]]; then
@@ -51,8 +52,9 @@ if [[ "$debuggable" != "false" ]]; then
   echo "Provisioning profile is not an App Store distribution profile (get-task-allow=$debuggable)" >&2
   exit 1
 fi
-if [[ "$multicast_enabled" != "true" ]]; then
-  echo "Provisioning profile does not include com.apple.developer.networking.multicast=true" >&2
+profile_groups="$(plutil -extract 'Entitlements.com\.apple\.security\.application-groups' json -o - "$decoded_profile" 2>/dev/null || true)"
+if ! python3 -c 'import json, sys; sys.exit(0 if sys.argv[2] in json.loads(sys.argv[1] or "[]") else 1)' "$profile_groups" "$expected_group"; then
+  echo "Provisioning profile does not include the App Group $expected_group: ${profile_groups:-<none>}" >&2
   exit 1
 fi
 provisions_all_devices="$(plist_raw "$decoded_profile" ProvisionsAllDevices || true)"

@@ -553,40 +553,29 @@
 
 .bottom-sheet-overlay.closing { animation: rsDialogFadeOut 0.2s ease forwards; }
 
-/* Versioned legal/support snapshots, readable offline, in the kit's Large dialog. Licenses set each
-   component in a well; the other documents read as plain sections. */
-.rs-legal-document { display: flex; flex-direction: column; gap: 16px; font-size: var(--text-base); line-height: 1.55; color: var(--text-secondary); overflow-wrap: anywhere; }
-.rs-legal-hero { display: flex; flex-direction: column; gap: 4px; }
-.rs-legal-hero h1 { margin: 0; font-size: var(--text-lg); font-weight: 600; line-height: 1.3; color: var(--text-primary); }
-.rs-legal-hero p { margin: 0; max-width: 66ch; }
-.rs-legal-hero small { font-size: var(--text-xs); color: var(--text-muted); }
-.rs-legal-content { display: flex; flex-direction: column; gap: 24px; }
-.rs-legal-content section { display: flex; flex-direction: column; gap: 8px; }
-.rs-legal-content h2 { margin: 0; font-size: var(--text-base); font-weight: 600; line-height: 1.3; color: var(--text-primary); }
-.rs-legal-content h3 { margin: 4px 0 0; font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
-.rs-legal-content p, .rs-legal-content ul { margin: 0; }
-.rs-legal-content ul { padding-left: 1.35em; }
-.rs-legal-content li + li { margin-top: 4px; }
-[data-legal-document-id="licenses"] .rs-legal-content { gap: 12px; }
-[data-legal-document-id="licenses"] .rs-legal-content section { padding: 12px 16px; border-radius: var(--radius-card); background: var(--surface-sunken); font-size: var(--text-sm); line-height: 1.45; }
-.rs-legal-principles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.rs-legal-principles > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: var(--radius-card); background: var(--surface-sunken); font-size: var(--text-sm); }
-.rs-legal-principles strong, .rs-legal-notice strong, .rs-legal-contact strong { font-weight: 600; color: var(--text-primary); }
-.rs-legal-notice { padding: 12px 16px; border-radius: var(--radius-card); background: var(--status-info-bg); color: var(--text-primary); font-size: var(--text-sm); }
-.rs-legal-notice p { margin: 4px 0 0; }
-.rs-legal-contact { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border-radius: var(--radius-card); background: var(--surface-sunken); }
-.rs-legal-contact > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-/* Content buttons take the Secondary button's look (the snapshot's markup is kept verbatim). */
-.rs-legal-contact button { flex: 0 0 auto; height: var(--control-h-sm); padding: 0 12px; border: 0; border-radius: var(--radius-control); background: var(--tint-bg); color: var(--accent-ink); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
-.rs-legal-contact button:hover { background: var(--tint-bg-hover); }
+/* Versioned legal and support documents, readable offline, as plain documents at a reading measure (the
+   Medium dialog): the effective date, what changed when opened as an update, an introduction, then headed
+   sections of paragraphs and lists. */
+.rs-legal-document { font-size: var(--text-base); line-height: var(--type-leading-body); color: var(--text-secondary); overflow-wrap: anywhere; }
+.rs-legal-document :where(p, ul, h2, h3) { margin: 0; }
+/* Scoped to the sheet so the rhythm outranks the dialog body's own paragraph margins. */
+.rs-legal-sheet .rs-legal-document > * + *, .rs-legal-sheet .rs-legal-document section > * + * { margin-top: var(--space-6); }
+.rs-legal-sheet .rs-legal-document > section { margin-top: var(--space-16); }
+.rs-legal-document h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.3; color: var(--text-primary); }
+.rs-legal-document h3 { font-size: var(--text-base); font-weight: 600; line-height: 1.3; color: var(--text-primary); }
+.rs-legal-sheet .rs-legal-document section > h3 { margin-top: var(--space-10); }
+.rs-legal-sheet .rs-legal-document :is(h2, h3) + * { margin-top: var(--space-4); }
+.rs-legal-document ul { padding-left: 1.25em; }
+.rs-legal-sheet .rs-legal-document li + li { margin-top: var(--space-4); }
+.rs-legal-document li::marker { color: var(--text-muted); }
+.rs-legal-document strong { font-weight: 600; color: var(--text-primary); }
+.rs-legal-effective { font-size: var(--text-sm); }
 .rs-legal-inline-link { display: inline; margin: 0; padding: 0; border: 0; background: transparent; color: var(--text-link); font: inherit; font-weight: 500; cursor: pointer; }
 .rs-legal-inline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.rs-legal-contact button:focus-visible, .rs-legal-inline-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.rs-legal-inline-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-tag); }
 .rs-legal-sheet .ui-dialog-foot .rs-legal-online { margin-right: auto; }
 @media (max-width: 768px) {
-    .rs-legal-principles { grid-template-columns: minmax(0, 1fr); }
-    .rs-legal-contact { flex-direction: column; align-items: stretch; }
-    .rs-legal-contact button { height: var(--control-h); }
+    .rs-legal-sheet .rs-legal-document > section { margin-top: var(--space-12); }
     .rs-legal-sheet .ui-dialog-foot .rs-legal-online { margin-right: 0; }
 }
 
@@ -767,4 +756,3 @@
     font-weight: var(--type-weight-medium);
 }
 .about-messages-link:hover { text-decoration: underline; }
-

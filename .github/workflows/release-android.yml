@@ -16,19 +16,24 @@ on:
         required: true
         type: boolean
       upload_play:
-        description: "Build and upload a Google Play AAB."
+        description: "Upload the signed AAB to Google Play (it is always built)."
         required: false
         default: false
         type: boolean
+      require_signing:
+        description: "Require the upload key; a test build without it signs with a throwaway key."
+        required: false
+        default: true
+        type: boolean
     secrets:
       ANDROID_UPLOAD_KEYSTORE_BASE64:
-        required: true
+        required: false
       ANDROID_UPLOAD_KEYSTORE_PASSWORD:
-        required: true
+        required: false
       ANDROID_UPLOAD_KEY_ALIAS:
-        required: true
+        required: false
       ANDROID_UPLOAD_KEY_PASSWORD:
-        required: true
+        required: false
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:
         required: false
   workflow_dispatch:
@@ -51,6 +56,11 @@ on:
         required: true
         default: false
         type: boolean
+      require_signing:
+        description: "Require the upload key; without it, sign with a throwaway key."
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -65,6 +75,13 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 150
     steps:
+      # Release libraries for three ABIs outgrow the runner's free disk.
+      - name: Free disk space
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Checkout Ratspeak
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -81,10 +98,6 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
-
-      - name: Check Android bridge sources before building
-        working-directory: Ratspeak
-        run: python3 scripts/ci/check-btleplug-integration.py
 
       - name: Load reviewed source set
         id: source
@@ -124,6 +137,14 @@ jobs:
           path: lrgp-rs
           fetch-depth: 0
 
+      - name: Checkout Ratspeak Core
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ${{ github.repository_owner }}/ratspeak-core
+          ref: ${{ steps.source.outputs.ratspeak_core_ref }}
+          path: ratspeak-core
+          fetch-depth: 0
+
       - name: Verify reviewed source set
         shell: bash
         working-directory: Ratspeak
@@ -135,9 +156,7 @@ jobs:
         working-directory: Ratspeak
         env:
           RELEASE_REF: ${{ inputs.release_tag }}
-        run: |
-          node scripts/release/source-integrity.mjs verify-tags
-          node scripts/release/source-integrity.mjs verify-release-ref "$RELEASE_REF"
+        run: node scripts/release/source-integrity.mjs verify-release-ref "$RELEASE_REF"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
@@ -184,9 +203,8 @@ jobs:
         with:
           cache-bin: true
           key: tauri-${{ steps.source.outputs.tauri_cli }}
-          workspaces: |
-            Ratspeak
-            Ratspeak/src-tauri
+          # The alerts build in Ratspeak/target, removed once their libraries are staged.
+          workspaces: Ratspeak/src-tauri -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install Tauri CLI
@@ -196,19 +214,52 @@ jobs:
 
       - name: Build CSS
         shell: bash
-        working-directory: Ratspeak
-        run: bash dashboard/build-css.sh
+        run: bash Ratspeak/dashboard/build-css.sh
 
       - name: Configure Android signing
         shell: bash
         working-directory: Ratspeak
         env:
-          ANDROID_SIGNING_REQUIRED: "1"
+          ANDROID_SIGNING_REQUIRED: ${{ inputs.require_signing && '1' || '0' }}
           ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
           ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
           ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
-        run: bash scripts/release/setup-android-signing.sh
+        run: |
+          set -euo pipefail
+          # A test build without the upload key signs with a throwaway one: its
+          # APKs install on a clean device but never over a Play install.
+          if [ "$ANDROID_SIGNING_REQUIRED" != "1" ] && [ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" ]; then
+            password="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/test-upload.jks" -storetype PKCS12 \
+              -storepass "$password" -keypass "$password" -alias ratspeak-test \
+              -keyalg RSA -keysize 3072 -validity 30 -dname "CN=Ratspeak test build" >/dev/null
+            ANDROID_UPLOAD_KEYSTORE_BASE64="$(base64 -w0 "$RUNNER_TEMP/test-upload.jks")"
+            ANDROID_UPLOAD_KEYSTORE_PASSWORD="$password"
+            ANDROID_UPLOAD_KEY_ALIAS=ratspeak-test
+            ANDROID_UPLOAD_KEY_PASSWORD="$password"
+            export ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_KEYSTORE_PASSWORD \
+              ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD
+            echo "::warning::Android APKs are signed with a throwaway test key"
+            # A throwaway key trusts only itself; a store build needs Ratspeak Core's trusted-signers.properties.
+            echo "RATSPEAK_TEST_SIGNING=1" >> "$GITHUB_ENV"
+          fi
+          bash scripts/release/setup-android-signing.sh
+
+      # Ratspeak's alerts (:alerts), which the app module packages beside the
+      # Tauri CLI's own library. Ratspeak Core is its own app.
+      - name: Build the alerts' Android libraries
+        shell: bash
+        working-directory: Ratspeak
+        env:
+          PINNED_ANDROID_NDK: ${{ steps.source.outputs.android_ndk }}
+        run: |
+          node scripts/release/android-sdk-view.mjs verify \
+            --view "$RATSPEAK_ANDROID_SDK_VIEW" --ndk "$PINNED_ANDROID_NDK"
+          bash scripts/release/build-android-natives.sh --release --libs-only arm64-v8a armeabi-v7a x86_64
+          # The libraries are in jniLibs now; their build trees only take disk.
+          rm -rf target
+          df -h /
 
       - name: Build signed Android APKs
         shell: bash
@@ -236,8 +287,8 @@ jobs:
             --view "$RATSPEAK_ANDROID_SDK_VIEW" --ndk "$PINNED_ANDROID_NDK"
           ./gradlew :app:lintArm64Release --warning-mode all
 
+      # Always built: a Play release takes this bundle, uploaded here or by hand.
       - name: Build signed Android AAB
-        if: ${{ inputs.upload_play }}
         shell: bash
         working-directory: Ratspeak/src-tauri
         env:
@@ -262,10 +313,10 @@ jobs:
             find src-tauri/gen/android/app/build/outputs -type f \
               \( -name '*.apk' -o -name '*.aab' \) -print0
           )
-          test "${#artifacts[@]}" -ge 3
+          # Three split APKs and the AAB.
+          test "${#artifacts[@]}" -eq 4
           for artifact in "${artifacts[@]}"; do
             python3 scripts/release/assert-android-jni-boundaries.py archive "$artifact"
-            python3 scripts/ci/check-btleplug-integration.py --archive "$artifact"
             python3 scripts/release/assert-android-page-alignment.py "$artifact"
           done
 
@@ -327,7 +378,6 @@ jobs:
           retention-days: 7
 
       - name: Upload Play AAB artifact
-        if: ${{ inputs.upload_play }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: ratspeak-android-play-aab

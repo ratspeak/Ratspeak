@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
   "product": {
-    "displayVersion": "1.1.1",
-    "marketingVersion": "1.1.1",
+    "displayVersion": "2.0.0",
+    "marketingVersion": "2.0.0",
     "androidArtifactTargets": [
       "aarch64",
       "armv7",
       "x86_64"
     ],
     "platformBuilds": {
-      "androidVersionCode": 1000076,
-      "iosBundleVersion": "1000076"
+      "androidVersionCode": 2000101,
+      "iosBundleVersion": "2000101"
     },
     "predecessor": {
-      "displayVersion": "1.1.0",
-      "tag": "v1.1.0",
-      "commit": "37507339036b1592c31f9b51be3c3844ae897f7a",
-      "androidVersionCode": 1000075,
-      "iosBundleVersion": "1000075"
+      "displayVersion": "1.1.1",
+      "tag": "v1.1.1",
+      "commit": "bec3dd72375d7e5a6f95661a6e7c3f8776ddd48d",
+      "androidVersionCode": 1000076,
+      "iosBundleVersion": "1000076"
     }
   },
   "toolchains": {
@@ -36,36 +36,40 @@
       "name": "rsReticulum",
       "repository": "https://github.com/ratspeak/rsReticulum.git",
       "path": "../rsReticulum",
-      "commit": "f6d0d698dd7e6edc180f9c3697ab1c873571f372",
-      "version": "1.5.1",
-      "integrationTag": "ratspeak-v1.1.1"
+      "commit": "0b7c207b8b5b0f2430f6d85d5ba90766b712b798",
+      "version": "1.6.0"
     },
     {
       "id": "rslxmf",
       "name": "rsLXMF",
       "repository": "https://github.com/ratspeak/rsLXMF.git",
       "path": "../rsLXMF",
-      "commit": "5c18a5f8e618d741717896555749f1c26325971a",
-      "version": "1.5.1",
-      "integrationTag": "ratspeak-v1.1.1"
+      "commit": "fb4b47be5eccfff399e66f8bfa028582c3a83830",
+      "version": "1.6.0"
     },
     {
       "id": "rslxst",
       "name": "rsLXST",
       "repository": "https://github.com/ratspeak/rsLXST.git",
       "path": "../rsLXST",
-      "commit": "19ac89ec7a499a8497eeda49dda0cfa4fa186c90",
-      "version": "0.4.0",
-      "integrationTag": "ratspeak-v1.1.1"
+      "commit": "95ba31ca43a80f8840547b4416594fcfdb8d5722",
+      "version": "0.6.0"
     },
     {
       "id": "lrgp",
       "name": "lrgp-rs",
       "repository": "https://github.com/ratspeak/lrgp-rs.git",
       "path": "../lrgp-rs",
-      "commit": "f44147a851588948b6faba2640c3baae258ab079",
-      "version": "0.4.1",
-      "integrationTag": "ratspeak-v1.1.1"
+      "commit": "3c7e25277210082711f883a47dcd0ccb1734d612",
+      "version": "0.4.3"
+    },
+    {
+      "id": "ratspeak-core",
+      "name": "ratspeak-core",
+      "repository": "https://github.com/ratspeak/ratspeak-core.git",
+      "path": "../ratspeak-core",
+      "commit": "11de0b14400aa50d000a261b05b227abedb2e6bc",
+      "version": "1.0.0"
     }
   ]
 }

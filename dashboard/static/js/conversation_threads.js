@@ -81,7 +81,6 @@
                 });
                 RS.gestures.attachLongPress(chip, {
                     duration: 500,
-                    moveCancelPx: 12,
                     onFire: function() { chip._rsHeld = true; openThreadActions(t, chip); }
                 });
             }

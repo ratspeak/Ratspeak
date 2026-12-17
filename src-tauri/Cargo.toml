@@ -1,6 +1,6 @@
 [package]
 name = "ratspeak"
-version = "1.1.1"
+version = "2.0.0"
 description = "End-to-end encrypted mesh messenger"
 authors = ["Ratspeak LLC"]
 license-file = "../LICENSE"
@@ -15,14 +15,18 @@ resolver = "3"
 name = "ratspeak_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
-[features]
-default = ["lxst-voice"]
-lxst-voice = ["ratspeak-tauri/lxst-voice"]
-
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[dev-dependencies]
+libc = "0.2"
+plist = "1"
+
 [dependencies]
+ratspeak-diagnostics = { path = "../../ratspeak-core/crates/ratspeak-diagnostics", version = "1.0.0" }
+ratspeak-ipc-client = { path = "../../ratspeak-core/crates/ratspeak-ipc-client", version = "1.0.0" }
+ratspeak-messenger = { path = "../crates/ratspeak-messenger", version = "2.0.0" }
+ratspeak-shell = { path = "../../ratspeak-core/crates/ratspeak-shell", version = "1.0.0" }
 tauri = { version = "2", features = [] }
 tauri-plugin-deep-link = "2.4.9"
 tauri-plugin-notification = "2"
@@ -30,46 +34,47 @@ url = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tokio = { version = "1", features = ["full"] }
-base64 = "0.22"
-zeroize = "1"
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-ratspeak-tauri = { path = "../crates/ratspeak-tauri", version = "1.1.1", features = ["ble", "hardware"] }
-arboard = { version = "3.7", default-features = false }
 rfd = "0.15"
-dirs = "6"
 tauri = { version = "2", features = ["tray-icon", "devtools"] }
-tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# semver: 2.x holds its own instance, so a running 1.x can't swallow its launch.
+tauri-plugin-single-instance = { version = "2", features = ["deep-link", "semver"] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-ratspeak-tauri = { path = "../crates/ratspeak-tauri", version = "1.1.1", default-features = false, features = ["ble", "rnode-tcp", "mobile-throttle", "seed"] }
 tauri-plugin-haptics = "2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"
+libc = "0.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
-# StatusNotifierItem tray: reports left-clicks, and never loads libayatana-appindicator.
-tray-icon = { version = "0.25", default-features = false, features = ["ksni"] }
 
+# The network's BLE and USB live in the host's own library, in `:network`.
 [target.'cfg(target_os = "android")'.dependencies]
+base64 = "0.22"
 jni = "0.19"
-btleplug = "=0.13.4"
-jni-btleplug = { package = "jni", version = "0.22" }
-rns-interface = { path = "../../rsReticulum/crates/rns-interface", version = "~1.5.1", features = ["ble", "mobile-throttle"] }
-tracing-android = "0.2"
+libc = "0.2"
+# Ratspeak's own host while Ratspeak Core is not installed (`android_standalone.rs`,
+# option 2b): the embedded profile, without what it refuses.
+ratspeak-host = { path = "../../ratspeak-core/crates/ratspeak-host", version = "1.0.0", default-features = false, features = ["mobile-throttle", "seed", "lxst-voice"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
+base64 = "0.22"
+# Standalone Ratspeak's own host while Ratspeak Core is not installed
+# (`ios_standalone.rs`): the embedded profile, without what it refuses.
+ratspeak-host = { path = "../../ratspeak-core/crates/ratspeak-host", version = "1.0.0", default-features = false, features = ["mobile-throttle", "seed", "lxst-voice"] }
 objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 objc2-ui-kit = { version = "0.3", features = ["UIScrollView", "UIView", "UIResponder"] }
 block2 = "0.6"
-tracing-oslog = "0.3"
 
 [profile.dev]
 strip = "debuginfo"
@@ -78,12 +83,12 @@ strip = "debuginfo"
 strip = true
 lto = true
 codegen-units = 1
-# The Activity worker is an isolation boundary and deliberately recovers from
-# an unwinding worker panic after purging its session. Abort mode would make
-# that production recovery path unreachable.
-panic = "unwind"
 
-# Keep the standalone shell and library workspace on the same reviewed sources.
+# Stripped proc macros built for macOS 13+ fail to load on macOS 27 runners; they never ship.
+[profile.release.build-override]
+strip = false
+
+# Narrow Android Activity lifetime fixes; see vendor/README.md for provenance.
 [patch.crates-io]
 tao = { path = "../vendor/tao-0.37.2" }
 wry = { path = "../vendor/wry-0.57.1" }
