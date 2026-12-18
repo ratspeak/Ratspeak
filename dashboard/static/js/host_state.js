@@ -70,6 +70,12 @@
             detail: 'Ratspeak continues once it’s set up.',
             action: true
         },
+        // Ratspeak Core before 1.0.1 would lose part of the move: the profile waits here for its update.
+        android_update_core: {
+            title: 'Update Ratspeak Core first',
+            detail: 'Your messages, contacts, and identities stay in Ratspeak until Ratspeak Core is up to date.',
+            updateNetwork: true
+        },
         // a-moving: Ratspeak Core takes the profile by itself on its first start.
         android_moving: {
             title: 'Moving your data to Ratspeak Core',
@@ -268,10 +274,10 @@
     var HOST_STATES = ['absent', 'connecting', 'starting', 'version_mismatch', 'switching'];
     var ATTACHED = ['ready', 'starting', 'switching', 'version_mismatch'];
     // Android's own screens (`android_client.js`); the get screens come before any host state.
-    var ANDROID_GATES = ['android_update', 'android_new', 'android_setup', 'android_moving', 'android_space',
+    var ANDROID_GATES = ['android_update', 'android_new', 'android_setup', 'android_update_core', 'android_moving', 'android_space',
         'android_move_failed', 'android_missing', 'standalone_space', 'standalone_adopt_failed'];
     // Before any host state; android_setup even over Ratspeak's own host, which keeps serving under it.
-    var ANDROID_FIRST = ['android_update', 'android_new', 'android_setup', 'android_missing'];
+    var ANDROID_FIRST = ['android_update', 'android_new', 'android_setup', 'android_update_core', 'android_missing'];
     // a-moving holds through Ratspeak Core's start, and once shown stays long enough to read.
     var MOVING_SHOWN_MS = 1500;
     var movingSince = 0;

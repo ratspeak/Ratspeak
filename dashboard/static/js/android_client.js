@@ -169,7 +169,7 @@
             case 'get': return state.existing ? 'android_update' : 'android_new';
             case 'missing': return 'android_missing';
             // Installed, its agreement not yet accepted: Ratspeak Core never runs for Ratspeak until then.
-            case 'setup': return 'android_setup';
+            case 'setup': return state.outdated ? 'android_update_core' : 'android_setup';
             case 'standalone':
                 if (blocked === 'adopt_failed') {
                     return state.failure && state.failure.reason === 'no_space' ? 'standalone_space' : 'standalone_adopt_failed';
@@ -179,7 +179,8 @@
                 if (state.profile !== 'holding' || !state.installed) return null;
                 // Ratspeak Core is taking the profile (a-moving), or says why it can't.
                 if (blocked === 'adopt_failed') return failure && failure.reason === 'no_space' ? 'android_space' : 'android_move_failed';
-                if (blocked === 'storage') return 'android_move_failed';
+                if (blocked === 'storage' || blocked === 'handover') return 'android_move_failed';
+                if (blocked === 'moving') return 'android_moving';
                 if (blocked) return null;
                 return 'android_moving';
         }

@@ -55,6 +55,9 @@ pub(crate) struct Facts {
     pub installed: bool,
     /// Ratspeak Core's own agreement is accepted, so its host may run.
     pub set_up: bool,
+    /// The installed Ratspeak Core is older than 1.0.1, which a held profile
+    /// waits for: it would lose the move's empty folders.
+    pub core_outdated: bool,
     pub profile: Profile,
     /// "Use without it" (or "Keep using Ratspeak") was chosen.
     pub chosen: bool,
@@ -94,7 +97,8 @@ pub(crate) fn offers_offline(facts: &Facts) -> bool {
 }
 
 pub(crate) fn decide(facts: &Facts) -> Decision {
-    if facts.installed && facts.set_up {
+    let waits_for_update = facts.core_outdated && facts.profile == Profile::Holding;
+    if facts.installed && facts.set_up && !waits_for_update {
         if facts.offline_chosen && offers_offline(facts) {
             return Decision::Offline {
                 own: facts.profile == Profile::Holding,
@@ -168,6 +172,8 @@ pub(crate) fn state_json(
         "mode": mode,
         "existing": existing,
         "profile": facts.profile.name(),
+        // Ratspeak Core needs its update before it takes what is held here.
+        "outdated": facts.installed && facts.core_outdated && holding,
         "failure": failure.map(|(reason, short_by)| json!({ "reason": reason, "short_by": short_by })),
         "bytes": bytes,
     })
@@ -357,6 +363,15 @@ mod glue {
         .unwrap_or(false)
     }
 
+    /// False while the installed Ratspeak Core is older than 1.0.1.
+    fn core_current() -> bool {
+        with_android_class(STANDALONE_CLASS, |env, class| {
+            env.call_static_method(class, "coreCurrent", "()Z", &[])?
+                .z()
+        })
+        .unwrap_or(true)
+    }
+
     /// Ratspeak Core's own answer, whether its agreement is accepted; `None`
     /// when it could not be asked.
     fn core_set_up() -> Option<bool> {
@@ -414,7 +429,10 @@ mod glue {
         use ratspeak_shell::Blocked;
         match blocked {
             Blocked::Stopped => Some(Off::Stopped),
-            Blocked::Storage | Blocked::AdoptFailed | Blocked::NewerDatabase => Some(Off::Failed),
+            Blocked::Storage
+            | Blocked::Handover
+            | Blocked::AdoptFailed
+            | Blocked::NewerDatabase => Some(Off::Failed),
             _ => None,
         }
     }
@@ -609,6 +627,7 @@ mod glue {
         let facts = Facts {
             installed,
             set_up,
+            core_outdated: installed && !core_current(),
             profile,
             chosen,
             core_off,
@@ -899,6 +918,46 @@ mod tests {
     }
 
     #[test]
+    fn a_held_profile_waits_for_ratspeak_core_1_0_1() {
+        let outdated = |profile, chosen| Facts {
+            installed: true,
+            set_up: true,
+            core_outdated: true,
+            profile,
+            chosen,
+            ..Facts::default()
+        };
+        // Never its client while it would lose the move's folders; the own host keeps serving if in use.
+        assert_eq!(
+            decide(&outdated(Profile::Holding, false)),
+            Decision::Setup { standalone: false }
+        );
+        assert_eq!(
+            decide(&outdated(Profile::Holding, true)),
+            Decision::Setup { standalone: true }
+        );
+        let state = state_json(
+            decide(&outdated(Profile::Holding, false)),
+            &outdated(Profile::Holding, false),
+            None,
+            None,
+        );
+        assert_eq!(
+            (state["mode"].as_str(), state["outdated"].as_bool()),
+            (Some("setup"), Some(true))
+        );
+        // A Core that already holds the profile, or a profile with nothing to move, is used as before.
+        for profile in [Profile::HandedOver, Profile::None] {
+            let facts = outdated(profile, false);
+            assert_eq!(decide(&facts), Decision::Client, "{profile:?}");
+            assert_eq!(
+                state_json(Decision::Client, &facts, None, None)["outdated"],
+                false
+            );
+        }
+    }
+
+    #[test]
     fn the_own_host_runs_only_while_seen_or_in_a_call_and_never_beside_core() {
         use Decision::*;
         for decision in [Standalone, Setup { standalone: true }] {
@@ -991,7 +1050,7 @@ mod tests {
         };
         assert_eq!(
             state_json(Decision::Get { existing: true }, &facts, None, None),
-            json!({ "installed": false, "set_up": false, "mode": "get", "existing": true, "profile": "holding", "failure": null, "bytes": null })
+            json!({ "installed": false, "set_up": false, "mode": "get", "existing": true, "profile": "holding", "outdated": false, "failure": null, "bytes": null })
         );
         let chosen = Facts {
             chosen: true,
