@@ -11,6 +11,15 @@ import org.junit.Test
 class RatspeakWindowPolicyTest {
     private val data = File("/data/user/0/org.ratspeak.android")
 
+    @Test fun onlyARatspeakCoreFrom101TakesTheProfile() {
+        for (version in listOf("1.0.1", "1.0.2", "1.1.0", "2.0.0", "1.0.1-rc.1", "1.0.10")) {
+            assertTrue(version, RatspeakWindowPolicy.coreTakesProfile(version))
+        }
+        for (version in listOf("1.0.0", "0.9.9", "1.0", "1.0.0-rc.2", "", "abc", null)) {
+            assertFalse("$version", RatspeakWindowPolicy.coreTakesProfile(version))
+        }
+    }
+
     @Test fun attachmentMemoryPressureDoesNotTreatPickerLifecycleAsPressure() {
         assertNull(RatspeakWindowPolicy.attachmentMemoryPressure(5))
         assertEquals(false, RatspeakWindowPolicy.attachmentMemoryPressure(10))
