@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
   "product": {
-    "displayVersion": "2.0.0",
-    "marketingVersion": "2.0.0",
+    "displayVersion": "2.0.1",
+    "marketingVersion": "2.0.1",
     "androidArtifactTargets": [
       "aarch64",
       "armv7",
       "x86_64"
     ],
     "platformBuilds": {
-      "androidVersionCode": 2000101,
-      "iosBundleVersion": "2000101"
+      "androidVersionCode": 2000102,
+      "iosBundleVersion": "2000102"
     },
     "predecessor": {
-      "displayVersion": "1.1.1",
-      "tag": "v1.1.1",
-      "commit": "bec3dd72375d7e5a6f95661a6e7c3f8776ddd48d",
-      "androidVersionCode": 1000076,
-      "iosBundleVersion": "1000076"
+      "displayVersion": "2.0.0",
+      "tag": "v2.0.0",
+      "commit": "2d708f65bc941a597db9963bce802011ad3d4603",
+      "androidVersionCode": 2000101,
+      "iosBundleVersion": "2000101"
     }
   },
   "toolchains": {
@@ -68,8 +68,8 @@
       "name": "ratspeak-core",
       "repository": "https://github.com/ratspeak/ratspeak-core.git",
       "path": "../ratspeak-core",
-      "commit": "11de0b14400aa50d000a261b05b227abedb2e6bc",
-      "version": "1.0.0"
+      "commit": "fc3ee1989c7cd30798915127608c9125fc6b2b29",
+      "version": "1.0.1"
     }
   ]
 }

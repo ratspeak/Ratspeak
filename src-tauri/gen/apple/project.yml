@@ -86,8 +86,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 2.0.0
-        CFBundleVersion: "2000101"
+        CFBundleShortVersionString: 2.0.1
+        CFBundleVersion: "2000102"
     # No multicast: Local Network discovery (AutoInterface) is Ratspeak Core's,
     # and standalone Ratspeak's host has none. The App Group is Ratspeak Core's
     # (registered for org.ratspeak.apple, 2026-11-22): without it Ratspeak

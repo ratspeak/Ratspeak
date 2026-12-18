@@ -1,4 +1,4 @@
-## v2.0.0
+## v2.0.1
 
 If you use Ratspeak for sensitive or vital information, please take the time to understand the new architecture: your network is now managed entirely in the Ratspeak Core app, and Ratspeak, the messenger, is a companion app alongside it. This is a huge change, but it allows a more expansive application layer in the long run. [How Ratspeak Core works](https://docs.ratspeak.org/docs/ratspeak-core/overview)
 
@@ -16,11 +16,14 @@ If you use Ratspeak for sensitive or vital information, please take the time to 
 
 ### Fixed and improved
 
+- Moving your data to Ratspeak Core on Android is more reliable, including profiles with several identities or years of history.
+- Saving a QR image and the first launch on macOS work as expected.
 - A photo you send shows sharp right away and opens at full size.
 - Buttons and rows respond on the first tap, and swiping back on iPhone keeps the tab bar and title in place.
 
 ### Build and compatibility
 
+- Needs Ratspeak Core 1.0.1 or newer.
 - Works with Reticulum 1.6.2 and LXMF 1.3.2.
 - Android 9 or newer, iOS 17 or newer, macOS 13 or newer, and Windows 10 or 11.
 - Linux: Ubuntu 22.04, Debian 12, a current Fedora, or newer. RHEL 9 and its rebuilds lack the WebKitGTK it needs. The AppImage needs FUSE 3 (`fusermount3`).
