@@ -789,7 +789,11 @@ z`,
         return blob.arrayBuffer().then(function(buf) {
             var bytes = new Uint8Array(buf);
             if (typeof saveBytesToUserFile === 'function') {
-                return saveBytesToUserFile(bytes, fileName, 'image/png').then(function() { return 'file'; });
+                return saveBytesToUserFile(bytes, fileName, 'image/png').then(function(result) {
+                    var status = result && result.status;
+                    if (status === 'failed') throw new Error('Couldn\'t save the QR image');
+                    return status === 'cancelled' ? 'cancelled' : 'file';
+                });
             }
             var url = URL.createObjectURL(blob);
             var a = document.createElement('a');
@@ -802,6 +806,12 @@ z`,
             setTimeout(function() { URL.revokeObjectURL(url); }, 60000);
             return 'download';
         });
+    }
+
+    // A sheet still open or a cancelled save dialog has nothing to say yet.
+    function announceQrSave(method) {
+        if (method === 'share') showToast('QR code shared', 'toast-success', 2500);
+        else if (method !== 'share_sheet' && method !== 'cancelled') showToast('QR image saved', 'toast-success', 2500);
     }
 
     function shareQrCanvas(canvas, fileName, shareTitle) {
@@ -907,10 +917,7 @@ z`,
             shareButton.onclick = function() {
                 canvasBlob(canvas).then(function(blob) {
                     return saveQrBlob(blob, formats[format].file);
-                }).then(function(method) {
-                    if (method === 'share') showToast('QR code shared', 'toast-success', 2500);
-                    else if (method !== 'share_sheet') showToast('QR image saved', 'toast-success', 2500);
-                }).catch(function(err) {
+                }).then(announceQrSave).catch(function(err) {
                     showToast(err && err.message ? err.message : 'Could not share QR', 'toast-error', 3000);
                 });
             };
@@ -1897,6 +1904,7 @@ z`,
         },
         byteCapacity: qrByteCapacity,
         shareCanvas: shareQrCanvas,
+        announceSave: announceQrSave,
         openScanner: openContactQrScanner,
     };
     window.openIdentityShareScreen = showIdentityShareScreen;

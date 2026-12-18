@@ -162,6 +162,8 @@ function main() {
     assert(contactCardSource.indexOf('window.RS.qr = {') !== -1,
         'channel shares must reuse the common QR implementation');
     assert(contactCardSource.indexOf('openScanner: openContactQrScanner') !== -1);
+    assert(shareSheet.indexOf('.then(RS.qr.announceSave)') !== -1,
+        'a channel QR save says saved only when the file was written');
     assert(nativeShareSource.indexOf("RS.invoke('peek_native_channel_share')") !== -1 &&
         nativeShareSource.indexOf("RS.invoke('ack_native_channel_share',") !== -1 &&
         nativeShareSource.indexOf('take_native_channel_share') === -1,

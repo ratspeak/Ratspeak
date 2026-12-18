@@ -4488,15 +4488,7 @@ function channelsOpenChannelShare(hubDestinationHash, roomName) {
                 canvas,
                 _channelsSafeShareFileName(target.room),
                 'Ratspeak Channel'
-            ).then(function(method) {
-                if (method !== 'share_sheet' && typeof showToast === 'function') {
-                    showToast(
-                        method === 'share' ? 'QR code shared' : 'QR image saved',
-                        'toast-success',
-                        2400
-                    );
-                }
-            }).catch(function(error) {
+            ).then(RS.qr.announceSave).catch(function(error) {
                 if (typeof showToast === 'function') {
                     showToast(
                         (error && error.message) || 'Could not share channel QR',

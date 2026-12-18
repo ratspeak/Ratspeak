@@ -1398,23 +1398,38 @@ pub fn run() {
             };
 
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            let window = window.on_download(|_webview, event| match event {
-                DownloadEvent::Requested { url, destination } => {
-                    let name = ratspeak_shell::download::dialog_name(&url, destination);
-                    if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
-                        *destination = path;
+            let window = window.on_download(|webview, event| {
+                // The page learns how its download ended, not that it began.
+                let report = |url: &tauri::Url, status: &str| {
+                    let _ = tauri::Emitter::emit(
+                        &webview,
+                        "download_result",
+                        serde_json::json!({ "url": url.as_str(), "status": status }),
+                    );
+                };
+                match event {
+                    DownloadEvent::Requested { url, destination } => {
+                        let name = ratspeak_shell::download::dialog_name(&url, destination);
+                        match rfd::FileDialog::new().set_file_name(name).save_file() {
+                            Some(path) => {
+                                *destination = path;
+                                true
+                            }
+                            None => {
+                                report(&url, "cancelled");
+                                false
+                            }
+                        }
+                    }
+                    DownloadEvent::Finished { url, success, .. } => {
+                        if !success {
+                            tracing::debug!(reason = "download_failed", "download failed");
+                        }
+                        report(&url, if success { "saved" } else { "failed" });
                         true
-                    } else {
-                        false
                     }
+                    _ => true,
                 }
-                DownloadEvent::Finished { success, .. } => {
-                    if !success {
-                        tracing::debug!(reason = "download_failed", "download failed");
-                    }
-                    true
-                }
-                _ => true,
             });
 
             // A login launch keeps the window closed, as a reopen would find it.
