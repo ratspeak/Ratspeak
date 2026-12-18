@@ -516,6 +516,22 @@ test('Android: Ratspeak Core installed but not set up says to open it, over Rats
     }
 });
 
+test('Android: a Ratspeak Core older than 1.0.1 is updated before it takes the profile', async () => {
+    const android = { state: androidState({ installed: true, set_up: true, mode: 'setup', outdated: true, profile: 'holding' }),
+        url: 'https://github.com/ratspeak/ratspeak-core/releases/latest' };
+    const h = loadGate({ android });
+    await flush();
+    h.snapshot.resolve({ state: 'absent' });
+    await flush();
+    assert.equal(h.gate.dataset.state, 'android_update_core');
+    assert.equal(h.title.textContent, 'Update Ratspeak Core first');
+    assert.equal(h.update.hidden, false);
+    assert.equal(h.update.textContent, 'Update Ratspeak Core');
+    // Its own host keeps serving underneath; the screen stays until the update.
+    h.emit({ state: 'ready', identity: { locked: false, active: 'a1' } });
+    assert.equal(h.gate.dataset.state, 'android_update_core');
+});
+
 test('Android: once set up, a-moving holds through Ratspeak Core’s start and long enough to read', async () => {
     const clock = { now: 1000 };
     const android = { state: androidState({ installed: true, set_up: true, mode: 'client', profile: 'holding', bytes: 8 * 1024 * 1024 }),

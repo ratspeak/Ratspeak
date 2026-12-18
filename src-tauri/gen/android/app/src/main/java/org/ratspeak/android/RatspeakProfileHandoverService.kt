@@ -3,6 +3,7 @@ package org.ratspeak.android
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
@@ -19,6 +20,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.ratspeak.core.client.IRatspeakProfileHandover
 import org.ratspeak.core.client.RatspeakCore
+import org.ratspeak.core.client.RatspeakHandoverManifest
 
 /**
  * Hands the host's profile, which Ratspeak 1.x, the one-package app and
@@ -35,17 +37,21 @@ class RatspeakProfileHandoverService : Service() {
     private val binder = object : IRatspeakProfileHandover.Stub() {
         override fun state(): Int {
             trust()
+            // Asked before the claim: an older Ratspeak Core never stops this app's own host.
+            requireCurrentCore()
             return Handover.state(this@RatspeakProfileHandoverService)
         }
 
         override fun list(relativeDir: String): Array<String> {
             trust()
+            requireCurrentCore()
             Handover.requireFree(this@RatspeakProfileHandoverService)
             return Handover.list(dataDir, relativeDir).toTypedArray()
         }
 
         override fun open(relativePath: String): ParcelFileDescriptor {
             trust()
+            requireCurrentCore()
             Handover.requireFree(this@RatspeakProfileHandoverService)
             val file = Handover.regularFile(dataDir, relativePath)
                 ?: throw IllegalArgumentException("not a profile file")
@@ -54,6 +60,7 @@ class RatspeakProfileHandoverService : Service() {
 
         override fun credentials(): Bundle {
             trust()
+            requireCurrentCore()
             Handover.requireFree(this@RatspeakProfileHandoverService)
             return Handover.credentials(this@RatspeakProfileHandoverService)
         }
@@ -68,6 +75,25 @@ class RatspeakProfileHandoverService : Service() {
             trust()
             return Handover.localState(this@RatspeakProfileHandoverService)
         }
+
+        override fun handoverVersion(): Int {
+            trust()
+            return RatspeakHandoverManifest.VERSION
+        }
+
+        // The claim keeps the own host from writing while Ratspeak Core lists and copies.
+        override fun manifest(relativeDir: String): ParcelFileDescriptor {
+            trust()
+            requireCurrentCore()
+            Handover.requireFree(this@RatspeakProfileHandoverService)
+            return RatspeakHandoverManifest.serve(Handover.manifest(dataDir, relativeDir))
+        }
+    }
+
+    /** Only a Ratspeak Core that keeps every folder of the profile takes it (1.0.1 or newer). */
+    private fun requireCurrentCore() {
+        if (Binder.getCallingUid() == android.os.Process.myUid()) return
+        if (!RatspeakStandalone.coreCurrent(this)) throw SecurityException("update Ratspeak Core first")
     }
 
     private fun trust() {
@@ -122,6 +148,31 @@ class RatspeakProfileHandoverService : Service() {
                 taken.release()
                 false
             }
+        }
+
+        /** Every folder and regular file under `relativeDir`, never through a link: what [manifest] streams. */
+        fun manifest(dataDir: File, relativeDir: String): List<RatspeakHandoverManifest.Entry> = synchronized(lock) {
+            val root = RatspeakWindowPolicy.profileFile(dataDir, relativeDir) ?: return emptyList()
+            val found = mutableListOf<RatspeakHandoverManifest.Entry>()
+            if (regularFile(dataDir, relativeDir) != null) return listOf(RatspeakHandoverManifest.Entry(relativeDir, folder = false))
+            if (Files.isSymbolicLink(root.toPath()) || !Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                return emptyList()
+            }
+            fun walk(dir: File, relative: String) {
+                found += RatspeakHandoverManifest.Entry(relative, folder = true)
+                for (child in dir.listFiles().orEmpty().sortedBy { it.name }) {
+                    val path = child.toPath()
+                    val name = "$relative/${child.name}"
+                    when {
+                        Files.isSymbolicLink(path) -> Unit
+                        Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) -> walk(child, name)
+                        Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ->
+                            found += RatspeakHandoverManifest.Entry(name, folder = false)
+                    }
+                }
+            }
+            walk(root, relativeDir)
+            found
         }
 
         fun list(dataDir: File, relativeDir: String): List<String> = synchronized(lock) {

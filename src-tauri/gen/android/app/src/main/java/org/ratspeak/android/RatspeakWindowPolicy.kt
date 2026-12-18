@@ -65,6 +65,23 @@ object RatspeakWindowPolicy {
         else -> IRatspeakProfileHandover.STATE_NONE
     }
 
+    /** The first Ratspeak Core that keeps an Android move's empty folders and streams the listing. */
+    val CORE_TAKES_PROFILE_FROM = listOf(1, 0, 1)
+
+    /**
+     * Whether a Ratspeak Core of `versionName` may take the profile: 1.0.1 or
+     * newer. One that names no version it is refused.
+     */
+    fun coreTakesProfile(versionName: String?): Boolean {
+        val parts = versionName?.substringBefore('-')?.split('.')?.map { it.toIntOrNull() ?: return false }
+            ?: return false
+        for (index in CORE_TAKES_PROFILE_FROM.indices) {
+            val part = parts.getOrElse(index) { 0 }
+            if (part != CORE_TAKES_PROFILE_FROM[index]) return part > CORE_TAKES_PROFILE_FROM[index]
+        }
+        return true
+    }
+
     /**
      * Ratspeak Core's question, which claims a held profile first: the claim
      * stops the own host from starting again, then its lock says whether it

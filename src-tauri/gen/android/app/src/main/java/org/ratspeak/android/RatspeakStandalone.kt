@@ -2,6 +2,7 @@ package org.ratspeak.android
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import java.io.File
 import java.util.concurrent.Executors
 import org.ratspeak.core.client.RatspeakCore
@@ -27,6 +28,16 @@ object RatspeakStandalone {
 
     @JvmStatic
     fun installed(): Boolean = app()?.let(RatspeakHostClient::installed) ?: false
+
+    /** False while the installed Ratspeak Core is too old to take the profile; true without one. */
+    @JvmStatic
+    fun coreCurrent(): Boolean = app()?.let(::coreCurrent) ?: true
+
+    fun coreCurrent(context: Context): Boolean = try {
+        RatspeakWindowPolicy.coreTakesProfile(context.packageManager.getPackageInfo(RatspeakCore.PACKAGE, 0).versionName)
+    } catch (_: PackageManager.NameNotFoundException) {
+        true
+    }
 
     /** Ratspeak Core's own answer: 1 set up, 0 not yet, -1 it could not say. */
     @JvmStatic
