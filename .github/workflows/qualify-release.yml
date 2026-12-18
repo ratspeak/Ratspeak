@@ -136,12 +136,11 @@ jobs:
             -X GET \
             "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
             -f head_sha="$SOURCE_SHA" \
-            -f event=workflow_dispatch \
             -f status=success \
-            -f per_page=1 \
-            --jq '.total_count')"
+            -f per_page=100 \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length')"
           if [[ ! "$successful_runs" =~ ^[1-9][0-9]*$ ]]; then
-            echo "No successful dispatched CI run exists for $SOURCE_SHA" >&2
+            echo "No successful push or dispatched CI run exists for $SOURCE_SHA" >&2
             exit 1
           fi
           echo "Ordinary CI is green for exact source $SOURCE_SHA"
