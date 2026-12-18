@@ -6,10 +6,13 @@ set -euo pipefail
 usage() {
   cat >&2 <<'EOF'
 usage: build-macos-dmg.sh [--arch arm64|x86_64|all] [--debug] [--no-layout]
-                  [--notarize] [--out DIR] [--version LABEL]
+                  [--notarize | --notarize-app] [--out DIR] [--version LABEL]
+
+  --notarize-app           notarize and staple the app before its DMG is made
+  --notarize               that, then notarize and staple the DMG too
 
   APPLE_SIGNING_IDENTITY   Developer ID Application identity; unset signs ad hoc
-  NOTARY_KEYCHAIN_PROFILE  notarytool keychain profile, for --notarize (or
+  NOTARY_KEYCHAIN_PROFILE  notarytool keychain profile, for notarizing (or
                            APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID)
 
 The layout is set by Finder through AppleScript, so the terminal needs leave to
@@ -28,6 +31,7 @@ arches=(arm64 x86_64)
 debug=false
 layout=true
 notarize=false
+notarize_app=false
 out=""
 version=""
 while [ "$#" -gt 0 ]; do
@@ -43,7 +47,8 @@ while [ "$#" -gt 0 ]; do
       ;;
     --debug) debug=true ;;
     --no-layout) layout=false ;;
-    --notarize) notarize=true ;;
+    --notarize) notarize=true notarize_app=true ;;
+    --notarize-app) notarize_app=true ;;
     --out)
       [ "$#" -ge 2 ] || usage
       out="$2"
@@ -76,19 +81,19 @@ export MACOSX_DEPLOYMENT_TARGET
 export MINIMUM_MACOS="$MACOSX_DEPLOYMENT_TARGET"
 
 identity="${APPLE_SIGNING_IDENTITY:-}"
-if [ "$notarize" = true ]; then
+if [ "$notarize_app" = true ]; then
   [ -n "$identity" ] && [ "$identity" != "-" ] ||
-    fail "--notarize needs APPLE_SIGNING_IDENTITY, a Developer ID Application identity"
+    fail "Notarizing needs APPLE_SIGNING_IDENTITY, a Developer ID Application identity"
   if [ -z "${NOTARY_KEYCHAIN_PROFILE:-}" ]; then
     for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
       [ -n "${!name:-}" ] ||
-        fail "--notarize needs NOTARY_KEYCHAIN_PROFILE, or APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID"
+        fail "Notarizing needs NOTARY_KEYCHAIN_PROFILE, or APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID"
     done
   fi
 fi
 
-# Tauri would notarize each app on its own if Apple credentials reached it; the
-# DMG is notarized once, as a whole, as release-macos.yml does.
+# Apple credentials never reach Tauri, which would notarize the app on its own;
+# this script notarizes the app, then the DMG, as release-macos.yml does.
 unset_env=(-u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER
   -u APPLE_API_KEY_PATH -u TAURI_CONFIG -u TAURI_DEV_HOST)
 set_env=()
@@ -242,6 +247,11 @@ for arch in "${arches[@]}"; do
   stage="$work/$arch"
   mkdir -p "$stage"
   ditto "$built_app" "$stage/$app_name.app"
+  # A ticket stapled to the app itself lets its first launch pass offline.
+  if [ "$notarize_app" = true ]; then
+    NOTARY_WAIT_TIMEOUT="${NOTARY_WAIT_TIMEOUT:-30m}" \
+      bash "$here/notarize-macos-dmgs.sh" submit "${out%/}-notarization/app-$arch" "$stage/$app_name.app" >&2
+  fi
   ln -s /Applications "$stage/Applications"
   bash "$here/assert-no-tauri-dev-url.sh" "$stage" >&2
 
@@ -287,6 +297,8 @@ if [ -n "$identity" ] && [ "$identity" != "-" ]; then
   signing="Developer ID"
   if [ "$notarize" = true ]; then
     signing="Developer ID, notarized and stapled"
+  elif [ "$notarize_app" = true ]; then
+    signing="Developer ID, app notarized and stapled"
   fi
 fi
 echo "Built ($signing):"

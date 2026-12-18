@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Submit signed outer DMGs to Apple's notary service, retain submission IDs,
-# bound the local wait, and support resuming without rebuilding/resubmitting.
+# Submit signed DMGs or apps to Apple's notary service, retain submission IDs,
+# bound the local wait, support resuming without rebuilding/resubmitting, and
+# staple each ticket. An app is submitted as a zip and stapled in place, so it
+# passes Gatekeeper offline once copied out of its DMG.
 set -euo pipefail
 
 mode="${1:-}"
@@ -8,11 +10,11 @@ state_dir="${2:-}"
 shift 2 || true
 
 if [[ "$mode" != "submit" && "$mode" != "resume" ]]; then
-  echo "usage: notarize-macos-dmgs.sh <submit|resume> STATE_DIR DMG..." >&2
+  echo "usage: notarize-macos-dmgs.sh <submit|resume> STATE_DIR DMG|APP..." >&2
   exit 2
 fi
 if [[ -z "$state_dir" || "$#" -eq 0 ]]; then
-  echo "usage: notarize-macos-dmgs.sh <submit|resume> STATE_DIR DMG..." >&2
+  echo "usage: notarize-macos-dmgs.sh <submit|resume> STATE_DIR DMG|APP..." >&2
   exit 2
 fi
 
@@ -68,7 +70,12 @@ submit_if_needed() {
   fi
 
   output="$state_dir/$filename.submit.json"
-  xcrun notarytool submit "$dmg" \
+  local upload="$dmg"
+  if [[ "$dmg" == *.app ]]; then
+    upload="$state_dir/$filename.zip"
+    ditto -c -k --keepParent "$dmg" "$upload"
+  fi
+  xcrun notarytool submit "$upload" \
     --no-wait \
     --output-format json \
     "${notary_auth[@]}" > "$output"
@@ -82,8 +89,8 @@ submit_if_needed() {
 }
 
 for dmg in "$@"; do
-  if [[ ! -f "$dmg" ]]; then
-    echo "Missing signed DMG: $dmg" >&2
+  if [[ ( "$dmg" == *.app && ! -d "$dmg" ) || ( "$dmg" != *.app && ! -f "$dmg" ) ]]; then
+    echo "Missing signed DMG or app: $dmg" >&2
     exit 1
   fi
   submit_if_needed "$dmg"

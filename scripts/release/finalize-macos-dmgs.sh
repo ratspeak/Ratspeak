@@ -44,6 +44,17 @@ for artifact in "${artifacts[@]}"; do
     codesign --verify --strict --verbose=2 "$dmg"
     xcrun stapler validate -v "$dmg"
     spctl -a -vv -t open --context context:primary-signature "$dmg"
+    # The app carries its own ticket, for a first launch offline.
+    mount="$(mktemp -d)"
+    hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg" >/dev/null
+    stapled=0
+    xcrun stapler validate -v "$mount/$product.app" && spctl -a -vv -t exec "$mount/$product.app" || stapled=$?
+    hdiutil detach "$mount" >/dev/null || hdiutil detach -force "$mount" >/dev/null
+    rmdir "$mount"
+    if [[ "$stapled" -ne 0 ]]; then
+      echo "$product.app in $dmg carries no valid notarization ticket" >&2
+      exit 1
+    fi
   fi
 done
 

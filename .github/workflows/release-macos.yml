@@ -86,7 +86,7 @@ jobs:
     name: macOS
     if: ${{ inputs.recovery_run_id == '' }}
     runs-on: xcode-27
-    timeout-minutes: 100
+    timeout-minutes: 130
     steps:
       - name: Checkout Ratspeak
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -252,27 +252,33 @@ jobs:
         env:
           MACOS_NOTARIZE: ${{ inputs.notarize }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          NOTARY_WAIT_TIMEOUT: 30m
           RELEASE_VERSION: ${{ inputs.release_tag || github.ref_name }}
           MACOS_ARCHES: ${{ inputs.macos_arches || 'all' }}
         run: |
           set -euo pipefail
-          # The DMG is notarized once, as a whole, below; Apple credentials
-          # never reach Tauri's own notarization of the app.
-          unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
+          # The app is notarized and stapled before its DMG is made, and the DMG
+          # below; the build script keeps Apple credentials from Tauri.
+          unset APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
+          notarize=()
           if [ "$MACOS_NOTARIZE" = "true" ]; then
             if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
               echo "Missing required macOS signing value: APPLE_SIGNING_IDENTITY" >&2
               exit 1
             fi
+            notarize=(--notarize-app)
           else
             echo "Building ad-hoc signed release-profile macOS DMGs. Gatekeeper will warn until Developer ID notarization is enabled."
-            unset APPLE_SIGNING_IDENTITY
+            unset APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
           fi
-          rm -rf dist/macos
+          rm -rf dist/macos dist/macos-notarization
           bash scripts/release/build-macos-dmg.sh \
             --arch "$MACOS_ARCHES" \
             --version "$RELEASE_VERSION" \
-            --out dist/macos
+            --out dist/macos ${notarize[@]+"${notarize[@]}"}
 
       - name: Stage macOS release artifacts
         shell: bash
