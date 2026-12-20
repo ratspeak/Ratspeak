@@ -1,6 +1,6 @@
 [package]
 name = "ratspeak"
-version = "2.0.1"
+version = "2.0.2"
 description = "End-to-end encrypted mesh messenger"
 authors = ["Ratspeak LLC"]
 license-file = "../LICENSE"
@@ -23,10 +23,10 @@ libc = "0.2"
 plist = "1"
 
 [dependencies]
-ratspeak-diagnostics = { path = "../../ratspeak-core/crates/ratspeak-diagnostics", version = "1.0.1" }
-ratspeak-ipc-client = { path = "../../ratspeak-core/crates/ratspeak-ipc-client", version = "1.0.1" }
-ratspeak-messenger = { path = "../crates/ratspeak-messenger", version = "2.0.1" }
-ratspeak-shell = { path = "../../ratspeak-core/crates/ratspeak-shell", version = "1.0.1" }
+ratspeak-diagnostics = { path = "../../ratspeak-core/crates/ratspeak-diagnostics", version = "1.0.2" }
+ratspeak-ipc-client = { path = "../../ratspeak-core/crates/ratspeak-ipc-client", version = "1.0.2" }
+ratspeak-messenger = { path = "../crates/ratspeak-messenger", version = "2.0.2" }
+ratspeak-shell = { path = "../../ratspeak-core/crates/ratspeak-shell", version = "1.0.2" }
 tauri = { version = "2", features = [] }
 tauri-plugin-deep-link = "2.4.9"
 tauri-plugin-notification = "2"
@@ -64,13 +64,13 @@ jni = "0.19"
 libc = "0.2"
 # Ratspeak's own host while Ratspeak Core is not installed (`android_standalone.rs`,
 # option 2b): the embedded profile, without what it refuses.
-ratspeak-host = { path = "../../ratspeak-core/crates/ratspeak-host", version = "1.0.1", default-features = false, features = ["mobile-throttle", "seed", "lxst-voice"] }
+ratspeak-host = { path = "../../ratspeak-core/crates/ratspeak-host", version = "1.0.2", default-features = false, features = ["mobile-throttle", "seed", "lxst-voice"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 base64 = "0.22"
 # Standalone Ratspeak's own host while Ratspeak Core is not installed
 # (`ios_standalone.rs`): the embedded profile, without what it refuses.
-ratspeak-host = { path = "../../ratspeak-core/crates/ratspeak-host", version = "1.0.1", default-features = false, features = ["mobile-throttle", "seed", "lxst-voice"] }
+ratspeak-host = { path = "../../ratspeak-core/crates/ratspeak-host", version = "1.0.2", default-features = false, features = ["mobile-throttle", "seed", "lxst-voice"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 objc2-ui-kit = { version = "0.3", features = ["UIScrollView", "UIView", "UIResponder"] }

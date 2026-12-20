@@ -4017,7 +4017,7 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "ratspeak"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -4224,7 +4224,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-messenger"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "ratspeak-api",
  "ratspeak-common",

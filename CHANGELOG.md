@@ -5,6 +5,16 @@ changes that materially affect how an artifact is reproduced.
 
 ## [Unreleased]
 
+## [2.0.2]
+
+### Fixed and improved
+
+- Moving from Ratspeak 1.1 is clearer and more reliable.
+
+### Build and compatibility
+
+- Built with Ratspeak Core 1.0.2.
+
 ## [2.0.1]
 
 If you use Ratspeak for sensitive or vital information, please take the time to understand the new architecture: your network is now managed entirely in the Ratspeak Core app, and Ratspeak, the messenger, is a companion app alongside it. This is a huge change, but it allows a more expansive application layer in the long run. [How Ratspeak Core works](https://docs.ratspeak.org/docs/ratspeak-core/overview)

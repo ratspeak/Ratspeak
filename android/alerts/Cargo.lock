@@ -452,7 +452,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "ratspeak-alerts-android"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "jni",
  "ratspeak-common",
@@ -528,7 +528,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-messenger"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "ratspeak-api",
  "ratspeak-common",

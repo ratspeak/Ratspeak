@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
   "product": {
-    "displayVersion": "2.0.1",
-    "marketingVersion": "2.0.1",
+    "displayVersion": "2.0.2",
+    "marketingVersion": "2.0.2",
     "androidArtifactTargets": [
       "aarch64",
       "armv7",
       "x86_64"
     ],
     "platformBuilds": {
-      "androidVersionCode": 2000102,
-      "iosBundleVersion": "2000102"
+      "androidVersionCode": 2000103,
+      "iosBundleVersion": "2000103"
     },
     "predecessor": {
-      "displayVersion": "2.0.0",
-      "tag": "v2.0.0",
-      "commit": "2d708f65bc941a597db9963bce802011ad3d4603",
-      "androidVersionCode": 2000101,
-      "iosBundleVersion": "2000101"
+      "displayVersion": "2.0.1",
+      "tag": "v2.0.1",
+      "commit": "b98703f63fe0b9327aef560b6c06ae943fec236c",
+      "androidVersionCode": 2000102,
+      "iosBundleVersion": "2000102"
     }
   },
   "toolchains": {
@@ -37,7 +37,7 @@
       "repository": "https://github.com/ratspeak/rsReticulum.git",
       "path": "../rsReticulum",
       "commit": "bff4d6384df2842bc0fd08d6048be19c8b6fc4c4",
-      "version": "1.6.0"
+      "version": "1.6.1"
     },
     {
       "id": "rslxmf",
@@ -45,7 +45,7 @@
       "repository": "https://github.com/ratspeak/rsLXMF.git",
       "path": "../rsLXMF",
       "commit": "86b65cd5551c51dafe201535cecbca75a009028d",
-      "version": "1.6.0"
+      "version": "1.6.1"
     },
     {
       "id": "rslxst",
@@ -69,7 +69,7 @@
       "repository": "https://github.com/ratspeak/ratspeak-core.git",
       "path": "../ratspeak-core",
       "commit": "5411da3f946ee820e3d1978b185545ae2e040f32",
-      "version": "1.0.1"
+      "version": "1.0.2"
     }
   ]
 }
