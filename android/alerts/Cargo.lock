@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-api"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -476,7 +476,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-common"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ratspeak-api",
  "serde",
@@ -489,7 +489,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-diagnostics"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "android_log-sys",
  "dirs",
@@ -501,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-ipc"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "dirs",
  "libc",
@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-ipc-client"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ratspeak-api",
  "ratspeak-ipc",

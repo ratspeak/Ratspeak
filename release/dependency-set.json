@@ -36,7 +36,7 @@
       "name": "rsReticulum",
       "repository": "https://github.com/ratspeak/rsReticulum.git",
       "path": "../rsReticulum",
-      "commit": "0b7c207b8b5b0f2430f6d85d5ba90766b712b798",
+      "commit": "bff4d6384df2842bc0fd08d6048be19c8b6fc4c4",
       "version": "1.6.0"
     },
     {
@@ -44,7 +44,7 @@
       "name": "rsLXMF",
       "repository": "https://github.com/ratspeak/rsLXMF.git",
       "path": "../rsLXMF",
-      "commit": "fb4b47be5eccfff399e66f8bfa028582c3a83830",
+      "commit": "86b65cd5551c51dafe201535cecbca75a009028d",
       "version": "1.6.0"
     },
     {
@@ -68,7 +68,7 @@
       "name": "ratspeak-core",
       "repository": "https://github.com/ratspeak/ratspeak-core.git",
       "path": "../ratspeak-core",
-      "commit": "f55aa6a802d981b17b7cf4f6e57d90cd906e8d3c",
+      "commit": "5411da3f946ee820e3d1978b185545ae2e040f32",
       "version": "1.0.1"
     }
   ]

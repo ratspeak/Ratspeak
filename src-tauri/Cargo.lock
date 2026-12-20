@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "lxmf-core"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -2758,6 +2758,7 @@ dependencies = [
  "rns-identity",
  "rns-link",
  "rns-protocol",
+ "rns-runtime",
  "rns-transport",
  "rns-wire",
  "rusqlite",
@@ -4050,7 +4051,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-api"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4059,7 +4060,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-bridge"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -4073,7 +4074,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-bridge-runtime"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "hex",
  "libc",
@@ -4096,7 +4097,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-common"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ratspeak-api",
  "serde",
@@ -4109,7 +4110,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-db"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "hex",
  "libc",
@@ -4130,7 +4131,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-diagnostics"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "android_log-sys",
  "dirs 6.0.0",
@@ -4142,7 +4143,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-host"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -4187,7 +4188,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-host-macros"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4196,7 +4197,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-ipc"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "dirs 6.0.0",
  "libc",
@@ -4211,7 +4212,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-ipc-client"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ratspeak-api",
  "ratspeak-ipc",
@@ -4235,7 +4236,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-runtime"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "argon2",
  "bytes",
@@ -4286,7 +4287,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-shell"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "block2",
  "gio",
@@ -4474,7 +4475,7 @@ dependencies = [
 
 [[package]]
 name = "rns-crypto"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "aes",
  "cbc",
@@ -4492,7 +4493,7 @@ dependencies = [
 
 [[package]]
 name = "rns-identity"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "hex",
  "libc",
@@ -4512,7 +4513,7 @@ dependencies = [
 
 [[package]]
 name = "rns-interface"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "bytes",
  "hex",
@@ -4540,7 +4541,7 @@ dependencies = [
 
 [[package]]
 name = "rns-link"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "hex",
  "libc",
@@ -4557,7 +4558,7 @@ dependencies = [
 
 [[package]]
 name = "rns-protocol"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "bzip2",
  "hex",
@@ -4574,7 +4575,7 @@ dependencies = [
 
 [[package]]
 name = "rns-ratkey"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "aes",
  "bip39",
@@ -4597,7 +4598,7 @@ dependencies = [
 
 [[package]]
 name = "rns-runtime"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "bytes",
  "hex",
@@ -4625,7 +4626,7 @@ dependencies = [
 
 [[package]]
 name = "rns-transport"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "bytes",
  "hex",
@@ -4645,7 +4646,7 @@ dependencies = [
 
 [[package]]
 name = "rns-wire"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "rns-crypto",
  "sha2 0.10.9",
