@@ -234,13 +234,13 @@
         // Ratspeak 1.1, which runs the network itself, still has the data; Ratspeak Core carries on once it quits.
         profile_in_use: {
             title: 'Ratspeak 1.1 is still open',
-            detail: 'Quit it, and Ratspeak picks up your messages and identities from there.',
+            detail: 'Quit it to continue. It may still be running in the tray: choose Quit Ratspeak from its icon.',
             busy: true,
             quitOld: true
         },
         // The one-time update of 1.1's data, shown only once it takes over a second.
         adopting: {
-            title: 'Updating your data for Ratspeak 2',
+            title: 'Updating your data',
             detail: 'This happens once and takes a moment.',
             steps: true
         },
@@ -578,6 +578,10 @@
             (iosStandalone() && failure);
         if (key === 'standalone_space' && ownFailure && ownFailure.short_by > 0) {
             detail = 'Free up ' + sizeText(ownFailure.short_by) + ' on this phone, then try again. Your data wasn’t changed.';
+        }
+        // With its window closed 1.1 keeps running from its menu bar or tray icon.
+        if (key === 'profile_in_use' && lastPayload && lastPayload.can_quit_old) {
+            detail = 'Quit it to continue. It may still be running in the menu bar.';
         }
         if (key === 'android_setup' && androidClient() && androidClient().state() && androidClient().state().existing) {
             detail = 'Ratspeak continues once it’s set up, and your messages, contacts, and identities are migrated automatically.';

@@ -894,10 +894,10 @@ test('each gated state shows its copy, busy indicator and action', async () => {
             'Create or restore your identity there to start messaging.', false, true],
         [{ state: 'absent', blocked: 'profile_in_use' }, 'profile_in_use',
             'Ratspeak 1.1 is still open',
-            'Quit it, and Ratspeak picks up your messages and identities from there.', true, false],
+            'Quit it to continue. It may still be running in the tray: choose Quit Ratspeak from its icon.', true, false],
         [{ state: 'absent', blocked: 'profile_in_use', can_quit_old: true }, 'profile_in_use',
             'Ratspeak 1.1 is still open',
-            'Quit it, and Ratspeak picks up your messages and identities from there.', true, false, true],
+            'Quit it to continue. It may still be running in the menu bar.', true, false, true],
         [{ state: 'absent', blocked: 'adopt_failed', failure: { reason: 'adoption_failed' } }, 'adopt_failed',
             'Your data wasn’t changed',
             'Ratspeak couldn’t finish updating it, so everything is as it was, and Ratspeak 1.1 can still open it.',
@@ -939,7 +939,7 @@ test('the one-time update shows its steps only past a second, and Quit asks 1.1 
     clock.now += 1000;
     fresh.calls.timers.filter(t => t.ms === 1000).forEach(t => t.fn());
     assert.equal(fresh.gate.dataset.state, 'adopting');
-    assert.equal(fresh.title.textContent, 'Updating your data for Ratspeak 2');
+    assert.equal(fresh.title.textContent, 'Updating your data');
     assert.equal(fresh.detail.textContent, 'This happens once and takes a moment.');
     assert.equal(fresh.spinner.hidden, true);
     assert.equal(fresh.steps.hidden, false);

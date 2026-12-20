@@ -642,7 +642,7 @@ body.setup-active .main-content {
 .progress-meter-pct { min-width: 4ch; text-align: right; font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
 /* Progress steps: pending rows stay full-opacity muted text. */
-.progress-steps { display: flex; flex-direction: column; gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; text-align: left; container-type: inline-size; }
+.progress-steps { display: flex; flex-direction: column; gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; text-align: left; container-type: inline-size; align-self: stretch; }
 .progress-step { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .progress-step-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--border-control); }
 .progress-step-label { flex: 1; min-width: 0; font-size: var(--text-base); color: var(--text-secondary); line-height: 1.35; }
