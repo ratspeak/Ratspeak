@@ -141,6 +141,9 @@ if plutil -extract 'com\.apple\.developer\.networking\.multicast' raw -o - "$ent
 fi
 
 # The release build is Ratspeak Core's client: its App Group in every configuration.
+expect_raw "$info_plist" RatspeakKeychainGroup '$(AppIdentifierPrefix)$(RATSPEAK_APP_GROUP)'
+expect_json "$entitlements" keychain-access-groups \
+  '["$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)","$(AppIdentifierPrefix)$(RATSPEAK_APP_GROUP)"]'
 entitlement_groups="$(plist_json "$entitlements" 'com\.apple\.security\.application-groups' || true)"
 if [[ "$entitlement_groups" != '["$(RATSPEAK_APP_GROUP)"]' ]]; then
   echo "$entitlements: com.apple.security.application-groups must be [\$(RATSPEAK_APP_GROUP)], found ${entitlement_groups:-<missing>}" >&2

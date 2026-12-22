@@ -64,6 +64,7 @@ targets:
         # The App Group shared with Ratspeak Core: its tunnel's socket, the
         # state it publishes, and the profile Ratspeak moves to it.
         RatspeakAppGroup: $(RATSPEAK_APP_GROUP)
+        RatspeakKeychainGroup: $(AppIdentifierPrefix)$(RATSPEAK_APP_GROUP)
         NSCameraUsageDescription: Ratspeak uses your camera to scan QR codes and to take photos or videos to send in a message.
         NSLocalNetworkUsageDescription: Ratspeak reaches servers on your local network when you add one.
         NSMicrophoneUsageDescription: Ratspeak uses your microphone for voice calls, voice messages, and videos you choose to record.
@@ -97,6 +98,11 @@ targets:
       properties:
         com.apple.security.application-groups:
           - $(RATSPEAK_APP_GROUP)
+        # Holds the profile key's copy in iCloud Keychain, which App Groups never sync. Ratspeak's own
+        # group comes first: it is where an item that names none goes.
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+          - $(AppIdentifierPrefix)$(RATSPEAK_APP_GROUP)
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

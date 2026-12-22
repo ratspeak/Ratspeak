@@ -49,6 +49,8 @@
 	<string>Ratspeak accesses your photo library so you can attach existing photos or videos to a message.</string>
 	<key>RatspeakAppGroup</key>
 	<string>$(RATSPEAK_APP_GROUP)</string>
+	<key>RatspeakKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(RATSPEAK_APP_GROUP)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

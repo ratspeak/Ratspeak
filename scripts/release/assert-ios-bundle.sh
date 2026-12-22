@@ -230,6 +230,14 @@ if [[ "$mode" == "testflight" ]]; then
     exit 1
   fi
 
+  # iCloud Keychain keeps the profile key's copy only in a group both name with the team's prefix.
+  keychain_group="$(plist_raw "$info" RatspeakKeychainGroup || true)"
+  signed_keychain="$(plist_json "$signature_entitlements" keychain-access-groups || true)"
+  if [[ ! "$keychain_group" =~ ^[A-Z0-9]{10}\.$expected_group$ || "$signed_keychain" != *"\"$keychain_group\""* ]]; then
+    echo "$app: TestFlight signature is not in the keychain group '$keychain_group': ${signed_keychain:-<missing>}" >&2
+    exit 1
+  fi
+
   embedded_profile="$app/embedded.mobileprovision"
   if [[ -z "${APPLE_TEAM_ID:-}" ]]; then
     echo "APPLE_TEAM_ID is required to validate a TestFlight artifact" >&2
