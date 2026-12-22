@@ -178,6 +178,8 @@ fn failed(failure: Failure) -> Blocked {
     match failure {
         Failure::Storage => Blocked::Storage,
         Failure::NewerSchema => Blocked::NewerDatabase,
+        Failure::KeyLost => Blocked::KeyLost,
+        Failure::KeystoreUnavailable => Blocked::KeystoreUnavailable,
         Failure::NoSpace { .. } | Failure::AdoptionFailed => Blocked::AdoptFailed,
         Failure::LegacyProfile => Blocked::LegacyProfile,
         Failure::ProfileBusy | Failure::SocketPath | Failure::SchemaMismatch => Blocked::Failed,
@@ -218,6 +220,13 @@ pub(crate) fn schema(root: &Path) -> Option<i64> {
     ratspeak_host::db::adoption::stored_schema(root)
         .ok()
         .flatten()
+}
+
+pub(crate) fn encrypted(root: &Path) -> bool {
+    matches!(
+        ratspeak_host::db::cipher::profile_encrypted(root),
+        Ok(Some(true))
+    )
 }
 
 /// What Ratspeak tells Ratspeak Core of its profile, read without a host.

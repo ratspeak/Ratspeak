@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import java.io.File
 import java.util.concurrent.Executors
 import org.ratspeak.core.client.RatspeakCore
+import org.ratspeak.core.client.RatspeakProfileSecrets
 
 /**
  * What Ratspeak's Rust reads to pick its host (`android_client.rs`): whether
@@ -34,7 +35,12 @@ object RatspeakStandalone {
     fun coreCurrent(): Boolean = app()?.let(::coreCurrent) ?: true
 
     fun coreCurrent(context: Context): Boolean = try {
-        RatspeakWindowPolicy.coreTakesProfile(context.packageManager.getPackageInfo(RatspeakCore.PACKAGE, 0).versionName)
+        val core = context.packageManager.getPackageInfo(RatspeakCore.PACKAGE, PackageManager.GET_META_DATA)
+        RatspeakWindowPolicy.coreTakesProfile(
+            core.versionName,
+            encrypted = RatspeakProfileSecrets.encrypted(context.dataDir),
+            opensEncrypted = core.applicationInfo?.metaData?.getBoolean(RatspeakWindowPolicy.CORE_OPENS_ENCRYPTED) == true,
+        )
     } catch (_: PackageManager.NameNotFoundException) {
         true
     }

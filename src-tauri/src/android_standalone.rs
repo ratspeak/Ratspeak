@@ -16,7 +16,8 @@ use std::sync::Mutex;
 use ratspeak_host::embedded::{self, EmbeddedHost, Failure, Outcome, Phase};
 use ratspeak_host::profile::Profile;
 use ratspeak_host::{HostLimits, HostOptions, MemoryPressure};
-use ratspeak_shell::Blocked;
+use ratspeak_ipc_client::api::Secret;
+use ratspeak_shell::{recovery, Blocked, ShellError};
 
 use crate::standalone_lock::{admit, Admission, StandaloneLock};
 
@@ -159,6 +160,36 @@ pub(crate) fn stop() {
     drop(running.lock);
 }
 
+/// Open the encrypted profile this phone lost the key for with a recovery
+/// phrase or an exported identity. No host of this process starts meanwhile,
+/// and Ratspeak Core does not take the profile.
+pub(crate) fn recover(
+    root: &Path,
+    no_backup: &Path,
+    secret: &Secret,
+    pin: Option<&Secret>,
+) -> Result<(), ShellError> {
+    let busy = || recovery::refused("busy");
+    let mut running = host();
+    if let Some(current) = running.as_mut() {
+        if !matches!(current.host.phase(), Phase::Ended(_)) {
+            return Err(busy());
+        }
+        current.lock = None;
+    }
+    if STUCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_some()
+    {
+        return Err(busy());
+    }
+    let Admission::Granted(_lock) = admit(no_backup) else {
+        return Err(busy());
+    };
+    recovery::recover_here(root, secret, pin)
+}
+
 fn phase() -> Option<Phase> {
     let mut running = host();
     let current = running.as_mut()?;
@@ -177,6 +208,8 @@ pub(crate) fn blocked() -> Option<Blocked> {
         Phase::Ended(Outcome::Failed(failure)) => Some(match failure {
             Failure::Storage => Blocked::Storage,
             Failure::NewerSchema => Blocked::NewerDatabase,
+            Failure::KeyLost => Blocked::KeyLost,
+            Failure::KeystoreUnavailable => Blocked::KeystoreUnavailable,
             Failure::NoSpace { .. } | Failure::AdoptionFailed => Blocked::AdoptFailed,
             Failure::ProfileBusy
             | Failure::SocketPath

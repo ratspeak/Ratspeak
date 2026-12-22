@@ -7,7 +7,7 @@ changes that materially affect how an artifact is reproduced.
 
 ### Added
 
-- On a phone without Ratspeak Core, messages, contacts, and the rest of your database are encrypted. Data you already have is encrypted once, the first time this version starts.
+- On a phone without Ratspeak Core, messages, attachments, contacts, identity keys, and recovery phrases are encrypted. Data you already have is encrypted once, the first time this version starts.
 
 ## [2.0.2]
 

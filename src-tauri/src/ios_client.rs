@@ -264,7 +264,7 @@ mod glue {
     use objc2::msg_send;
     use objc2::rc::{autoreleasepool, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
-    use ratspeak_ipc_client::{Endpoint, HandoffConnector, LinkHold};
+    use ratspeak_ipc_client::{api::Secret, Endpoint, HandoffConnector, LinkHold};
     use ratspeak_shell::ios_group::{self, GroupPaths};
     use ratspeak_shell::{preferences, ClientKind, Shell};
     use tauri::{AppHandle, Emitter, Manager};
@@ -420,14 +420,16 @@ mod glue {
             }
         }
 
-        /// The installed Ratspeak Core published a newest schema below this profile's.
+        /// The installed Ratspeak Core cannot open this profile: it published a
+        /// lower newest schema, or predates encryption.
         fn core_older(&self) -> bool {
             let Some(group) = self.group.as_ref() else {
                 return false;
             };
-            !group
-                .published_build()
-                .opens(standalone::schema(&self.private))
+            !group.published_build().opens(
+                standalone::schema(&self.private),
+                standalone::encrypted(&self.private),
+            )
         }
     }
 
@@ -1017,6 +1019,26 @@ mod glue {
             let _ = client.jobs.send(Job::Start);
         }
         state()
+    }
+
+    /// Open Ratspeak's own encrypted data, whose key this iPhone lost, with a
+    /// recovery phrase or an exported identity, then start its host.
+    #[tauri::command]
+    pub(crate) async fn host_recover(
+        secret: Secret,
+        pin: Option<Secret>,
+    ) -> Result<serde_json::Value, ratspeak_shell::ShellError> {
+        let root = client().and_then(|client| {
+            let decision = client.inner().decision;
+            match target(decision, false) {
+                Target::Embedded => Some(client.private.clone()),
+                Target::EmbeddedGroup => client.network_root(),
+                _ => None,
+            }
+        });
+        let root = root.ok_or_else(|| ratspeak_shell::recovery::refused("busy"))?;
+        ratspeak_shell::recovery::recover(&root, secret, pin).await?;
+        Ok(ios_standalone_retry())
     }
 
     /// What this Ratspeak holds, for the skip's sheet: identities in use

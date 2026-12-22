@@ -1211,6 +1211,8 @@ pub fn run() {
             #[cfg(target_os = "ios")]
             ios_client::ios_standalone_retry,
             #[cfg(target_os = "ios")]
+            ios_client::host_recover,
+            #[cfg(target_os = "ios")]
             ios_client::open_network_app,
             #[cfg(target_os = "ios")]
             ios_client::ios_client_state,
@@ -1224,6 +1226,8 @@ pub fn run() {
             android_client::android_choose_standalone,
             #[cfg(target_os = "android")]
             android_client::android_standalone_retry,
+            #[cfg(target_os = "android")]
+            android_client::host_recover,
             #[cfg(target_os = "android")]
             android_client::android_core_retry,
             #[cfg(target_os = "ios")]

@@ -68,11 +68,16 @@ object RatspeakWindowPolicy {
     /** The first Ratspeak Core that keeps an Android move's empty folders and streams the listing. */
     val CORE_TAKES_PROFILE_FROM = listOf(1, 0, 1)
 
+    /** In Ratspeak Core's manifest once it opens an encrypted profile. */
+    const val CORE_OPENS_ENCRYPTED = "org.ratspeak.core.ENCRYPTED_PROFILES"
+
     /**
      * Whether a Ratspeak Core of `versionName` may take the profile: 1.0.1 or
-     * newer. One that names no version it is refused.
+     * newer, and for an `encrypted` one, one that says it opens those. One
+     * that names no version is refused.
      */
-    fun coreTakesProfile(versionName: String?): Boolean {
+    fun coreTakesProfile(versionName: String?, encrypted: Boolean, opensEncrypted: Boolean): Boolean {
+        if (encrypted && !opensEncrypted) return false
         val parts = versionName?.substringBefore('-')?.split('.')?.map { it.toIntOrNull() ?: return false }
             ?: return false
         for (index in CORE_TAKES_PROFILE_FROM.indices) {

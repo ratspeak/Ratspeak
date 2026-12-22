@@ -55,8 +55,9 @@ pub(crate) struct Facts {
     pub installed: bool,
     /// Ratspeak Core's own agreement is accepted, so its host may run.
     pub set_up: bool,
-    /// The installed Ratspeak Core is older than 1.0.1, which a held profile
-    /// waits for: it would lose the move's empty folders.
+    /// The installed Ratspeak Core cannot take a held profile, which waits for
+    /// its update: before 1.0.1 it would lose the move's empty folders, and
+    /// before encryption it could not open it.
     pub core_outdated: bool,
     pub profile: Profile,
     /// "Use without it" (or "Keep using Ratspeak") was chosen.
@@ -278,7 +279,7 @@ mod glue {
     use std::sync::{Arc, OnceLock};
     use std::time::Duration;
 
-    use ratspeak_ipc_client::{Endpoint, HandoffConnector, LinkHold};
+    use ratspeak_ipc_client::{api::Secret, Endpoint, HandoffConnector, LinkHold};
     use ratspeak_shell::{android_host, preferences, ClientKind, Shell, ShellError};
     use tauri::{AppHandle, Emitter};
 
@@ -363,7 +364,7 @@ mod glue {
         .unwrap_or(false)
     }
 
-    /// False while the installed Ratspeak Core is older than 1.0.1.
+    /// False while the installed Ratspeak Core is too old to take the profile.
     fn core_current() -> bool {
         with_android_class(STANDALONE_CLASS, |env, class| {
             env.call_static_method(class, "coreCurrent", "()Z", &[])?
@@ -868,6 +869,23 @@ mod glue {
     #[tauri::command]
     pub(crate) async fn android_standalone_retry() -> serde_json::Value {
         answered(true).await
+    }
+
+    /// Open Ratspeak's own encrypted data, whose key this phone lost, with a
+    /// recovery phrase or an exported identity, then start its host.
+    #[tauri::command]
+    pub(crate) async fn host_recover(
+        secret: Secret,
+        pin: Option<Secret>,
+    ) -> Result<serde_json::Value, ShellError> {
+        let failed = || ratspeak_shell::recovery::refused("failed");
+        let client = client().ok_or_else(failed)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            standalone::recover(&client.root, &client.no_backup, &secret, pin.as_ref())
+        })
+        .await
+        .map_err(|_| failed())??;
+        Ok(answered(true).await)
     }
 
     /// The device's memory warning reaches the own host too.

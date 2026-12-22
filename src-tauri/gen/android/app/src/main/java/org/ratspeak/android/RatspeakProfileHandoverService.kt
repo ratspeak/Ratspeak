@@ -21,13 +21,14 @@ import javax.crypto.spec.GCMParameterSpec
 import org.ratspeak.core.client.IRatspeakProfileHandover
 import org.ratspeak.core.client.RatspeakCore
 import org.ratspeak.core.client.RatspeakHandoverManifest
+import org.ratspeak.core.client.RatspeakProfileSecrets
 
 /**
  * Hands the host's profile, which Ratspeak 1.x, the one-package app and
  * Ratspeak's own host kept in this package's `dataDir`, to Ratspeak Core
  * once. It sends only the host's entries
- * ([RatspeakWindowPolicy.PROFILE_ENTRIES]) and the shared-instance
- * credentials this package's Keystore key unwraps, and only while Ratspeak's
+ * ([RatspeakWindowPolicy.PROFILE_ENTRIES]), the secret that opens them, and the
+ * shared-instance credentials this package's Keystore keys unwrap, and only while Ratspeak's
  * own host does not serve them: Core's question claims the profile first, so
  * that host never starts on it again. Once Core has checked what it serves, it
  * releases this copy, which is deleted and the move remembered with the app's
@@ -88,9 +89,19 @@ class RatspeakProfileHandoverService : Service() {
             Handover.requireFree(this@RatspeakProfileHandoverService)
             return RatspeakHandoverManifest.serve(Handover.manifest(dataDir, relativeDir))
         }
+
+        override fun profileSecrets(): Bundle {
+            trust()
+            requireCurrentCore()
+            Handover.requireFree(this@RatspeakProfileHandoverService)
+            return Bundle().apply {
+                RatspeakProfileSecrets.current(this@RatspeakProfileHandoverService)
+                    ?.let { (id, secret) -> putByteArray(id, secret) }
+            }
+        }
     }
 
-    /** Only a Ratspeak Core that keeps every folder of the profile takes it (1.0.1 or newer). */
+    /** Only a Ratspeak Core that keeps every folder of the profile, and opens it, takes it. */
     private fun requireCurrentCore() {
         if (Binder.getCallingUid() == android.os.Process.myUid()) return
         if (!RatspeakStandalone.coreCurrent(this)) throw SecurityException("update Ratspeak Core first")
@@ -240,6 +251,7 @@ class RatspeakProfileHandoverService : Service() {
             for (entry in RatspeakWindowPolicy.PROFILE_ENTRIES) pruneEmpty(File(dataDir, entry))
             check(marker(context).exists() || marker(context).createNewFile())
             RatspeakStandalone.claimFile(context.noBackupFilesDir).delete()
+            RatspeakProfileSecrets.deleteAll(context)
             check(context.getSharedPreferences(CREDENTIALS, Context.MODE_PRIVATE).edit().clear().commit())
             context.deleteSharedPreferences(CREDENTIALS)
             try {

@@ -2897,6 +2897,7 @@ dependencies = [
  "tracing",
  "unicode-general-category",
  "unicode-normalization",
+ "zeroize",
 ]
 
 [[package]]
@@ -4229,6 +4230,7 @@ dependencies = [
  "ratspeak-api",
  "ratspeak-bridge",
  "ratspeak-common",
+ "ratspeak-vault",
  "rmpv",
  "rns-crypto",
  "rns-identity",
@@ -4478,11 +4480,14 @@ dependencies = [
  "jni 0.19.0",
  "keyring",
  "libc",
+ "ratspeak-api",
  "rns-crypto",
  "rns-identity",
+ "rns-ratkey",
  "security-framework-sys",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "tracing",
  "uuid",

@@ -83,6 +83,7 @@ var LOCAL_COMMANDS = [
     'android_choose_standalone',
     'android_standalone_retry',
     'android_core_retry',
+    'host_recover',
     'peek_native_alert_link',
     'ack_native_alert_link',
     'hold_host_link',
