@@ -9,7 +9,8 @@ changes that materially affect how an artifact is reproduced.
 
 - On a phone without Ratspeak Core, messages, attachments, contacts, identity keys, and recovery phrases are encrypted. Data you already have is encrypted once, the first time this version starts.
 - If a restored backup or a new device brings your data without its key, your recovery phrase, a Ratspeak backup, or an identity key opens it.
-- On iPhone, a copy of the key is kept in iCloud Keychain, so a new iPhone restored from a backup opens your data by itself.
+- On iPhone, Ratspeak Core can keep a copy of the key in iCloud Keychain, so a new iPhone restored from a backup opens your data by itself. It’s off until you turn it on.
+- Without Ratspeak Core, Profile shows your recovery phrase.
 
 ## [2.0.2]
 

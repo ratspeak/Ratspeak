@@ -139,6 +139,76 @@ function saveBytesToUserFile(bytes, fileName, mimeType) {
     });
 }
 
+// Without Ratspeak Core this app has its own host, and its phrase is saved here.
+function profileAlone() {
+    var client = RS.iosClient || RS.androidClient;
+    return !!(client && client.standalone());
+}
+
+// The phrase is released with the identity's PIN, or after a confirmation when it has none; the host requires the
+// same. `send(auth)` resolves its result; null when declined. A wrong PIN stays in its sheet.
+function authorizeIdentityKey(target, opts, send) {
+    if (!target.passcode_protected) {
+        return rsConfirm({ title: opts.title, message: opts.message, confirmText: opts.confirmText })
+            .then(function(ok) { return ok ? send({ confirmed: true }) : null; });
+    }
+    return new Promise(function(resolve) {
+        var result = null;
+        var working = false;
+        var built = RS.kit.dialog({
+            title: opts.title,
+            body: '<p>' + escapeHtml(opts.message) + '</p><div class="ui-field"><label class="ui-label" for="identity-key-pin">' + escapeHtml(opts.pinLabel) + '</label>' +
+                '<input class="ui-input" id="identity-key-pin" type="password" maxlength="128" autocomplete="off" aria-describedby="identity-key-error"></div>' +
+                '<div class="ui-notice ui-notice--error" id="identity-key-error" role="alert" hidden><div class="ui-notice-body"></div></div>',
+            foot: '<button type="button" class="ui-btn ui-btn--primary" id="identity-key-go">' + escapeHtml(opts.confirmText) + '</button>',
+            canClose: function() { return !working; },
+            onClose: function() { resolve(result); }
+        });
+        var input = built.q('#identity-key-pin');
+        var go = built.q('#identity-key-go');
+        var error = built.q('#identity-key-error');
+        function say(text) {
+            error.firstElementChild.textContent = text;
+            error.hidden = !text;
+        }
+        function submit() {
+            if (working) return;
+            if (!input.value) { say('Enter your PIN.'); return; }
+            say('');
+            working = go.disabled = true;
+            send({ passcode: input.value }).then(function(data) {
+                working = false;
+                result = data;
+                built.close(null);
+            }, function(err) {
+                working = go.disabled = false;
+                if (err && err.code === 'identity_erased') {
+                    built.close(null);
+                    rsAlert({ title: 'Identity erased', message: err.message, closeText: 'OK' });
+                    loadIdentities();
+                    return;
+                }
+                input.value = '';
+                say(String((err && err.message) || 'PIN failed.').replace(/passcode/g, 'PIN').replace(/Passcode/g, 'PIN'));
+            });
+        }
+        go.addEventListener('click', submit);
+        input.addEventListener('keydown', function(event) {
+            if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit(); }
+        });
+        input.focus();
+    });
+}
+
+function profileBackupHtml(ident) {
+    if (!profileAlone() || ident.is_hardware || !ident.has_mnemonic) return '';
+    var unsaved = RS.recoveryPhrase.unsaved(ident);
+    return '<section aria-labelledby="profile-g-backup"><h3 class="ui-section-title" id="profile-g-backup">Backup</h3><div class="ui-group"><div class="ui-prop"><span class="ui-prop-text">' +
+        '<span class="ui-prop-label">Recovery phrase</span><span class="ui-prop-desc">' +
+        (unsaved ? 'Not saved yet. Without it, you could lose this identity and your messages.' : '12 words that restore this identity on any device.') + '</span></span>' +
+        '<button type="button" class="ui-btn ui-btn--sm' + (unsaved ? ' ui-btn--primary' : '') + '" data-identity-action="phrase">' + (unsaved ? 'Save' : 'View') + '</button></div></div></section>';
+}
+
 // Identities, the PIN, and the recovery phrase open Ratspeak Core's Identity.
 function openIdentityInNetwork(arg) {
     if (RS.openNetworkRoute) return RS.openNetworkRoute('identity', arg || null);
@@ -187,13 +257,13 @@ function profileBodyHtml(ident) {
     var address = '<section aria-labelledby="profile-g-addr"><h3 class="ui-section-title" id="profile-g-addr">Your address</h3><div class="profile-address">' +
         RS.kit.hash.copy(ident.lxmf_hash || '', { form: 'full', noun: 'LXMF address' }) + '<span class="ui-dl-hint">Share this so people can message you.</span></div></section>';
     var crossing = '<div class="ui-group"><button type="button" class="ui-prop" data-identity-action="network"><span class="ui-prop-text">' +
-        '<span class="ui-prop-label">Identities, PIN, and recovery phrase in Ratspeak Core</span></span>' + RS.kit.icon('external') + '</button></div>';
+        '<span class="ui-prop-label">' + (profileAlone() ? 'More identities and a PIN' : 'Identities, PIN, and recovery phrase') + ' in Ratspeak Core</span></span>' + RS.kit.icon('external') + '</button></div>';
     var rows = [['Identity hash', RS.kit.hash.copy(ident.hash, { form: 'full', noun: 'Identity hash' })]];
     var created = identityCreatedText(ident);
     if (created) rows.push(['Created', escapeHtml(created)]);
     rows.push(['Key', profileKeyText(ident)]);
     var details = '<section aria-labelledby="profile-g-det"><h3 class="ui-section-title" id="profile-g-det">Details</h3>' + personDlHtml(rows, true) + '</section>';
-    return '<div class="person-wrap person-body"><div class="person-main">' + address + crossing + '</div>' +
+    return '<div class="person-wrap person-body"><div class="person-main">' + address + profileBackupHtml(ident) + crossing + '</div>' +
         '<aside class="person-side" aria-label="Details">' + details + '</aside></div>';
 }
 
@@ -388,6 +458,8 @@ function _identityRunAction(action, trigger) {
     } else if (action === 'share') {
         if (typeof openIdentityShareScreen === 'function') openIdentityShareScreen(ident.hash);
         else shareAddress(ident.lxmf_hash || ident.hash, identityDisplayName(ident));
+    } else if (action === 'phrase') {
+        RS.recoveryPhrase.view(ident);
     }
 }
 

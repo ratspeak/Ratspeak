@@ -229,7 +229,7 @@ function load({ refuse = false, prompt = null } = {}) {
         assert(!row.includes(CHEVRON), row.slice(0, 120));
     }
     assert(read('static/js/propagation.js').includes("RS.kit.icon('external') : '') + '</button></div>';"), 'Host an Offline Inbox');
-    assert(read('static/js/identity.js').includes("Identities, PIN, and recovery phrase in Ratspeak Core</span></span>' + RS.kit.icon('external')"));
+    assert(read('static/js/identity.js').includes(" in Ratspeak Core</span></span>' + RS.kit.icon('external')"));
     for (const gone of ['settings-network-announce', 'settings-network-relay', 'settings-network-discover', 'settings-network-more', 'settings-network-developer']) {
         assert(!index.includes('id="' + gone + '"'), gone);
     }

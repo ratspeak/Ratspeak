@@ -116,6 +116,12 @@ class Element {
         parse(this.ownerDocument, String(html), this);
     }
     get outerHTML() { return serialize(this); }
+    set outerHTML(html) {
+        const parent = this.parentNode, holder = this.ownerDocument.createElement('div');
+        holder.innerHTML = html;
+        holder.childNodes.slice().forEach(node => parent.insertBefore(node, this));
+        parent.removeChild(this);
+    }
     _adopt(node) {
         if (node.parentNode) node.parentNode.removeChild(node);
         node.parentNode = this;

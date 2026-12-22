@@ -14,7 +14,7 @@ const { createDocument } = require('./fixtures/mini_dom');
 
 const dashboard = path.join(__dirname, '..', '..', 'dashboard');
 const read = file => fs.readFileSync(path.join(dashboard, file), 'utf8');
-const sources = ['static/js/ui_kit.js', 'static/js/standalone_offers.js', 'static/js/ios_client.js', 'static/js/locked_data.js', 'static/js/host_state.js', 'static/js/welcome.js', 'static/js/legal_documents.js']
+const sources = ['static/js/ui_kit.js', 'static/js/standalone_offers.js', 'static/js/ios_client.js', 'static/js/locked_data.js', 'static/js/recovery_phrase.js', 'static/js/host_state.js', 'static/js/welcome.js', 'static/js/legal_documents.js']
     .map(file => [file, read(file)]);
 const indexBody = /<body[^>]*>([^]*)<\/body>/.exec(read('index.html'))[1].replace(/<script[^]*?<\/script>/g, '');
 
@@ -102,6 +102,8 @@ function harness(opts = {}) {
         isIOS: () => true,
         isAndroid: () => false,
         haptic() {},
+        identityDisplayName: ident => ident.display_name,
+        loadIdentities() {},
         showToast: (text, tone) => toasts.push({ text, tone })
     };
     context.window.window = context.window;
@@ -171,7 +173,7 @@ test('The skip warns, keeps Get first, and only Use without it chooses standalon
     assert.equal(sheet.parentNode, h.$('#host-gate'), 'inside the gate, so its focus guard keeps it');
     assert.equal(sheet.querySelector('.ui-dialog-title').textContent, 'Use Ratspeak without it?');
     assert.equal(sheet.querySelectorAll('.ui-dialog-points li').length, 3);
-    assert.match(h.sheetText(), /Can’t back up your identity\. If you lose this iPhone, you lose it\./);
+    assert.match(h.sheetText(), /Can’t make backup files\. If you lose this iPhone, only your recovery phrase restores your identity\./);
     assert.ok(sheet.querySelector('[data-ios-sheet="primary"]').classList.contains('ui-btn--primary'));
     assert.equal(sheet.querySelector('[data-ios-sheet="primary"]').textContent, 'Get Ratspeak Core');
     assert.equal(h.doc.activeElement, sheet.querySelector('.ui-dialog'), 'focus on the sheet, never a button');
@@ -350,7 +352,7 @@ test('Standalone: its own host’s states, never Ratspeak Core’s', async () =>
 test('Every crossing opens the one sheet in standalone and Ratspeak Core as a client', async () => {
     const h = await harness({ ios: mode.chosen, host: READY });
     const reasons = {
-        identity: 'Recovery phrases, PINs, and more identities are in Ratspeak Core.',
+        identity: 'Backup files, PINs, and more identities are in Ratspeak Core.',
         connections_new: 'Radios, Bluetooth, and your own servers are set up in Ratspeak Core.',
         hosting: 'Hosting is in Ratspeak Core.',
         message_activity: 'Activity is in Ratspeak Core.',
@@ -429,12 +431,24 @@ test('Standalone W4 says the identity has no backup and gets Ratspeak Core direc
     await h.advance(5000);
     assert.equal(h.step(), 'done');
     assert.equal(h.$('#host-gate-welcome .solo-lead').textContent,
-        'Your identity is kept only on this device, with no backup yet. Ratspeak Core can save a recovery phrase for it.');
+        'Your identity is kept only on this device. Save its recovery phrase so you never lose it.');
     assert.equal(h.$('[data-welcome="phrase"]'), null);
-    const get = h.$('[data-welcome="get-network"]');
-    assert.equal(get.textContent, 'Get Ratspeak Core', 'no external glyph');
-    await h.press('[data-welcome="get-network"]');
-    assert.deepEqual(h.opened, ['https://ratspeak.org/download.html']);
+    const words = 'orbit lantern maple river candle quiet harbor window silver meadow copper violet';
+    replies.api_list_identities = [{ hash: 'a1b2', display_name: 'Sam', is_active: true, has_mnemonic: true, backup: 'unsaved' }];
+    replies.reveal_identity_mnemonic = { mnemonic: words };
+    replies.set_identity_backup = { ok: true };
+    await h.press('[data-welcome="save-phrase"]');
+    assert.ok(h.$('#host-gate .ui-phrase'), 'over the gate, not behind it');
+    assert.deepEqual(h.doc.querySelectorAll('.ui-phrase li').map(li => li.textContent), words.split(' '));
+    const done = h.$('#recovery-backup-done');
+    assert.equal(done.disabled, true);
+    const confirm = h.$('#recovery-backup-confirm');
+    confirm.checked = true;
+    confirm.dispatchEvent({ type: 'change', target: confirm });
+    done.click();
+    await h.advance(600);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.calls.filter(c => c.name === 'set_identity_backup').map(c => c.args))), [{ hash: 'a1b2', backup: 'saved' }]);
+    assert.equal(h.step(), 'connect');
 });
 
 test('The Move card comes before every host state, names what moves, and has no Not now', async () => {

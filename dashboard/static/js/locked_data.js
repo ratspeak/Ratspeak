@@ -7,7 +7,7 @@
     var START_OVER = 'Without your recovery phrase or a backup, nothing can open the messages, contacts, and identities on this device. ' +
         'Starting over deletes them, and Ratspeak begins as new.';
     // iCloud Keychain can bring the key a while after a new iPhone's first launch; the data then opens by itself.
-    var ICLOUD_FIRST = 'If you just set up this iPhone, give iCloud Keychain a few minutes first. It may still bring the key.';
+    var ICLOUD_FIRST = 'If you kept the key in iCloud Keychain, give it a few minutes first. It may still bring the key.';
     var FORMATS = {
         ratspeak: {
             noun: 'backup',
@@ -265,6 +265,7 @@
         keystoreCopy: keystoreCopy,
         enterPhrase: enterPhrase,
         useBackup: useBackup,
-        startOver: startOver
+        startOver: startOver,
+        placeOverGate: placeOverGate
     };
 })();

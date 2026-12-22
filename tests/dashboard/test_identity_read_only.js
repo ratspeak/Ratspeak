@@ -37,7 +37,9 @@ const MANAGEMENT_COMMANDS = [
     'api_setup_create', 'set_profile'
 ];
 // Ratspeak's welcome creates the first identity, and only it does. Profile sets the name and status.
-const ONLY_IN = { api_setup_create: 'welcome.js', api_setup_restart: 'welcome.js', set_profile: 'identity.js' };
+const ONLY_IN = { api_setup_create: 'welcome.js', api_setup_restart: 'welcome.js', set_profile: 'identity.js',
+    // Without Ratspeak Core, from this app's own host.
+    reveal_identity_mnemonic: 'recovery_phrase.js' };
 
 const ACTIVE = {
     hash: 'a1'.repeat(16), lxmf_hash: 'b2'.repeat(16), display_name: 'Rat <One>',
@@ -264,6 +266,29 @@ test('no active identity shows an empty Profile', async () => {
     assert(h.split.innerHTML.includes('No identity is loaded.'));
     assert(!h.split.innerHTML.includes('data-identity-action'));
     assert.deepEqual(h.calls.header, []);
+});
+
+test('without Ratspeak Core, Profile saves and shows the recovery phrase', async () => {
+    const open = async (ident, alone = true) => {
+        const h = loadIdentityModule({ identities: [Object.assign({ has_mnemonic: true }, ACTIVE, ident)] });
+        const viewed = [];
+        h.context.RS.iosClient = { standalone: () => alone };
+        h.context.RS.recoveryPhrase = { unsaved: i => i.backup === 'unsaved', view: i => viewed.push(i.hash) };
+        h.context.loadIdentities();
+        await flush();
+        return { h, viewed, html: h.split.innerHTML };
+    };
+    let p = await open({ backup: 'unsaved' });
+    assert(p.html.includes('Not saved yet. Without it, you could lose this identity and your messages.'));
+    assert(p.html.includes('ui-btn--primary" data-identity-action="phrase">Save</button>'));
+    assert(p.html.includes('More identities and a PIN in Ratspeak Core'));
+    p.h.context._identityRunAction('phrase');
+    assert.deepEqual(p.viewed, [ACTIVE.hash]);
+    p = await open({ backup: 'saved' });
+    assert(p.html.includes('data-identity-action="phrase">View</button>'));
+    for (const [ident, alone] of [[{ backup: 'unsaved' }, false], [{ is_hardware: true }, true], [{ has_mnemonic: false }, true]]) {
+        assert(!(await open(ident, alone)).html.includes('data-identity-action="phrase"'));
+    }
 });
 
 test('Share opens the contact card; the crossing row opens Ratspeak Core’s Identity', async () => {

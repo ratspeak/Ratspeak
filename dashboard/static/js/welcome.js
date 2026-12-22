@@ -527,17 +527,26 @@
         });
     }
 
+    function savePhrase() {
+        return RS.invoke('api_list_identities').then(function(list) {
+            var made = (list || []).filter(function(ident) { return ident && ident.is_active; })[0];
+            if (made) return RS.recoveryPhrase.save(made, connectStep);
+        }, function(err) {
+            showToast((err && err.message) || 'Could not reveal phrase', 'toast-error', 3000);
+        });
+    }
+
     // W4
     function allSet() {
         store(TOUR_KEY, 'offered');
         var alone = standalone();
         render('done',
             title('You’re all set, ' + createdName) +
-            body(alone ? 'Your identity is kept only on this device, with no backup yet. Ratspeak Core can save a recovery phrase for it.'
+            body(alone ? 'Your identity is kept only on this device. Save its recovery phrase so you never lose it.'
                 : 'Your identity is kept only on this device. Write down its recovery phrase in Ratspeak Core so you never lose it.') +
             '<div class="solo-actions">' +
                 button('primary', 'continue', 'Connect to the internet') +
-                (alone ? button('secondary', 'get-network', 'Get Ratspeak Core')
+                (alone ? button('secondary', 'save-phrase', 'Save recovery phrase')
                     : button('secondary', 'phrase', 'Show recovery phrase', '', 'external')) +
                 button('text', 'skip', 'Skip tour') +
             '</div>');
@@ -797,6 +806,7 @@
             case 'create': return create();
             case 'continue': return connectStep();
             case 'phrase': return showPhrase();
+            case 'save-phrase': return savePhrase();
             case 'skip': return skipTour();
             case 'stamp-continue': return endStart();
             case 'join': return chooseServer(trigger);

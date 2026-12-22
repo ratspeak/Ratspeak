@@ -13,7 +13,7 @@
     var STORE_FAILED = 'Couldn’t open the App Store. Try again.';
     var CROSS_BODY = 'It keeps Ratspeak connected while it’s closed, adds radios and nearby devices, and backs up your identity. Your messages and contacts move to it.';
     var REASONS = {
-        identity: 'Recovery phrases, PINs, and more identities are in Ratspeak Core.',
+        identity: 'Backup files, PINs, and more identities are in Ratspeak Core.',
         restore: 'To use an identity you already have, restore it in Ratspeak Core.',
         connections: 'Radios, Bluetooth, and your own servers are set up in Ratspeak Core.',
         hosting: 'Hosting is in Ratspeak Core.',
@@ -27,7 +27,7 @@
             points: [
                 'Works only while it’s open. New messages can wait in an Offline Inbox until you’re back.',
                 'Connects only over the internet, with no radios or nearby devices.',
-                'Can’t back up your identity. If you lose this iPhone, you lose it.'
+                'Can’t make backup files. If you lose this iPhone, only your recovery phrase restores your identity.'
             ],
             last: 'You can get Ratspeak Core later. Your messages and contacts move to it.'
         },
@@ -37,7 +37,7 @@
             points: [
                 'Works only while it’s open. New messages can wait in an Offline Inbox until you’re back.',
                 'Connects only over the internet. Your radios and Bluetooth stay off.',
-                'Can’t show your recovery phrase or make backups.'
+                'Can’t make backup files or add identities.'
             ],
             last: 'Everything stays on this iPhone and moves to Ratspeak Core when you get it.'
         }
