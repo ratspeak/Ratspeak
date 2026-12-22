@@ -239,6 +239,11 @@
             quitOld: true
         },
         // The one-time update of 1.1's data, shown only once it takes over a second.
+        encrypting: {
+            title: 'Encrypting your data',
+            detail: 'This happens once and takes a moment.',
+            busy: true
+        },
         adopting: {
             title: 'Updating your data',
             detail: 'This happens once and takes a moment.',
@@ -452,7 +457,8 @@
                 adoptingSince = Date.now();
                 setTimeout(function() { if (lastPayload) apply(lastPayload); }, ADOPTING_SHOWN_AFTER_MS);
             }
-            return Date.now() - adoptingSince < ADOPTING_SHOWN_AFTER_MS ? 'starting' : 'adopting';
+            if (Date.now() - adoptingSince < ADOPTING_SHOWN_AFTER_MS) return 'starting';
+            return payload.adopting && payload.adopting.stage === 'encrypt' ? 'encrypting' : 'adopting';
         }
         adoptingSince = 0;
         if (BLOCKS.indexOf(payload && payload.blocked) !== -1) return payload.blocked;

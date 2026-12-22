@@ -67,6 +67,7 @@ pub(crate) fn start(root: &Path, version: &str, adopt_legacy: bool) {
         profile: Profile::Embedded,
         // The App Store update replaced Ratspeak 1.x in place: its data is this app's to adopt.
         adopt_legacy,
+        keystore: ratspeak_host::KeystoreChoice::for_apps(),
         ..HostOptions::default()
     };
     match EmbeddedHost::start(root.to_path_buf(), version, limits(), options) {

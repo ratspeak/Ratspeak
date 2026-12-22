@@ -90,6 +90,8 @@ strip = false
 
 # Narrow Android Activity lifetime fixes; see vendor/README.md for provenance.
 [patch.crates-io]
+# SQLCipher, as Ratspeak Core builds it; without this the build fails.
+libsqlite3-sys = { path = "../../ratspeak-core/vendor/libsqlite3-sys-0.40.0" }
 tao = { path = "../vendor/tao-0.37.2" }
 wry = { path = "../vendor/wry-0.57.1" }
 tauri-runtime-wry = { path = "../vendor/tauri-runtime-wry-2.12.3" }

@@ -19,6 +19,9 @@ pub extern "system" fn JNI_OnLoad(
     if let Ok(shell_vm) = unsafe { jni::JavaVM::from_raw(vm.get_java_vm_pointer()) } {
         ratspeak_shell::android_host::set_java_vm(shell_vm);
     }
+    if let Ok(vault_vm) = unsafe { jni::JavaVM::from_raw(vm.get_java_vm_pointer()) } {
+        ratspeak_host::vault::native::set_java_vm(vault_vm);
+    }
     let _ = VM.set(vm);
     jni::sys::JNI_VERSION_1_6
 }

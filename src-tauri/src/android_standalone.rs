@@ -111,6 +111,7 @@ pub(crate) fn start(
             profile: Profile::Embedded,
             // The store update replaced Ratspeak 1.x in place; its data is this app's to adopt.
             adopt_legacy: true,
+            keystore: ratspeak_host::KeystoreChoice::for_apps(),
             ..HostOptions::default()
         }
     };
