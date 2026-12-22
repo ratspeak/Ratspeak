@@ -271,23 +271,25 @@ test('no active identity shows an empty Profile', async () => {
 test('without Ratspeak Core, Profile saves and shows the recovery phrase', async () => {
     const open = async (ident, alone = true) => {
         const h = loadIdentityModule({ identities: [Object.assign({ has_mnemonic: true }, ACTIVE, ident)] });
-        const viewed = [];
+        const viewed = [], noted = [];
         h.context.RS.iosClient = { standalone: () => alone };
-        h.context.RS.recoveryPhrase = { unsaved: i => i.backup === 'unsaved', view: i => viewed.push(i.hash) };
+        h.context.RS.recoveryPhrase = { reminder: i => (i.backup === 'unsaved' ? 'REMINDER' : ''), view: i => viewed.push(i.hash), note: (hash, backup) => noted.push([hash, backup]) };
         h.context.loadIdentities();
         await flush();
-        return { h, viewed, html: h.split.innerHTML };
+        return { h, viewed, noted, html: h.split.innerHTML };
     };
     let p = await open({ backup: 'unsaved' });
-    assert(p.html.includes('Not saved yet. Without it, you could lose this identity and your messages.'));
-    assert(p.html.includes('ui-btn--primary" data-identity-action="phrase">Save</button>'));
+    assert(p.html.includes('REMINDER'));
+    assert(p.html.includes('data-identity-action="phrase">View</button>'));
     assert(p.html.includes('More identities and a PIN in Ratspeak Core'));
-    p.h.context._identityRunAction('phrase');
-    assert.deepEqual(p.viewed, [ACTIVE.hash]);
+    for (const action of ['phrase', 'reminder-phrase', 'reminder-dismiss']) p.h.context._identityRunAction(action);
+    assert.deepEqual([p.viewed, p.noted], [[ACTIVE.hash, ACTIVE.hash], [[ACTIVE.hash, 'dismissed']]]);
     p = await open({ backup: 'saved' });
+    assert(!p.html.includes('REMINDER'));
     assert(p.html.includes('data-identity-action="phrase">View</button>'));
     for (const [ident, alone] of [[{ backup: 'unsaved' }, false], [{ is_hardware: true }, true], [{ has_mnemonic: false }, true]]) {
-        assert(!(await open(ident, alone)).html.includes('data-identity-action="phrase"'));
+        const { html } = await open(ident, alone);
+        assert(!html.includes('data-identity-action="phrase"') && !html.includes('REMINDER'));
     }
 });
 

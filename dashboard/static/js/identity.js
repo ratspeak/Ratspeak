@@ -200,13 +200,16 @@ function authorizeIdentityKey(target, opts, send) {
     });
 }
 
+function profileReminderHtml(ident) {
+    return profileAlone() && ident.has_mnemonic ? RS.recoveryPhrase.reminder(ident) : '';
+}
+
 function profileBackupHtml(ident) {
     if (!profileAlone() || ident.is_hardware || !ident.has_mnemonic) return '';
-    var unsaved = RS.recoveryPhrase.unsaved(ident);
     return '<section aria-labelledby="profile-g-backup"><h3 class="ui-section-title" id="profile-g-backup">Backup</h3><div class="ui-group"><div class="ui-prop"><span class="ui-prop-text">' +
         '<span class="ui-prop-label">Recovery phrase</span><span class="ui-prop-desc">' +
-        (unsaved ? 'Not saved yet. Without it, you could lose this identity and your messages.' : '12 words that restore this identity on any device.') + '</span></span>' +
-        '<button type="button" class="ui-btn ui-btn--sm' + (unsaved ? ' ui-btn--primary' : '') + '" data-identity-action="phrase">' + (unsaved ? 'Save' : 'View') + '</button></div></div></section>';
+        '12 words that restore this identity on any device.</span></span>' +
+        '<button type="button" class="ui-btn ui-btn--sm" data-identity-action="phrase">View</button></div></div></section>';
 }
 
 // Identities, the PIN, and the recovery phrase open Ratspeak Core's Identity.
@@ -263,7 +266,7 @@ function profileBodyHtml(ident) {
     if (created) rows.push(['Created', escapeHtml(created)]);
     rows.push(['Key', profileKeyText(ident)]);
     var details = '<section aria-labelledby="profile-g-det"><h3 class="ui-section-title" id="profile-g-det">Details</h3>' + personDlHtml(rows, true) + '</section>';
-    return '<div class="person-wrap person-body"><div class="person-main">' + address + profileBackupHtml(ident) + crossing + '</div>' +
+    return '<div class="person-wrap person-body"><div class="person-main">' + profileReminderHtml(ident) + address + profileBackupHtml(ident) + crossing + '</div>' +
         '<aside class="person-side" aria-label="Details">' + details + '</aside></div>';
 }
 
@@ -458,8 +461,10 @@ function _identityRunAction(action, trigger) {
     } else if (action === 'share') {
         if (typeof openIdentityShareScreen === 'function') openIdentityShareScreen(ident.hash);
         else shareAddress(ident.lxmf_hash || ident.hash, identityDisplayName(ident));
-    } else if (action === 'phrase') {
+    } else if (action === 'phrase' || action === 'reminder-phrase') {
         RS.recoveryPhrase.view(ident);
+    } else if (action === 'reminder-dismiss') {
+        RS.recoveryPhrase.note(ident.hash, 'dismissed');
     }
 }
 

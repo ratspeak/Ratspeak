@@ -136,6 +136,18 @@ const tests = {
         await flush();
         assert.deepEqual([saved, h.calls.invoke[1]], [1, NOTED]);
     },
+    'the reminder shows for the identity in use until it is saved or closed': () => {
+        const { phrase } = load();
+        const html = extra => phrase.reminder(ident(Object.assign({ is_active: true }, extra)));
+        assert(html().includes('<b>Save your recovery phrase.</b> Without it, you could lose Rat &lt;One> and your messages.'));
+        assert(html().includes('data-identity-action="reminder-phrase">Save phrase<'));
+        assert(html().includes('data-identity-action="reminder-dismiss" aria-label="Dismiss"'));
+        assert(html({ has_mnemonic: false }).includes('data-identity-action="reminder-export">Save backup<'));
+        for (const quiet of [{ backup: 'dismissed' }, { backup: 'saved' }, { backup: undefined }, { is_hardware: true }, { is_active: false }]) {
+            assert.equal(html(quiet), '', JSON.stringify(quiet));
+        }
+        assert.equal(phrase.reminder(null), '');
+    },
     'what counts as unsaved': async () => {
         const { phrase } = load();
         assert.deepEqual(['unsaved', 'dismissed', 'saved', undefined].map(backup => phrase.unsaved(ident({ backup }))), [true, true, false, false]);

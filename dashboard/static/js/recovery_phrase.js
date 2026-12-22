@@ -86,6 +86,16 @@
         return !!ident && !ident.is_hardware && (ident.backup === 'unsaved' || ident.backup === 'dismissed');
     }
 
+    // The identity page's one reminder, until the phrase or a backup is saved, or its X is pressed.
+    function reminder(ident) {
+        if (!unsaved(ident) || ident.backup === 'dismissed' || !ident.is_active) return '';
+        var phrase = ident.has_mnemonic === true;
+        return '<div class="ui-notice ui-notice--warning phrase-reminder" role="status">' + RS.kit.icon('key') + '<div class="ui-notice-body"><b>' +
+            (phrase ? 'Save your recovery phrase.' : 'Save a backup.') + '</b> Without it, you could lose ' + escapeHtml(identityDisplayName(ident)) + ' and your messages.</div>' +
+            '<button type="button" class="ui-btn ui-btn--sm" data-identity-action="' + (phrase ? 'reminder-phrase">Save phrase' : 'reminder-export">Save backup') + '</button>' +
+            '<button type="button" class="ui-icon-btn ui-icon-btn--sm" data-identity-action="reminder-dismiss" aria-label="Dismiss" title="Dismiss">' + RS.kit.icon('x') + '</button></div>';
+    }
+
     // `backup` is 'saved', or 'dismissed' for no more reminders.
     function note(hash, backup) {
         if (!hash) return Promise.resolve();
@@ -137,5 +147,5 @@
     }
 
     window.RS = window.RS || {};
-    RS.recoveryPhrase = { words: words, html: phraseHtml, show: show, save: save, view: view, unsaved: unsaved, note: note };
+    RS.recoveryPhrase = { words: words, html: phraseHtml, show: show, save: save, view: view, unsaved: unsaved, reminder: reminder, note: note };
 })();

@@ -531,6 +531,8 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-notice-body { flex: 1; min-width: 0; padding-top: 1px; }
 .ui-notice-body b { font-weight: 600; }
 .ui-notice > .ui-icon-btn--sm { margin: -6px -10px -6px 0; }
+.phrase-reminder { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.phrase-reminder > .ui-btn { grid-column: 2; grid-row: 2; justify-self: start; }
 .ui-notice--info { --n-bg: var(--status-info-bg); --n-fg: var(--status-info-fg); }
 .ui-notice--success { --n-bg: var(--status-online-bg); --n-fg: var(--status-online-fg); }
 .ui-notice--warning { --n-bg: var(--status-warning-bg); --n-fg: var(--status-warning-fg); }
