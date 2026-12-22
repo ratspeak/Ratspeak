@@ -195,7 +195,7 @@ a.ui-sidebar-me:focus-visible { outline: 2px solid var(--focus-ring); outline-of
     font: inherit; font-size: var(--text-base); outline: none; transition: border-color .15s ease, box-shadow .15s ease;
 }
 .ui-input::placeholder { color: var(--input-placeholder); }
-.ui-input:focus, .ui-input.is-focus { border-color: var(--focus-ring); box-shadow: 0 0 0 2px var(--focus-ring-bg); }
+.ui-input:focus, .ui-input.is-focus { outline: none; border-color: var(--focus-ring); box-shadow: 0 0 0 2px var(--focus-ring-bg); }
 .ui-input.is-invalid { border-color: var(--status-error); }
 .ui-input:disabled { opacity: var(--opacity-disabled); }
 .ui-input--mono { font-family: var(--font-mono); }
