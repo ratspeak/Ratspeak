@@ -18,7 +18,10 @@ function _rsBootstrapOnLoad() {
         if (data && data.profile_lock_warning && typeof showToast === 'function') {
             showToast(data.profile_lock_warning, 'toast-warning', 5000);
         }
-        if (!locked) _rsLoadIdentityViews();
+        if (!locked) {
+            _rsLoadIdentityViews();
+            RS.appLock.arrived();
+        }
     });
     if (window.RS && RS.audioPlayback && typeof RS.audioPlayback.installUnlock === 'function') {
         RS.audioPlayback.installUnlock();

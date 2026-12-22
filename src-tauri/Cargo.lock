@@ -4322,6 +4322,7 @@ dependencies = [
  "ratspeak-ipc-client",
  "ratspeak-runtime",
  "ratspeak-vault",
+ "ring",
  "rmpv",
  "rns-crypto",
  "rns-identity",
@@ -4444,7 +4445,9 @@ dependencies = [
 name = "ratspeak-shell"
 version = "1.0.2"
 dependencies = [
+ "base64 0.22.1",
  "block2",
+ "core-foundation 0.10.1",
  "gio",
  "hex",
  "jni 0.19.0",
@@ -4456,6 +4459,7 @@ dependencies = [
  "ratspeak-common",
  "ratspeak-ipc-client",
  "ratspeak-vault",
+ "security-framework-sys",
  "serde",
  "serde_json",
  "tauri",
@@ -4625,6 +4629,20 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "ring"
+version = "0.17.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "getrandom 0.2.17",
+ "libc",
+ "untrusted",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6476,6 +6494,12 @@ dependencies = [
  "crypto-common 0.2.2",
  "ctutils",
 ]
+
+[[package]]
+name = "untrusted"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "url"

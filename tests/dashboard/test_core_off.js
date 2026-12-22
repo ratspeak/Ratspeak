@@ -43,6 +43,7 @@ async function page(opts = {}) {
     const toasts = [];
     const listeners = {};
     const RS = {
+        appLock: { shown: () => false, clear: () => false, showRestart() {}, word: () => 'PIN', arrived() {} },
         invoke(name, args) {
             calls.push(name);
             if (name === 'host_state') return Promise.resolve(opts.host || OFFLINE);

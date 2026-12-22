@@ -158,6 +158,12 @@
             detail: 'Open Ratspeak Core and enter your recovery phrase. Ratspeak continues once it’s open.',
             action: true
         },
+        // The passcode, once since the device started, opens Ratspeak Core and Ratspeak together.
+        network_passcode: {
+            title: 'Ratspeak is locked',
+            detail: 'Open Ratspeak Core and enter your passcode. Messages arrive once you do.',
+            action: true
+        },
         network_keystore: {
             title: 'Ratspeak Core couldn’t open your data',
             detail: 'Nothing was changed. Open Ratspeak Core to try again.',
@@ -202,6 +208,8 @@
         // The same with Ratspeak's own host, so its ways back in are here (`locked_data.js`).
         standalone_key_lost: { copy: 'lockedCopy', recover: true },
         standalone_keystore: { copy: 'keystoreCopy', retry: true },
+        // Drawn by the lock itself (`app_lock.js`); this is its fallback.
+        standalone_passcode: { title: 'Ratspeak is locked', busy: true },
         // Android without Ratspeak Core: the one-time update of 1.1's data did not finish.
         standalone_space: {
             title: 'Not enough space to update your data',
@@ -315,6 +323,7 @@
         restored: 'network_restored',
         adopt_failed: 'network_adopt_failed',
         key_lost: 'network_key_lost',
+        passcode_needed: 'network_passcode',
         keystore_unavailable: 'network_keystore',
         legacy_profile: 'network_failed',
         // Deleted after it was here, its data with it: Ratspeak stays its client (decision 2a).
@@ -328,6 +337,7 @@
         failed: 'standalone_failed',
         adopt_failed: 'standalone_adopt_failed',
         key_lost: 'standalone_key_lost',
+        passcode_needed: 'standalone_passcode',
         keystore_unavailable: 'standalone_keystore',
         legacy_profile: 'standalone_failed'
     };
@@ -363,6 +373,7 @@
         storage: 'blocked_storage',
         incomplete: 'blocked_incomplete',
         key_lost: 'network_key_lost',
+        passcode_needed: 'network_passcode',
         keystore_unavailable: 'network_keystore'
     };
     // Gates that offer Continue anyway when the shell's probe passed (`offline_possible`).
@@ -709,14 +720,14 @@
         }
         gate.setAttribute('aria-modal', RS.isWeb && RS.isWeb() ? 'false' : 'true');
         Array.prototype.forEach.call(document.body.children, function(element) {
-            if (element === gate || element.id === 'toast-container' || element.id === 'rs-web-bar' || element.tagName === 'SCRIPT' || element.inert) return;
+            if (element === gate || element.id === 'app-lock' || element.id === 'toast-container' || element.id === 'rs-web-bar' || element.tagName === 'SCRIPT' || element.inert) return;
             element.inert = true;
             inertTargets.push(element);
         });
         // Also covers the action being hidden while it holds focus.
         // The welcome keeps focus on its step title, so screen readers read it first.
         var active = document.activeElement;
-        if (active !== gate && focusables().indexOf(active) === -1 &&
+        if (!(RS.appLock && RS.appLock.shown()) && active !== gate && focusables().indexOf(active) === -1 &&
                 !(welcomeActive() && gate.contains(active))) focusGate();
     }
 
@@ -759,6 +770,11 @@
         if (payload && payload.state === 'ready') continuing = false;
         var key = presentation(payload);
         if (window.RS && RS.coreOff) RS.coreOff.follow(payload, key);
+        if (key === 'standalone_passcode') {
+            RS.appLock.showRestart(function() {
+                RS.invoke('host_state').then(apply, function() {});
+            });
+        } else if (key !== 'standalone_starting' && window.RS && RS.appLock) RS.appLock.clear('restart');
         var previous = current;
         current = key;
         var client = iosClient();
@@ -813,12 +829,12 @@
             if (active) shownIdentity = active;
             if (replaced && typeof _rsIdentityReplacedUnseen === 'function') _rsIdentityReplacedUnseen();
             release();
-            // Unlocked here or in Ratspeak Core: the PIN sheet goes, and the
-            // app reloads on the unlocked identity.
-            var sheet = payload.identity && payload.identity.locked === false
-                ? document.getElementById('hw-unlock-overlay')
-                : null;
+            // Unlocked here or in Ratspeak Core: the lock goes, and the
+            // app reloads on what it opened.
+            var unlocked = !!(payload.identity && payload.identity.locked === false);
+            var sheet = unlocked ? document.getElementById('hw-unlock-overlay') : null;
             if (sheet) sheet.remove();
+            if (unlocked && RS.appLock.clear()) sheet = true;
             if (replaced || (previous !== null && previous !== 'ready') || (sheet && previous === 'ready')) resync();
             settleReady(previous);
             showTwoAppsNotice();

@@ -39,6 +39,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Ratspeak uses your camera to scan QR codes and to take photos or videos to send in a message.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Ratspeak uses Face ID to unlock when you turn it on.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Ratspeak reaches servers on your local network when you add one.</string>
 	<key>NSMicrophoneUsageDescription</key>

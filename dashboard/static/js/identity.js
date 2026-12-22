@@ -145,19 +145,20 @@ function profileAlone() {
     return !!(client && client.standalone());
 }
 
-// The phrase is released with the identity's PIN, or after a confirmation when it has none; the host requires the
-// same. `send(auth)` resolves its result; null when declined. A wrong PIN stays in its sheet.
+// The phrase is released with the passcode, or after a confirmation when there is none; the host requires the
+// same. `send(auth)` resolves its result; null when declined. A wrong one stays in its sheet.
 function authorizeIdentityKey(target, opts, send) {
     if (!target.passcode_protected) {
         return rsConfirm({ title: opts.title, message: opts.message, confirmText: opts.confirmText })
             .then(function(ok) { return ok ? send({ confirmed: true }) : null; });
     }
+    var word = RS.appLock.word();
     return new Promise(function(resolve) {
         var result = null;
         var working = false;
         var built = RS.kit.dialog({
             title: opts.title,
-            body: '<p>' + escapeHtml(opts.message) + '</p><div class="ui-field"><label class="ui-label" for="identity-key-pin">' + escapeHtml(opts.pinLabel) + '</label>' +
+            body: '<p>' + escapeHtml(opts.message) + '</p><div class="ui-field"><label class="ui-label" for="identity-key-pin">' + (word === 'passcode' ? 'Passcode' : 'PIN') + '</label>' +
                 '<input class="ui-input" id="identity-key-pin" type="password" maxlength="128" autocomplete="off" aria-describedby="identity-key-error"></div>' +
                 '<div class="ui-notice ui-notice--error" id="identity-key-error" role="alert" hidden><div class="ui-notice-body"></div></div>',
             foot: '<button type="button" class="ui-btn ui-btn--primary" id="identity-key-go">' + escapeHtml(opts.confirmText) + '</button>',
@@ -173,7 +174,7 @@ function authorizeIdentityKey(target, opts, send) {
         }
         function submit() {
             if (working) return;
-            if (!input.value) { say('Enter your PIN.'); return; }
+            if (!input.value) { say('Enter your ' + word + '.'); return; }
             say('');
             working = go.disabled = true;
             send({ passcode: input.value }).then(function(data) {
@@ -182,14 +183,8 @@ function authorizeIdentityKey(target, opts, send) {
                 built.close(null);
             }, function(err) {
                 working = go.disabled = false;
-                if (err && err.code === 'identity_erased') {
-                    built.close(null);
-                    rsAlert({ title: 'Identity erased', message: err.message, closeText: 'OK' });
-                    loadIdentities();
-                    return;
-                }
                 input.value = '';
-                say(String((err && err.message) || 'PIN failed.').replace(/passcode/g, 'PIN').replace(/Passcode/g, 'PIN'));
+                say(String((err && err.message) || 'That didn’t work. Try again.').replace(/passcode/g, word));
             });
         }
         go.addEventListener('click', submit);
@@ -212,7 +207,7 @@ function profileBackupHtml(ident) {
         '<button type="button" class="ui-btn ui-btn--sm" data-identity-action="phrase">View</button></div></div></section>';
 }
 
-// Identities, the PIN, and the recovery phrase open Ratspeak Core's Identity.
+// Identities and the recovery phrase open Ratspeak Core's Identity.
 function openIdentityInNetwork(arg) {
     if (RS.openNetworkRoute) return RS.openNetworkRoute('identity', arg || null);
     return RS.openNetworkApp ? RS.openNetworkApp() : Promise.resolve();
@@ -236,7 +231,7 @@ function profileStatus() {
 
 function profileKeyText(ident) {
     if (ident.is_hardware) return 'Hardware key';
-    return ident.passcode_protected ? 'Kept on this device, locked with a PIN' : 'Kept on this device';
+    return 'Kept on this device';
 }
 
 function profileHeadHtml(ident, phone) {
@@ -260,7 +255,7 @@ function profileBodyHtml(ident) {
     var address = '<section aria-labelledby="profile-g-addr"><h3 class="ui-section-title" id="profile-g-addr">Your address</h3><div class="profile-address">' +
         RS.kit.hash.copy(ident.lxmf_hash || '', { form: 'full', noun: 'LXMF address' }) + '<span class="ui-dl-hint">Share this so people can message you.</span></div></section>';
     var crossing = '<div class="ui-group"><button type="button" class="ui-prop" data-identity-action="network"><span class="ui-prop-text">' +
-        '<span class="ui-prop-label">' + (profileAlone() ? 'More identities and a PIN' : 'Identities, PIN, and recovery phrase') + ' in Ratspeak Core</span></span>' + RS.kit.icon('external') + '</button></div>';
+        '<span class="ui-prop-label">' + (profileAlone() ? 'More identities' : 'Identities and recovery phrase') + ' in Ratspeak Core</span></span>' + RS.kit.icon('external') + '</button></div>';
     var rows = [['Identity hash', RS.kit.hash.copy(ident.hash, { form: 'full', noun: 'Identity hash' })]];
     var created = identityCreatedText(ident);
     if (created) rows.push(['Created', escapeHtml(created)]);
@@ -631,35 +626,24 @@ RS.listen('identity_switched', function(data) {
 
 var HW_BADGE_ICON = '<svg class="identity-hardware-badge-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8A6.5 6.5 0 1 0 9.4 10.6z"/><circle cx="16.5" cy="7.5" r="1.5"/></svg>';
 
-// ---- Protected identity unlock (PIN prompt) ----
-// Shown when the active identity is hardware-backed or software PIN-protected
-// (on boot, or after the auto-lock timeout). Unlocking re-inits the runtime;
-// switching, resetting or removing a locked identity happens in Ratspeak Core.
-
-var _hwLockedKind = 'hardware'; // 'hardware' (YubiKey PIN) | 'passcode' (software)
+// ---- Unlock ----
+// The app's lock is app_lock.js's. A hardware key asks for its own PIN here, on boot or after its auto-lock;
+// unlocking re-inits the runtime. Switching, resetting or removing one happens in Ratspeak Core.
 
 function showHwUnlock(kind) {
-    if (kind === 'passcode' || kind === 'hardware') _hwLockedKind = kind;
-    var isPass = _hwLockedKind === 'passcode';
+    if (kind === 'passcode') { RS.appLock.show(); return; }
     var existing = document.getElementById('hw-unlock-overlay');
     if (existing) existing.remove();
     var overlay = document.createElement('div');
     overlay.id = 'hw-unlock-overlay';
     overlay.className = 'hw-unlock-overlay';
     overlay.style.display = 'flex';
-    var title = isPass ? 'Unlock your identity' : 'Unlock your hardware key';
-    var sub = isPass
-        ? 'Enter your PIN to continue.'
-        : 'Enter your YubiKey PIN to continue. Keep the key plugged in.';
-    var inputAttrs = isPass
-        ? 'type="password" autocomplete="off" maxlength="128" placeholder="PIN"'
-        : 'type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN"';
     overlay.innerHTML =
         '<div class="hw-unlock-card">' +
             '<div class="hw-unlock-icon">' + HW_BADGE_ICON + '</div>' +
-            '<div class="hw-unlock-title">' + title + '</div>' +
-            '<div class="hw-unlock-sub">' + sub + '</div>' +
-            '<input id="hw-unlock-pin" class="hw-unlock-input" ' + inputAttrs + '>' +
+            '<div class="hw-unlock-title">Unlock your hardware key</div>' +
+            '<div class="hw-unlock-sub">Enter your YubiKey PIN to continue. Keep the key plugged in.</div>' +
+            '<input id="hw-unlock-pin" class="hw-unlock-input" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN">' +
             '<div id="hw-unlock-error" class="hw-unlock-error" style="display:none"></div>' +
             '<button id="hw-unlock-btn" class="hw-unlock-btn" disabled>Unlock</button>' +
             '<button class="hw-unlock-cancel" type="button" data-open-network-app>Open Ratspeak Core</button>' +
@@ -667,7 +651,7 @@ function showHwUnlock(kind) {
     document.body.appendChild(overlay);
     var input = overlay.querySelector('#hw-unlock-pin');
     var btn = overlay.querySelector('#hw-unlock-btn');
-    var validLen = function(v) { return isPass ? v.length >= 6 : (v.length >= 6 && v.length <= 8); };
+    var validLen = function(v) { return v.length >= 6 && v.length <= 8; };
     input.addEventListener('input', function() { btn.disabled = !validLen(input.value); });
     input.addEventListener('keydown', function(e) {
         if (e.key === 'Enter' && !btn.disabled) _hwDoUnlock();
@@ -681,8 +665,7 @@ function _hwDoUnlock() {
     var btn = document.getElementById('hw-unlock-btn');
     var err = document.getElementById('hw-unlock-error');
     var secret = input ? input.value : '';
-    var isPass = _hwLockedKind === 'passcode';
-    if (secret.length < 6 || (!isPass && secret.length > 8)) return;
+    if (secret.length < 6 || secret.length > 8) return;
     btn.disabled = true;
     btn.textContent = 'Unlocking…';
     if (err) err.style.display = 'none';
@@ -697,10 +680,7 @@ function _hwDoUnlock() {
         btn.textContent = 'Unlock';
         if (input) input.value = '';
         var msg;
-        if (isPass) {
-            // From three tries left the host's words warn of the erase.
-            msg = typeof res.remaining === 'number' && res.error ? res.error : 'Incorrect PIN.';
-        } else if (res.locked) {
+        if (res.locked) {
             msg = 'This key is locked after too many wrong PINs. Reset it in Ratspeak Core.';
             btn.disabled = true;
         } else if (typeof res.remaining === 'number') {
@@ -710,14 +690,6 @@ function _hwDoUnlock() {
         }
         if (err) { err.textContent = msg; err.style.display = ''; }
     }).catch(function(e) {
-        // The last wrong PIN erased the identity, and the host moved on: the
-        // sheet goes, and a notice says what restores it.
-        if (e && e.code === 'identity_erased') {
-            var sheet = document.getElementById('hw-unlock-overlay');
-            if (sheet) sheet.remove();
-            rsAlert({ title: 'Identity erased', message: e.message, closeText: 'OK' });
-            return;
-        }
         btn.disabled = false;
         btn.textContent = 'Unlock';
         if (err) { err.textContent = (e && e.message) || 'Unlock failed.'; err.style.display = ''; }

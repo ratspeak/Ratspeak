@@ -61,10 +61,11 @@
         }
     }
 
-    // Ratspeak's gate makes the rest of the page inert, so its sheets sit inside it.
+    // Ratspeak's gate and the lock make the rest of the page inert, so their sheets sit inside them.
     function placeOverGate(handle) {
-        var gate = document.getElementById('host-gate');
-        if (!gate || !document.body.classList.contains('host-gated')) return;
+        var gate = document.getElementById('app-lock') ||
+            (document.body.classList.contains('host-gated') ? document.getElementById('host-gate') : null);
+        if (!gate) return;
         handle.modal.classList.add('is-over-gate');
         gate.appendChild(handle.modal);
         try { handle.dialog.focus({ preventScroll: true }); } catch (_) {}
@@ -117,7 +118,8 @@
         return handle;
     }
 
-    function enterPhrase(done) {
+    // `command` takes the secret: `host_recover` with no host to ask, `recover_app_lock` with one.
+    function enterPhrase(done, command) {
         var handle = sheet({
             title: 'Enter your recovery phrase',
             body: '<div class="ui-field"><label class="ui-label" for="locked-phrase">Recovery phrase</label>' +
@@ -132,7 +134,7 @@
                     say('A recovery phrase is exactly ' + PHRASE_WORDS + ' words.');
                     return null;
                 }
-                return RS.invoke('host_recover', { secret: words.join(' '), pin: null });
+                return RS.invoke(command || 'host_recover', { secret: words.join(' '), pin: null });
             },
             done: done
         });
@@ -186,7 +188,7 @@
 
     function fail(text) { showToast(text, 'toast-error', 5000); }
 
-    function openFile(name, done) {
+    function openFile(name, done, command) {
         var format = FORMATS[name];
         return chooseFile(format.accept).then(function(bytes) {
             if (!bytes) return;
@@ -196,15 +198,15 @@
                 return;
             }
             if (name === 'ratspeak') {
-                enterBackupPin(secret, done);
+                enterBackupPin(secret, done, command);
                 return;
             }
-            return RS.invoke('host_recover', { secret: secret, pin: null })
+            return RS.invoke(command || 'host_recover', { secret: secret, pin: null })
                 .then(done, function(error) { fail(refusal(error, format.noun)); });
         }, function() { fail('That file couldn’t be read.'); });
     }
 
-    function enterBackupPin(secret, done) {
+    function enterBackupPin(secret, done, command) {
         sheet({
             title: 'Unlock the backup',
             body: '<div class="ui-field"><label class="ui-label" for="locked-pin">Backup PIN</label>' +
@@ -218,21 +220,22 @@
                     say('PIN must be at least 6 characters.');
                     return null;
                 }
-                return RS.invoke('host_recover', { secret: secret, pin: pin });
+                return RS.invoke(command || 'host_recover', { secret: secret, pin: pin });
             },
             done: done
         });
     }
 
-    function useBackup(done) {
-        var choices = [
-            { name: 'ratspeak', label: 'Ratspeak backup', hint: 'A .rsi file and the backup PIN you set.' },
-            { name: 'reticulum', label: 'Reticulum identity key', hint: 'A key file, or the key as base32, base64, or hex text.' }
-        ];
+    var FILES = [
+        { name: 'ratspeak', label: 'Ratspeak backup', hint: 'A .rsi file and the backup PIN you set.' },
+        { name: 'reticulum', label: 'Reticulum identity key', hint: 'A key file, or the key as base32, base64, or hex text.' }
+    ];
+
+    function choose(title, body, choices, done, command) {
         var handle = RS.kit.dialog({
-            title: 'Use a backup or key',
+            title: title,
             size: 'md',
-            body: '<div class="ui-choices" role="menu">' + choices.map(function(choice) {
+            body: body + '<div class="ui-choices" role="menu">' + choices.map(function(choice) {
                 return '<button type="button" class="ui-menu-item" role="menuitem" data-locked-file="' + choice.name + '"><span class="lbl"><span>' +
                     escapeHtml(choice.label) + '</span><small>' + escapeHtml(choice.hint) + '</small></span>' + RS.kit.icon('chevron-right', 'trail') + '</button>';
             }).join('') + '</div>'
@@ -242,8 +245,20 @@
             var choice = event.target.closest('[data-locked-file]');
             if (!choice) return;
             handle.close(null);
-            openFile(choice.getAttribute('data-locked-file'), done);
+            var name = choice.getAttribute('data-locked-file');
+            if (name === 'phrase') enterPhrase(done, command);
+            else openFile(name, done, command);
         });
+    }
+
+    function useBackup(done, command) {
+        choose('Use a backup or key', '', FILES, done, command);
+    }
+
+    // Every way in at once, for a forgotten passcode.
+    function waysIn(title, text, command, done) {
+        choose(title, '<p>' + escapeHtml(text) + '</p>',
+            [{ name: 'phrase', label: 'Recovery phrase', hint: 'The ' + PHRASE_WORDS + ' words you saved.' }].concat(FILES), done, command);
     }
 
     function startOver(done) {
@@ -261,10 +276,12 @@
 
     window.RS = window.RS || {};
     RS.lockedData = {
+        device: device,
         lockedCopy: lockedCopy,
         keystoreCopy: keystoreCopy,
         enterPhrase: enterPhrase,
         useBackup: useBackup,
+        waysIn: waysIn,
         startOver: startOver,
         placeOverGate: placeOverGate
     };

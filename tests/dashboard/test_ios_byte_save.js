@@ -19,7 +19,7 @@ const slice = (file, from, to) => {
 const code = [
     slice('state.js', 'function isIOS()', 'function isTauriMobile()'),
     slice('state.js', 'function _rsNativeIosSavePhoto(', 'function _rsSaveStoredFileNative('),
-    slice('identity.js', 'function bytesToBase64(', '// Identities, the PIN'),
+    slice('identity.js', 'function bytesToBase64(', '// Without Ratspeak Core this app'),
 ].join('\n');
 
 function load({ ios }) {

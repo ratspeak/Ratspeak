@@ -222,7 +222,7 @@ test('Profile paints the identity in use: name and status open the editor, the r
     assert(html.includes('<h3 class="ui-section-title" id="profile-g-addr">Your address</h3><div class="profile-address"><button data-copy="' + ACTIVE.lxmf_hash + '" aria-label="Copy LXMF address">'));
     assert(html.includes('<span class="ui-dl-hint">Share this so people can message you.</span>'));
     assert(!html.includes('<dt>LXMF address</dt>'), 'the address has no label');
-    assert(html.includes('<span class="ui-prop-label">Identities, PIN, and recovery phrase in Ratspeak Core</span></span><i data-icon="external"></i></button>'),
+    assert(html.includes('<span class="ui-prop-label">Identities and recovery phrase in Ratspeak Core</span></span><i data-icon="external"></i></button>'),
         'one crossing row, ending in the external glyph');
     assert.equal((html.match(/data-identity-action="network"/g) || []).length, 1);
     assert(html.includes('<dt>Identity hash</dt><dd><button data-copy="' + ACTIVE.hash + '" aria-label="Copy Identity hash">'));
@@ -235,7 +235,7 @@ test('Profile paints the identity in use: name and status open the editor, the r
 
 test('Profile says No status, and how the key is kept', async () => {
     for (const [ident, key] of [
-        [{ status: '', passcode_protected: true }, 'Kept on this device, locked with a PIN'],
+        [{ status: '', passcode_protected: true }, 'Kept on this device'],
         [{ status: '', is_hardware: true }, 'Hardware key']
     ]) {
         const h = loadIdentityModule({ identities: [Object.assign({}, ACTIVE, ident)], status: '' });
@@ -281,7 +281,7 @@ test('without Ratspeak Core, Profile saves and shows the recovery phrase', async
     let p = await open({ backup: 'unsaved' });
     assert(p.html.includes('REMINDER'));
     assert(p.html.includes('data-identity-action="phrase">View</button>'));
-    assert(p.html.includes('More identities and a PIN in Ratspeak Core'));
+    assert(p.html.includes('More identities in Ratspeak Core'));
     for (const action of ['phrase', 'reminder-phrase', 'reminder-dismiss']) p.h.context._identityRunAction(action);
     assert.deepEqual([p.viewed, p.noted], [[ACTIVE.hash, ACTIVE.hash], [[ACTIVE.hash, 'dismissed']]]);
     p = await open({ backup: 'saved' });
@@ -476,8 +476,10 @@ test('the unlock prompt only unlocks and hands recovery to Ratspeak Core', async
     assert.equal(h.calls.reloads, 1, 'a successful unlock re-bootstraps the app');
     assert(h.calls.invoke.every(([command]) => command === 'unlock_identity'));
 
+    let shown = 0;
+    h.context.RS.appLock = { show() { shown++; } };
     h.listeners.hardware_locked({ kind: 'passcode' });
-    assert(h.appended().innerHTML.includes('Unlock your identity'));
+    assert.equal(shown, 1, 'a passcode has its own screen');
     assert(/^function showHwUnlock\(kind\)/m.test(identitySource));
     assert(eventsSource.includes('showHwUnlock(data.hw_locked_kind);'), 'boot passes the lock kind only');
 });

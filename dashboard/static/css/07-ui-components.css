@@ -428,6 +428,8 @@ textarea.ui-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 /* Group and property row: settings and options in an inset grouped card. */
 .ui-group { background: var(--surface-panel); border: 1px solid var(--border-surface); border-radius: var(--radius-card); overflow: hidden; }
 .ui-group + .ui-section-title, .ui-group-foot + .ui-section-title { margin-top: 24px; }
+#settings-app-lock:not([hidden]) { margin-bottom: 24px; }
+#settings-app-lock > .ui-section-title:first-child { margin-top: 0; }
 .ui-group-foot { margin: 8px 4px 0; font-size: var(--text-xs); color: var(--text-muted); line-height: 1.4; }
 .ui-prop { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; min-height: var(--ui-prop-h); padding: 8px 16px; box-sizing: border-box; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
 .ui-prop + .ui-prop::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--border-row); }
@@ -538,6 +540,13 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-notice--warning { --n-bg: var(--status-warning-bg); --n-fg: var(--status-warning-fg); }
 .ui-notice--error { --n-bg: var(--status-error-bg); --n-fg: var(--danger-ink); }
 .locked-sheet-body { display: flex; flex-direction: column; gap: 16px; }
+
+/* The passcode's screen, over everything but a call. */
+.app-lock { position: fixed; inset: 0; z-index: 9000; background: var(--surface-page); }
+.app-lock-cover { z-index: 8999; }
+.app-lock .solo { padding-top: calc(40px + var(--sat)); padding-bottom: calc(40px + var(--sab)); }
+.app-lock-field { text-align: left; }
+.app-lock-error { color: var(--status-error-fg); }
 
 /* Empty state: first run, no results, nothing selected, loading, error. */
 .ui-empty { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 360px; margin: 0 auto; padding: 32px 16px; box-sizing: border-box; }

@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// Wrong PINs in Ratspeak's PIN sheet: from three tries left it shows Ratspeak
-// Core's warning, and the PIN that erases the identity closes the sheet for a
-// notice that says what restores it.
+// A hardware key's own PIN: the sheet says how many tries the key has left,
+// and sends a locked key to Ratspeak Core.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -44,36 +43,33 @@ function load(reply) {
         RS: { invoke: () => reply() },
         rsAlert(opts) { seen.alerts.push(opts); }
     };
-    vm.runInNewContext("var _hwLockedKind = 'passcode';\n" + functionSource(identity, '_hwDoUnlock'),
+    vm.runInNewContext(functionSource(identity, '_hwDoUnlock'),
         context, { filename: 'identity.js' });
     get('hw-unlock-overlay');
-    get('hw-unlock-pin').value = 'wrong-pin';
+    get('hw-unlock-pin').value = '1234567';
     return { context, get, seen };
 }
 
-const failure = (error, remaining) =>
-    () => Promise.resolve({ ok: false, kind: 'passcode', error, locked: false, remaining });
+const failure = (remaining, locked) =>
+    () => Promise.resolve({ ok: false, kind: 'hardware', error: 'Wrong PIN', locked, remaining });
 
 (async () => {
-    let h = load(failure('Incorrect PIN', undefined));
+    let h = load(failure(2, false));
     h.context._hwDoUnlock();
     await settle();
-    assert.equal(h.get('hw-unlock-error').textContent, 'Incorrect PIN.');
-
-    const warning = 'Incorrect PIN. 3 tries left before this identity is erased. It has no recovery phrase, so only a backup restores it.';
-    h = load(failure(warning, 3));
-    h.context._hwDoUnlock();
-    await settle();
-    assert.equal(h.get('hw-unlock-error').textContent, warning);
+    assert.equal(h.get('hw-unlock-error').textContent, 'Incorrect PIN — 2 attempts left.');
     assert.equal(h.get('hw-unlock-btn').disabled, false);
 
-    const erased = 'Too many wrong PINs, so this identity was erased. Its recovery phrase restores it.';
-    h = load(() => Promise.reject(Object.assign(new Error(erased), { code: 'identity_erased' })));
+    h = load(failure(0, true));
     h.context._hwDoUnlock();
     await settle();
-    assert.equal(h.seen.removed, 1, 'the sheet of an erased identity goes');
-    assert.deepEqual(h.seen.alerts.map(a => [a.title, a.message]), [['Identity erased', erased]]);
-    assert.equal(h.seen.reloads, 0);
+    assert.equal(h.get('hw-unlock-error').textContent, 'This key is locked after too many wrong PINs. Reset it in Ratspeak Core.');
+    assert.equal(h.get('hw-unlock-btn').disabled, true);
+
+    h = load(() => Promise.resolve({ ok: true }));
+    h.context._hwDoUnlock();
+    await settle();
+    assert.equal(h.seen.reloads, 1);
 
     console.log('PIN attempt tests passed');
 })().catch(error => {

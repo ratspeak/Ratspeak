@@ -73,6 +73,7 @@ function harness(opts = {}) {
         request_app_route: () => ({ delivered: true })
     }, opts.replies || {});
     const RS = {
+        appLock: { shown: () => false, clear: () => false, showRestart() {}, word: () => 'PIN', arrived() {} },
         invoke(name, args) {
             calls.push({ name, args });
             if (!replies[name]) return Promise.resolve({});

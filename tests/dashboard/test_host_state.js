@@ -172,6 +172,7 @@ function loadGate(options = {}) {
         _postLifecycleForeground(foreground, detail) { calls.foreground.push([foreground, detail.source]); },
         showToast(message, kind, duration) { calls.toasts.push([message, kind, duration]); },
         RS: {
+            appLock: { shown: () => false, clear: () => false, showRestart() {}, word: () => 'PIN', arrived() {} },
             invoke(command) {
                 calls.invoke.push(command);
                 if (command === 'host_state') {

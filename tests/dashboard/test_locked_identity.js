@@ -58,6 +58,7 @@ async function boot(stage, progress = {}) {
         document: { getElementById: () => null },
         window: {},
         RS: {
+            appLock: { arrived() { calls.push('appLock.arrived'); } },
             invoke(name) {
                 calls.push(name);
                 return name === 'api_startup_progress'
@@ -99,6 +100,7 @@ async function boot(stage, progress = {}) {
 
     const ready = await boot('ready');
     assert(!ready.includes('showHwUnlock'));
+    assert(ready.includes('appLock.arrived') && !locked.includes('appLock.arrived'));
     assert(!ready.some(call => call.startsWith('toast:')), 'no warning without one');
 
     // A drive that cannot lock the profile to one host is named at startup.

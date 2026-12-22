@@ -114,7 +114,7 @@
         showToast((err && err.message) || 'Could not reveal phrase', 'toast-error', 3000);
     }
 
-    // A new identity's phrase, before it has a PIN; the tap that asks for it is the confirmation.
+    // A new identity's phrase, before there is a passcode; the tap that asks for it is the confirmation.
     function save(target, onSaved) {
         return reveal(target.hash, { confirmed: true }).then(function(data) {
             show(data.mnemonic, null, {
@@ -125,7 +125,7 @@
         }).catch(refused);
     }
 
-    // The active software identity's phrase, with its PIN or after a confirmation: to save the first time, then to view.
+    // The active software identity's phrase, with the passcode or after a confirmation: to save the first time, then to view.
     function view(target) {
         if (!target || target.is_hardware) return;
         var name = identityDisplayName(target);
@@ -133,9 +133,7 @@
         authorizeIdentityKey(target, {
             title: 'Show the recovery phrase?',
             message: 'Anyone who sees these ' + PHRASE_WORDS + ' words can take over ' + name + '. Check that no one can see your screen.',
-            confirmText: 'Show phrase',
-            pinLabel: name + '’s PIN',
-            pinHelp: 'This identity is locked with a PIN.'
+            confirmText: 'Show phrase'
         }, function(auth) { return reveal(target.hash, auth); }).then(function(data) {
             if (data) show(data.mnemonic, null, {
                 name: name,
