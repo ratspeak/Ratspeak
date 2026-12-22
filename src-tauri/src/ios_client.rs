@@ -118,8 +118,9 @@ pub(crate) fn decide(facts: &Facts) -> Decision {
     if facts.offline_chosen && offers_offline(facts) {
         return Decision::Offline;
     }
-    // Once Ratspeak Core was here, Ratspeak is only its client (2a).
-    if facts.installed || facts.group_profile || facts.network_seen {
+    // Once Ratspeak Core was here, Ratspeak is only its client (2a), unless it was deleted before the profile moved.
+    let never_moved = facts.private_identity && !facts.installed && !facts.group_profile;
+    if !never_moved && (facts.installed || facts.group_profile || facts.network_seen) {
         return Decision::Client;
     }
     Decision::Standalone {
@@ -1129,7 +1130,7 @@ mod tests {
         use Decision::*;
         let standalone = |chosen, existing| Standalone { chosen, existing };
         #[rustfmt::skip]
-        let rows: [(&str, Facts, Decision); 21] = [
+        let rows: [(&str, Facts, Decision); 24] = [
             ("new install", facts(), standalone(false, false)),
             ("v1.1.1 user updates", Facts { private_identity: true, ..facts() }, standalone(false, true)),
             ("chose standalone", Facts { chosen: true, ..facts() }, standalone(true, false)),
@@ -1138,6 +1139,9 @@ mod tests {
             ("installed, an identity here", Facts { installed: true, private_identity: true, chosen: true, ..facts() }, Offer),
             ("removed, its profile stays", Facts { group_profile: true, ..facts() }, Client),
             ("removed after it was here", Facts { network_seen: true, chosen: true, ..facts() }, Client),
+            ("removed before the move", Facts { network_seen: true, chosen: true, private_identity: true, ..facts() }, standalone(true, true)),
+            ("removed before the move, not chosen", Facts { network_seen: true, private_identity: true, ..facts() }, standalone(false, true)),
+            ("removed, both have a profile", Facts { network_seen: true, chosen: true, private_identity: true, group_profile: true, ..facts() }, Client),
             ("staging interrupted", Facts { installed: true, staging: Staging::Partial, ..facts() }, Resume),
             ("staging interrupted, identity left", Facts { installed: true, private_identity: true, staging: Staging::Partial, ..facts() }, Resume),
             ("staged", Facts { installed: true, staging: Staging::Complete, ..facts() }, Waiting),
