@@ -888,6 +888,20 @@ mod glue {
         Ok(answered(true).await)
     }
 
+    /// Delete Ratspeak's own encrypted data, which nothing here opens, and
+    /// begin again.
+    #[tauri::command]
+    pub(crate) async fn host_start_over() -> Result<serde_json::Value, ShellError> {
+        let failed = || ratspeak_shell::recovery::refused("failed");
+        let client = client().ok_or_else(failed)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            standalone::start_over(&client.root, &client.no_backup)
+        })
+        .await
+        .map_err(|_| failed())??;
+        Ok(answered(true).await)
+    }
+
     /// The device's memory warning reaches the own host too.
     #[unsafe(no_mangle)]
     extern "system" fn Java_org_ratspeak_android_RatspeakStandalone_nativeMemoryPressure(

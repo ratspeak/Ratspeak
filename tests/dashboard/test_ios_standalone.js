@@ -14,7 +14,7 @@ const { createDocument } = require('./fixtures/mini_dom');
 
 const dashboard = path.join(__dirname, '..', '..', 'dashboard');
 const read = file => fs.readFileSync(path.join(dashboard, file), 'utf8');
-const sources = ['static/js/ui_kit.js', 'static/js/standalone_offers.js', 'static/js/ios_client.js', 'static/js/host_state.js', 'static/js/welcome.js', 'static/js/legal_documents.js']
+const sources = ['static/js/ui_kit.js', 'static/js/standalone_offers.js', 'static/js/ios_client.js', 'static/js/locked_data.js', 'static/js/host_state.js', 'static/js/welcome.js', 'static/js/legal_documents.js']
     .map(file => [file, read(file)]);
 const indexBody = /<body[^>]*>([^]*)<\/body>/.exec(read('index.html'))[1].replace(/<script[^]*?<\/script>/g, '');
 
@@ -99,6 +99,7 @@ function harness(opts = {}) {
         },
         escapeHtml: text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;'),
         isTouchDevice: () => true,
+        isIOS: () => true,
         isAndroid: () => false,
         haptic() {},
         showToast: (text, tone) => toasts.push({ text, tone })
@@ -334,6 +335,10 @@ test('Standalone: its own host’s states, never Ratspeak Core’s', async () =>
     h.host({ state: 'absent', blocked: 'newer_database' });
     await h.advance(60);
     assert.equal(h.gateTitle(), 'Ratspeak needs an update');
+    h.host({ state: 'absent', blocked: 'key_lost' });
+    await h.advance(60);
+    assert.equal(h.gateTitle(), 'Your data is locked');
+    assert.deepEqual(['phrase', 'backup', 'start-over'].map(name => h.$('#host-gate-' + name).hidden), [false, false, false]);
     h.host({ state: 'absent' });
     await h.advance(60);
     assert.doesNotMatch(h.gateTitle(), /isn't running|Ratspeak Core/);

@@ -766,7 +766,15 @@ mod glue {
             }
             if let Some(shell) = client.app.try_state::<Shell>() {
                 if !shell.link.state().is_attached() {
-                    shell.set_blocked(blocked(client));
+                    let blocked = blocked(client);
+                    shell.set_blocked(blocked);
+                    let locked = blocked == Some(ratspeak_shell::Blocked::KeyLost)
+                        && shell.link.is_visible();
+                    if let Some(root) = locked.then(own_root).flatten() {
+                        if ratspeak_shell::recovery::key_arrived(&root).await {
+                            let _ = client.jobs.send(Job::Start);
+                        }
+                    }
                 }
             }
         }
@@ -1028,17 +1036,29 @@ mod glue {
         secret: Secret,
         pin: Option<Secret>,
     ) -> Result<serde_json::Value, ratspeak_shell::ShellError> {
-        let root = client().and_then(|client| {
-            let decision = client.inner().decision;
-            match target(decision, false) {
-                Target::Embedded => Some(client.private.clone()),
-                Target::EmbeddedGroup => client.network_root(),
-                _ => None,
-            }
-        });
-        let root = root.ok_or_else(|| ratspeak_shell::recovery::refused("busy"))?;
+        let root = own_root().ok_or_else(|| ratspeak_shell::recovery::refused("busy"))?;
         ratspeak_shell::recovery::recover(&root, secret, pin).await?;
         Ok(ios_standalone_retry())
+    }
+
+    /// Delete Ratspeak's own encrypted data, which nothing here opens, and
+    /// begin again.
+    #[tauri::command]
+    pub(crate) async fn host_start_over() -> Result<serde_json::Value, ratspeak_shell::ShellError> {
+        let root = own_root().ok_or_else(|| ratspeak_shell::recovery::refused("busy"))?;
+        ratspeak_shell::recovery::start_over(&root).await?;
+        Ok(ios_standalone_retry())
+    }
+
+    /// The profile Ratspeak's own host serves, while it is the one to.
+    fn own_root() -> Option<PathBuf> {
+        let client = client()?;
+        let decision = client.inner().decision;
+        match target(decision, false) {
+            Target::Embedded => Some(client.private.clone()),
+            Target::EmbeddedGroup => client.network_root(),
+            _ => None,
+        }
     }
 
     /// What this Ratspeak holds, for the skip's sheet: identities in use

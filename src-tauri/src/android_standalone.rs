@@ -161,13 +161,26 @@ pub(crate) fn stop() {
 }
 
 /// Open the encrypted profile this phone lost the key for with a recovery
-/// phrase or an exported identity. No host of this process starts meanwhile,
-/// and Ratspeak Core does not take the profile.
+/// phrase or an exported identity.
 pub(crate) fn recover(
     root: &Path,
     no_backup: &Path,
     secret: &Secret,
     pin: Option<&Secret>,
+) -> Result<(), ShellError> {
+    unserved(no_backup, || recovery::recover_here(root, secret, pin))
+}
+
+/// Delete the encrypted profile nothing here opens.
+pub(crate) fn start_over(root: &Path, no_backup: &Path) -> Result<(), ShellError> {
+    unserved(no_backup, || recovery::start_over_here(root))
+}
+
+/// Run `work` while no host of this process starts and Ratspeak Core does not
+/// take the profile.
+fn unserved(
+    no_backup: &Path,
+    work: impl FnOnce() -> Result<(), ShellError>,
 ) -> Result<(), ShellError> {
     let busy = || recovery::refused("busy");
     let mut running = host();
@@ -187,7 +200,7 @@ pub(crate) fn recover(
     let Admission::Granted(_lock) = admit(no_backup) else {
         return Err(busy());
     };
-    recovery::recover_here(root, secret, pin)
+    work()
 }
 
 fn phase() -> Option<Phase> {

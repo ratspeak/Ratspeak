@@ -152,6 +152,17 @@
             detail: 'This iPhone was set up from a backup. Open Ratspeak Core and allow its VPN once, and your messages come back.',
             action: true
         },
+        // Encrypted, and this device has no key for it, as after a restored backup: Ratspeak Core opens it.
+        network_key_lost: {
+            title: 'Your data is locked',
+            detail: 'Open Ratspeak Core and enter your recovery phrase. Ratspeak continues once it’s open.',
+            action: true
+        },
+        network_keystore: {
+            title: 'Ratspeak Core couldn’t open your data',
+            detail: 'Nothing was changed. Open Ratspeak Core to try again.',
+            action: true
+        },
         network_adopt_failed: {
             title: 'Ratspeak Core couldn’t update your data',
             detail: 'Your data wasn’t changed. Open Ratspeak Core to see why and try again.',
@@ -188,6 +199,9 @@
             title: 'Ratspeak couldn’t start',
             detail: 'Close Ratspeak and open it again.'
         },
+        // The same with Ratspeak's own host, so its ways back in are here (`locked_data.js`).
+        standalone_key_lost: { copy: 'lockedCopy', recover: true },
+        standalone_keystore: { copy: 'keystoreCopy', retry: true },
         // Android without Ratspeak Core: the one-time update of 1.1's data did not finish.
         standalone_space: {
             title: 'Not enough space to update your data',
@@ -300,6 +314,8 @@
         removed: 'network_removed',
         restored: 'network_restored',
         adopt_failed: 'network_adopt_failed',
+        key_lost: 'network_key_lost',
+        keystore_unavailable: 'network_keystore',
         legacy_profile: 'network_failed',
         // Deleted after it was here, its data with it: Ratspeak stays its client (decision 2a).
         not_installed: 'network_get'
@@ -311,6 +327,8 @@
         newer_database: 'standalone_newer',
         failed: 'standalone_failed',
         adopt_failed: 'standalone_adopt_failed',
+        key_lost: 'standalone_key_lost',
+        keystore_unavailable: 'standalone_keystore',
         legacy_profile: 'standalone_failed'
     };
     // The iOS mode's own steps, ahead of any host state (`ios_client.js`); the welcome draws the first four.
@@ -329,6 +347,10 @@
     var retryButton = document.getElementById('host-gate-retry');
     var skipButton = document.getElementById('host-gate-skip');
     var sideloadButton = document.getElementById('host-gate-sideload');
+    var phraseButton = document.getElementById('host-gate-phrase');
+    var backupButton = document.getElementById('host-gate-backup');
+    var startOverButton = document.getElementById('host-gate-start-over');
+    var recoverButtons = [phraseButton, backupButton, startOverButton];
     var status = document.getElementById('host-gate-status');
     var UPDATES = ['network', 'app', 'both'];
     var BLOCKS = ['profile_in_use', 'newer_database', 'adopting', 'adopt_failed'];
@@ -337,7 +359,12 @@
     var ADOPTING_SHOWN_AFTER_MS = 1000;
     var adoptingSince = 0;
     // Android reports why its service cannot serve; never a quiet start on these.
-    var SERVICE_BLOCKS = { storage: 'blocked_storage', incomplete: 'blocked_incomplete' };
+    var SERVICE_BLOCKS = {
+        storage: 'blocked_storage',
+        incomplete: 'blocked_incomplete',
+        key_lost: 'network_key_lost',
+        keystore_unavailable: 'network_keystore'
+    };
     // Gates that offer Continue anyway when the shell's probe passed (`offline_possible`).
     var OFFLINE_GATES = ['absent', 'network_off', 'network_vpn', 'network_vpn_taken', 'network_failed',
         'blocked_storage', 'blocked_incomplete', 'newer_database'];
@@ -512,7 +539,7 @@
     }
 
     function focusables() {
-        var controls = welcomeActive() ? RS.welcome.focusables() : [retryButton, action, updateButton, skipButton, sideloadButton];
+        var controls = welcomeActive() ? RS.welcome.focusables() : [retryButton, action, updateButton].concat(recoverButtons, [skipButton, sideloadButton]);
         if (RS.isWeb && RS.isWeb()) controls = controls.concat(Array.from(document.querySelectorAll('#rs-web-bar button')));
         return controls.filter(function(control) { return control && !control.hidden && !control.disabled; });
     }
@@ -571,6 +598,10 @@
 
     function render(key) {
         var spec = GATE_STATES[key];
+        if (spec.copy) {
+            var copy = RS.lockedData[spec.copy]('Ratspeak');
+            spec = Object.assign({}, spec, { title: copy.title, detail: copy.body });
+        }
         var detail = spec.detail || '';
         var failure = lastPayload && lastPayload.failure;
         if (key === 'adopt_failed' && failure && failure.reason === 'no_space' && failure.short_by > 0) {
@@ -632,6 +663,7 @@
             action.removeAttribute('data-core-turn-on');
         }
         if (retryButton) retryButton.hidden = !spec.retry;
+        recoverButtons.forEach(function(button) { if (button) button.hidden = !spec.recover; });
         // Try again is the first step; Open Ratspeak Core beside it is the second.
         action.classList.toggle('ui-btn--primary', !spec.retry);
         if (skipButton) {
@@ -886,6 +918,14 @@
             else if (iosClient()) iosClient().retryStandalone();
         });
     }
+    [[phraseButton, 'enterPhrase'], [backupButton, 'useBackup'], [startOverButton, 'startOver']].forEach(function(way) {
+        if (!way[0]) return;
+        way[0].addEventListener('click', function() {
+            RS.lockedData[way[1]](function() {
+                RS.invoke('host_state').then(apply, function() {});
+            });
+        });
+    });
     // The get screens' skip: what Ratspeak without Ratspeak Core lacks, then its own host.
     if (skipButton) {
         skipButton.addEventListener('click', function() {

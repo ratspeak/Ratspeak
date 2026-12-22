@@ -535,6 +535,7 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-notice--success { --n-bg: var(--status-online-bg); --n-fg: var(--status-online-fg); }
 .ui-notice--warning { --n-bg: var(--status-warning-bg); --n-fg: var(--status-warning-fg); }
 .ui-notice--error { --n-bg: var(--status-error-bg); --n-fg: var(--danger-ink); }
+.locked-sheet-body { display: flex; flex-direction: column; gap: 16px; }
 
 /* Empty state: first run, no results, nothing selected, loading, error. */
 .ui-empty { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 360px; margin: 0 auto; padding: 32px 16px; box-sizing: border-box; }

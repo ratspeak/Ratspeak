@@ -13,6 +13,7 @@ const root = path.join(__dirname, '..', '..', 'dashboard');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const hostSource = read('static/js/host_state.js');
 const androidSource = read('static/js/android_client.js');
+const lockedSource = read('static/js/locked_data.js');
 const stateSource = read('static/js/state.js');
 const eventsSource = read('static/js/tauri_events.js');
 const navSource = read('static/js/nav.js');
@@ -139,6 +140,11 @@ function loadGate(options = {}) {
     skip.hidden = true;
     const sideload = new Element('host-gate-sideload', 'BUTTON', gate);
     sideload.hidden = true;
+    const recovery = ['phrase', 'backup', 'start-over'].map(name => {
+        const button = new Element('host-gate-' + name, 'BUTTON', gate);
+        button.hidden = true;
+        return button;
+    });
     const steps = new Element('host-gate-steps', 'OL', gate);
     steps.hidden = true;
     const status = new Element('host-gate-status', 'P', gate);
@@ -218,12 +224,15 @@ function loadGate(options = {}) {
     }
     vm.createContext(context);
     if (options.android) vm.runInContext(androidSource, context, { filename: 'android_client.js' });
+    context.isIOS = () => !!options.ios;
+    context.isAndroid = () => !!options.android;
+    vm.runInContext(lockedSource, context, { filename: 'locked_data.js' });
     vm.runInContext(hostSource, context, { filename: 'host_state.js' });
 
     return {
         newElement: (id, tag, parent) => new Element(id, tag, parent),
         RS: context.RS, document, body, app, composer, handoff, handoffLabel, alreadyInert,
-        gate, title, detail, spinner, action, update, retry, skip, sideload, steps, status, toasts, toastButton, script,
+        gate, title, detail, spinner, action, update, retry, skip, sideload, recovery, steps, status, toasts, toastButton, script,
         androidEmit: state => handlers.android_client_state(state),
         calls, snapshot, dispatch,
         focusWindow: () => (windowListeners.focus || []).forEach(fn => fn()),
@@ -261,6 +270,20 @@ test('presentation maps host states and keeps unknown states calm', () => {
     assert.equal(present({ state: 'version_mismatch', update: 'constructor' }), 'update_both');
     for (const payload of [null, undefined, 'ready', {}, { state: 'upgrading' }, { state: 42 }]) {
         assert.equal(present(payload), 'connecting');
+    }
+});
+
+test('locked data beside Ratspeak Core opens there', async () => {
+    for (const ios of [false, true]) {
+        const h = loadGate({ ios });
+        await flush();
+        h.emit({ state: 'absent', blocked: 'key_lost' });
+        assert.equal(h.gate.dataset.state, 'network_key_lost');
+        assert.equal(h.detail.textContent, 'Open Ratspeak Core and enter your recovery phrase. Ratspeak continues once it’s open.');
+        assert.deepEqual([h.action.hidden, h.action.textContent], [false, 'Open Ratspeak Core']);
+        assert(h.recovery.every(button => button.hidden));
+        h.emit({ state: 'absent', blocked: 'keystore_unavailable' });
+        assert.equal(h.gate.dataset.state, 'network_keystore');
     }
 });
 
@@ -583,6 +606,16 @@ test('Android: Ratspeak Core removed after the move, and the own host\'s update 
     h.update.listeners.click();
     await flush();
     assert.equal(h.calls.opened.pop(), 'https://github.com/ratspeak/ratspeak-core/releases/latest');
+
+    // Its own encrypted data without its key: the ways back in are here, and none of them is Ratspeak Core.
+    h.androidEmit(androidState({ mode: 'standalone', existing: true, profile: 'holding' }));
+    h.emit({ state: 'absent', blocked: 'key_lost' });
+    assert.equal(h.gate.dataset.state, 'standalone_key_lost');
+    assert.match(h.detail.textContent, /^This phone doesn’t have the key/);
+    assert.deepEqual([h.recovery.every(button => !button.hidden), h.action.hidden, h.retry.hidden], [true, true, true]);
+    h.emit({ state: 'absent', blocked: 'keystore_unavailable' });
+    assert.equal(h.detail.textContent, 'This phone didn’t give Ratspeak the key. Nothing was changed.');
+    assert.deepEqual([h.recovery.every(button => button.hidden), h.retry.hidden], [true, false]);
 
     h.androidEmit(androidState({ mode: 'standalone', existing: true, profile: 'holding', failure: { reason: 'no_space', short_by: 120 * 1024 * 1024 } }));
     h.emit({ state: 'absent', blocked: 'adopt_failed' });
