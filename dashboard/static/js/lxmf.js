@@ -3383,7 +3383,7 @@ function _loadConversation(hash) {
     _msgReactions = {};
     // Read before get_conversation marks it read: where the new messages start.
     var unread = _openingUnreadCount(hash, thread);
-    _unreadMarker = unread ? { key: key, count: unread, firstId: null, placed: false } : null;
+    _unreadMarker = unread ? { key: key, count: unread, read: false, firstId: null, placed: false } : null;
     _jumpNewIds = [];
     _clearMessageSelection();
     var cached = cacheGet(key);
@@ -3411,11 +3411,19 @@ function _loadConversation(hash) {
 }
 
 // get_conversation fetches messages AND marks-read; broadcasts unread_total.
-// The host can be out of reach for a moment as the window returns.
+// A read that keeps failing runs again when the host is back.
 function _readConversation(hash, thread, current, retryCount) {
     retryCount = retryCount || 0;
-    return RS.invoke('get_conversation', { hash: hash, thread: thread || null }).catch(function(err) {
-        if (retryCount >= 2 || !current()) throw err;
+    _unreadConversationKey = null;
+    return RS.invoke('get_conversation', { hash: hash, thread: thread || null }).then(function(result) {
+        if (_unreadMarker && _unreadMarker.key === _conversationKey(hash, thread)) _unreadMarker.read = true;
+        return result;
+    }, function(err) {
+        if (!current()) throw err;
+        if (retryCount >= 2) {
+            _unreadConversationKey = _conversationKey(hash, thread);
+            throw err;
+        }
         return new Promise(function(resolve) {
             setTimeout(resolve, (retryCount + 1) * 1000);
         }).then(function() {
@@ -3423,6 +3431,12 @@ function _readConversation(hash, thread, current, retryCount) {
             return _readConversation(hash, thread, current, retryCount + 1);
         });
     });
+}
+
+var _unreadConversationKey = null;
+
+function _rereadConversationWhenReady() {
+    if (_unreadConversationKey && _unreadConversationKey === _activeConversationKey()) reconcileActiveConversation();
 }
 
 function _conversationRowIds(rows) {
@@ -4363,8 +4377,9 @@ function _conversationIntroHtml(hash) {
 }
 
 // The open conversation's first unread message, counted back from the newest inbound ones.
+// Placed once the chat is read: the rows shown until then can predate the new ones.
 function _unreadMarkerFor(msgs) {
-    if (!_unreadMarker || _unreadMarker.key !== _activeConversationKey() || !_unreadMarker.count) return null;
+    if (!_unreadMarker || !_unreadMarker.read || _unreadMarker.key !== _activeConversationKey() || !_unreadMarker.count) return null;
     if (_unreadMarker.firstId) return _unreadMarker.firstId;
     var left = _unreadMarker.count;
     for (var i = msgs.length - 1; i >= 0 && left > 0; i--) {
@@ -8342,6 +8357,7 @@ function _loadLxmfLimits() {
 
 document.addEventListener('DOMContentLoaded', function() {
     RS.eachHostReady(_loadLxmfLimits);
+    RS.eachHostReady(_rereadConversationWhenReady);
 
     // CSP blocks inline onchange.
     var fileInput = document.getElementById('lxmf-file-input');

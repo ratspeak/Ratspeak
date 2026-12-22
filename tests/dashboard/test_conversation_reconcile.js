@@ -64,12 +64,13 @@ function load(rows, reply) {
     };
     vm.createContext(context);
     vm.runInContext([
-        constant('LXMF_OUTBOUND_STATES'),
+        constant('LXMF_OUTBOUND_STATES'), constant('_unreadConversationKey'), constant('_unreadMarker'),
         ...['_isTerminalMessageState', '_isUnsettledMessageState', '_isInFlightStep', '_messageStateAfterStep',
             '_canonicalConversationHash', '_canonicalConversationThread', '_conversationKey', '_activeConversationKey',
             '_conversationOwnerSnapshot', '_conversationOwnerIsCurrent', '_utf8ByteLength', 'cacheGet', 'cacheSet',
             'cacheDel', '_cacheActiveConversation', '_mergeConversationMessages', 'reconcileActiveConversation',
-            '_loadConversation', '_resolveConversationThread', '_readConversation', '_conversationRowIds', '_keepLateRows']
+            '_loadConversation', '_resolveConversationThread', '_readConversation', '_rereadConversationWhenReady', '_conversationRowIds',
+            '_keepLateRows', '_unreadMarkerFor']
             .map(name => functionSource(lxmf, name)),
         functionSource(state, '_refreshAfterResume'),
         functionSource(events, '_rsLoadIdentityViews'),
@@ -155,6 +156,26 @@ const away = () => ({ id: 'n1', direction: 'inbound', state: 'delivered', timest
         assert.deepEqual(t.context.cacheGet(PEER).map(row => row.id), ['e1', 'n1']);
     }
 
+    // The New messages line waits for the read: the rows shown until then are older.
+    {
+        const t = load([earlier()], { messages: [earlier(), away()] });
+        const lines = [];
+        t.context._openingUnreadCount = () => 1;
+        t.context.renderConversation = () => lines.push(t.context._unreadMarkerFor(t.context.lxmfConversation));
+        await t.context._loadConversation(PEER);
+        assert.deepEqual(lines, [null, 'n1']);
+
+        const gone = load([earlier()], { messages: [earlier(), away()] });
+        lines.length = 0;
+        gone.context._openingUnreadCount = () => 1;
+        gone.context.renderConversation = () => lines.push(gone.context._unreadMarkerFor(gone.context.lxmfConversation));
+        gone.host.failures = 3;
+        await gone.context._loadConversation(PEER);
+        gone.context._rereadConversationWhenReady();
+        await settle();
+        assert.deepEqual(lines, [null, 'n1'], 'also when the host was gone');
+    }
+
     // The host is out of reach as the window returns: both reads ask again, then stop.
     for (const read of ['_loadConversation', 'reconcileActiveConversation']) {
         const t = load([earlier()], { messages: [earlier(), away()] });
@@ -168,6 +189,15 @@ const away = () => ({ id: 'n1', direction: 'inbound', state: 'delivered', timest
         await gone.context[read](PEER);
         assert.equal(gone.seen.invoked.length, 3);
         assert.deepEqual(gone.context.lxmfConversation.map(row => row.id), ['e1'], 'the rows it had stay');
+
+        // However long the host was gone, its return reads the chat, once.
+        gone.host.failures = 0;
+        gone.context._rereadConversationWhenReady();
+        await settle();
+        assert.deepEqual(gone.context.lxmfConversation.map(row => row.id), ['e1', 'n1'], read + ' again on the host\'s return');
+        gone.context._rereadConversationWhenReady();
+        await settle();
+        assert.equal(gone.seen.invoked.length, 4, 'a chat that was read is left alone');
     }
 
     // Another conversation opened, or the history cleared, before the answer: it changes nothing.
