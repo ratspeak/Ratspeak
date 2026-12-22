@@ -1042,6 +1042,17 @@ mod glue {
         Ok(ios_standalone_retry())
     }
 
+    /// Open Ratspeak's own data with its passcode, the first time since the
+    /// iPhone started, then start its host.
+    #[tauri::command]
+    pub(crate) async fn host_unlock(
+        passcode: Secret,
+    ) -> Result<serde_json::Value, ratspeak_shell::ShellError> {
+        let root = own_root().ok_or_else(|| ratspeak_shell::recovery::refused("busy"))?;
+        ratspeak_shell::recovery::unlock(&root, passcode).await?;
+        Ok(ios_standalone_retry())
+    }
+
     /// Delete Ratspeak's own encrypted data, which nothing here opens, and
     /// begin again.
     #[tauri::command]

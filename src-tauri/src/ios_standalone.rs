@@ -179,6 +179,7 @@ fn failed(failure: Failure) -> Blocked {
         Failure::Storage => Blocked::Storage,
         Failure::NewerSchema => Blocked::NewerDatabase,
         Failure::KeyLost => Blocked::KeyLost,
+        Failure::PasscodeNeeded => Blocked::PasscodeNeeded,
         Failure::KeystoreUnavailable => Blocked::KeystoreUnavailable,
         Failure::NoSpace { .. } | Failure::AdoptionFailed => Blocked::AdoptFailed,
         Failure::LegacyProfile => Blocked::LegacyProfile,

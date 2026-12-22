@@ -171,6 +171,11 @@ pub(crate) fn recover(
     unserved(no_backup, || recovery::recover_here(root, secret, pin))
 }
 
+/// Open the profile with its passcode, the first time since the phone started.
+pub(crate) fn unlock(root: &Path, no_backup: &Path, passcode: &Secret) -> Result<(), ShellError> {
+    unserved(no_backup, || recovery::unlock_here(root, passcode))
+}
+
 /// Delete the encrypted profile nothing here opens.
 pub(crate) fn start_over(root: &Path, no_backup: &Path) -> Result<(), ShellError> {
     unserved(no_backup, || recovery::start_over_here(root))
@@ -222,6 +227,7 @@ pub(crate) fn blocked() -> Option<Blocked> {
             Failure::Storage => Blocked::Storage,
             Failure::NewerSchema => Blocked::NewerDatabase,
             Failure::KeyLost => Blocked::KeyLost,
+            Failure::PasscodeNeeded => Blocked::PasscodeNeeded,
             Failure::KeystoreUnavailable => Blocked::KeystoreUnavailable,
             Failure::NoSpace { .. } | Failure::AdoptionFailed => Blocked::AdoptFailed,
             Failure::ProfileBusy

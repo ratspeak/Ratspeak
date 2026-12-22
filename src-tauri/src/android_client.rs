@@ -888,6 +888,20 @@ mod glue {
         Ok(answered(true).await)
     }
 
+    /// Open Ratspeak's own data with its passcode, the first time since the
+    /// phone started, then start its host.
+    #[tauri::command]
+    pub(crate) async fn host_unlock(passcode: Secret) -> Result<serde_json::Value, ShellError> {
+        let failed = || ratspeak_shell::recovery::refused("failed");
+        let client = client().ok_or_else(failed)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            standalone::unlock(&client.root, &client.no_backup, &passcode)
+        })
+        .await
+        .map_err(|_| failed())??;
+        Ok(answered(true).await)
+    }
+
     /// Delete Ratspeak's own encrypted data, which nothing here opens, and
     /// begin again.
     #[tauri::command]

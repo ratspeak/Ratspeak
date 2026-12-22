@@ -164,6 +164,7 @@ var _RS_LOCAL_COMMANDS = Object.freeze([
     'android_standalone_retry',
     'android_core_retry',
     'host_recover',
+    'host_unlock',
     'host_start_over',
     'peek_native_alert_link',
     'ack_native_alert_link',
