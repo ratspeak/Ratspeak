@@ -12,11 +12,14 @@
     // What the page that loads after an unlock still has to say.
     var FOLDED = 'ratspeak_pin_folded';
     var ENDED = 'ratspeak_passcode_ended';
+    // Lock now was tapped here: whoever is looking at the phone just locked it.
+    var LOCKED_HERE = 'ratspeak_locked_here';
 
     var info = null;
     var biometry = null;
     var screen = null;
     var cover = null;
+    var making = false;
     var settingsRoot = null;
     var inert = [];
     var lastUse = 0;
@@ -202,15 +205,20 @@
         window.location.reload();
     }
 
+    // The system's prompt, and what it signs.
+    function askForIt() {
+        return RS.invoke('app_lock_challenge').then(function(reply) {
+            return RS.invoke('biometry_sign', { challenge: reply.challenge });
+        });
+    }
+
     function useBiometry() {
         var here = screen;
         if (!here || here.busy) return;
         here.busy = true;
         say('');
         sync();
-        RS.invoke('app_lock_challenge').then(function(reply) {
-            return RS.invoke('biometry_sign', { challenge: reply.challenge });
-        }).then(function(proof) {
+        askForIt().then(function(proof) {
             return RS.invoke('unlock_app', { key: proof.key, signature: proof.signature });
         }).then(function() { opened(here); }, function(error) {
             if (here !== screen) return;
@@ -222,11 +230,27 @@
         });
     }
 
-    // Asks by itself the first time a phone shows the lock. A computer waits for the button: it locks with nobody there.
+    // Asks by itself each time a phone comes to the lock. A computer waits for the button: it locks with nobody there.
     function askOnce() {
         if (window.__RATSPEAK_DESKTOP__ || document.hidden || !screen || screen.asked || part('biometry').hidden) return;
         screen.asked = true;
         useBiometry();
+    }
+
+    // Back at the lock. A host that stopped with the app may still be starting, and takes no face until it answers.
+    function askAgain(asks) {
+        var here = screen;
+        if (!here || here.mode !== 'app' || here.busy || document.hidden) return;
+        RS.invoke('api_app_lock').then(function(reply) {
+            if (here !== screen || here.busy || document.hidden) return;
+            // Opened meanwhile, in the other app.
+            if (reply && reply.locked === false) { window.location.reload(); return; }
+            adopt(reply);
+            sync();
+            askOnce();
+        }, function() {
+            if (asks > 1) setTimeout(function() { if (here === screen) askAgain(asks - 1); }, ASK_AGAIN_MS);
+        });
     }
 
     // A phone stops the page while the app is away, so it hears of the lock only once it is back. What was open is
@@ -239,30 +263,35 @@
         document.body.appendChild(cover);
     }
 
-    function uncoverPage(asks) {
+    function comeBack(asks) {
         var here = cover;
-        if (!here || document.hidden) return;
+        if (window.__RATSPEAK_DESKTOP__ || screen || document.hidden) return;
         RS.invoke('api_app_lock').then(function(reply) {
             if (here !== cover || document.hidden) return;
             if (reply && reply.locked === false) {
+                if (here) here.remove();
                 cover = null;
-                here.remove();
                 adopt(reply);
+                ownKey();
                 return;
             }
-            window.location.reload();
+            if (here || (reply && reply.locked)) window.location.reload();
         }, function() {
-            if (here !== cover || document.hidden) return;
+            if (!here || here !== cover || document.hidden) return;
             // Nothing answers: a page that starts over has nothing to hide.
             if (asks <= 1) window.location.reload();
-            else setTimeout(function() { if (here === cover) uncoverPage(asks - 1); }, ASK_AGAIN_MS);
+            else setTimeout(function() { if (here === cover) comeBack(asks - 1); }, ASK_AGAIN_MS);
         });
     }
 
     document.addEventListener('visibilitychange', function() {
-        if (document.hidden) coverPage();
-        else uncoverPage(ASKS);
-        askOnce();
+        if (document.hidden) {
+            coverPage();
+            if (screen && !screen.busy) screen.asked = false;
+            return;
+        }
+        comeBack(ASKS);
+        askAgain(3 * ASKS);
     });
 
     function forgot() {
@@ -316,6 +345,7 @@
         return Promise.all([refresh(), lookAtBiometry()]).then(function() {
             var mode = info && !info.locked ? 'pin' : 'app';
             draw(mode);
+            if (take(LOCKED_HERE)) screen.asked = true;
             screen.folds = mode === 'pin' && !!info && !info.passcode;
             if (mode === 'app' && info && info.wait_secs > 0) hold(info.wait_secs);
             sync();
@@ -423,13 +453,16 @@
         });
     }
 
-    // One switch covers both apps; each makes its own key, the other one the next time it is open.
+    // One switch covers both apps. On an iPhone they share a key; elsewhere the other app makes its own once it hears.
     function setBiometrics(on) {
+        making = true;
         return RS.invoke('set_app_lock_biometrics', { enabled: on }).then(adopt).then(function() {
-            return on ? enroll() : RS.invoke('biometry_forget');
-        }).then(lookAtBiometry, function() {
-            showToast('Couldn’t turn ' + (on ? 'on ' : 'off ') + (biometryName() === 'fingerprint' ? 'fingerprint unlock' : biometryName()), 'toast-error', 5000);
-            // Without this app's key the switch would claim what it can't do.
+            // Tried at once, so the phone asks to allow it here, and not at the first lock.
+            return on ? enroll().then(askForIt) : RS.invoke('biometry_forget');
+        }).then(function() { making = false; return lookAtBiometry(); }, function(error) {
+            making = false;
+            if (!error || error.code !== 'cancelled') showToast('Couldn’t turn ' + (on ? 'on ' : 'off ') + (biometryName() === 'fingerprint' ? 'fingerprint unlock' : biometryName()), 'toast-error', 5000);
+            // Until it has worked once, the switch would claim what it can't do.
             return on ? RS.invoke('set_app_lock_biometrics', { enabled: false }).then(adopt, refresh) : refresh();
         });
     }
@@ -469,17 +502,25 @@
         });
     }
 
+    // This app's key, where a face or finger is on: made if it has none, and told to the host, which may have
+    // forgotten it since.
+    function ownKey() {
+        if (!info || !info.passcode || info.locked) return Promise.resolve();
+        return lookAtBiometry().then(function() {
+            if (!biometry || !info || !info.biometrics || making) return;
+            making = true;
+            var done = function() { making = false; };
+            return (biometry.key ? register(biometry) : enroll().then(lookAtBiometry)).then(done, done);
+        });
+    }
+
     // The app is open and its page is up: what the unlock left to say, and this app's own key.
     function arrived() {
         return refresh().then(function() {
             if (!info || info.locked) return;
             if (take(FOLDED) && info.passcode) { sayFolded(); return; }
             if (take(ENDED) && !info.passcode && manages()) { choosePasscode(); return; }
-            if (!info.biometrics) return;
-            return lookAtBiometry().then(function() {
-                // The other app may have turned this off and on again since: the host then no longer knows this key.
-                if (biometry) return (biometry.key ? register(biometry) : enroll().then(lookAtBiometry)).catch(function() {});
-            });
+            return ownKey();
         });
     }
 
@@ -537,7 +578,8 @@
     }
 
     function lockNow() {
-        RS.invoke('lock_app').catch(function(error) { showToast(message(error, 'Couldn’t lock'), 'toast-error', 5000); });
+        mark(LOCKED_HERE);
+        RS.invoke('lock_app').catch(function(error) { take(LOCKED_HERE); showToast(message(error, 'Couldn’t lock'), 'toast-error', 5000); });
     }
 
     function initSettings() {
@@ -577,7 +619,12 @@
     RS.listen('app_lock_changed', function(change) {
         if (!change) return;
         var was = !!(info && info.locked) || !!(screen && screen.mode === 'app');
-        if (change.locked === was) { refresh(); return; }
+        if (change.locked === was) {
+            // The app that was just switched on makes its key first; on an iPhone this one uses the same.
+            refresh();
+            setTimeout(ownKey, OWN_REPLY_MS);
+            return;
+        }
         if (change.locked) {
             draw('app');
             window.location.reload();

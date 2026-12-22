@@ -229,6 +229,7 @@ test('an identity’s old PIN folds in, and the next page says so', async () => 
     next.seen.dialogs[0].q('[data-lock="use"]').listeners.click();
     await flush();
     assert.deepEqual(next.sent('set_app_lock_biometrics'), [{ enabled: true }]);
+    assert.equal(next.sent('biometry_sign').length, 1, 'asked for once, as it is turned on');
     assert.deepEqual(next.sent('add_app_lock_key'), [{ key: 'TkVX' }]);
 });
 
@@ -258,6 +259,71 @@ test('each page gives the host this app’s key, and makes one it lacks', async 
     const off = load({ replies: { biometry: FACE } });
     await off.api.arrived();
     assert.deepEqual(off.sent('add_app_lock_key'), []);
+});
+
+test('a cancelled prompt leaves the switch off, and says nothing', async () => {
+    const h = load({ replies: {
+        biometry: { kind: 'face_id', key: null }, add_app_lock_key: OPEN, biometry_sign: refusal('cancelled', 'Cancelled.'),
+        set_app_lock_biometrics: args => Object.assign({}, OPEN, { biometrics: args.enabled })
+    } });
+    await h.api.arrived();
+    h.settings.listeners.change({ target: { checked: true, getAttribute: () => 'biometrics' } });
+    await flush();
+    assert.deepEqual(h.sent('set_app_lock_biometrics'), [{ enabled: true }, { enabled: false }]);
+    assert.deepEqual(h.seen.toasts, []);
+});
+
+test('back at the lock, it waits for a host that is still starting', async () => {
+    const ready = Object.assign({}, LOCKED, { biometrics: true, biometrics_ready: true });
+    const h = load({ marks: ['ratspeak_locked_here'], replies: { api_app_lock: ready, biometry: FACE } });
+    await h.api.show();
+    await flush();
+    let asked = 0;
+    h.replies.api_app_lock = () => (++asked < 4 ? refusal('unavailable', 'Ratspeak Core is not running') : ready);
+    h.context.document.hidden = true;
+    h.documentListeners.visibilitychange();
+    h.context.document.hidden = false;
+    h.documentListeners.visibilitychange();
+    await flush();
+    assert.equal(asked, 4);
+    assert.equal(h.sent('unlock_app').length, 1);
+});
+
+test('an app that was open all along gets its key when it is next seen', async () => {
+    const h = load({ replies: { biometry: { kind: 'face_id', key: null } } });
+    await h.api.arrived();
+    assert.match(h.settings.innerHTML, /data-app-lock="biometrics"/, 'the switch is there while it is off');
+    const on = Object.assign({}, OPEN, { biometrics: true });
+    Object.assign(h.replies, { api_app_lock: on, add_app_lock_key: on });
+    h.context.document.hidden = true;
+    h.documentListeners.visibilitychange();
+    h.context.document.hidden = false;
+    h.documentListeners.visibilitychange();
+    await flush();
+    assert.deepEqual(h.sent('add_app_lock_key'), [{ key: 'TkVX' }]);
+
+    const told = load({ desktop: true, replies: { biometry: { kind: 'touch_id', key: null } } });
+    await told.api.arrived();
+    Object.assign(told.replies, { api_app_lock: on, add_app_lock_key: on });
+    told.listeners.app_lock_changed({ passcode: true, locked: false });
+    await flush();
+    assert.deepEqual(told.sent('add_app_lock_key'), [{ key: 'TkVX' }]);
+});
+
+test('after Lock now the button is there, and it asks by itself once you come back', async () => {
+    const ready = Object.assign({}, LOCKED, { biometrics: true, biometrics_ready: true });
+    const h = load({ marks: ['ratspeak_locked_here'], replies: { api_app_lock: ready, biometry: FACE, biometry_sign: refusal('cancelled', 'Cancelled.') } });
+    await h.api.show();
+    await flush();
+    assert.equal(h.part('biometry').hidden, false);
+    assert.deepEqual(h.sent('biometry_sign'), []);
+    assert.equal(h.storage.size, 0);
+    h.context.document.hidden = true;
+    h.documentListeners.visibilitychange();
+    h.context.document.hidden = false;
+    h.documentListeners.visibilitychange();
+    await flush();
+    assert.equal(h.sent('biometry_sign').length, 1);
 });
 
 test('after a restart the passcode goes to the app that starts the host', async () => {
