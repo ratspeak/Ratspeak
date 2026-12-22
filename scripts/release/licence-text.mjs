@@ -22,6 +22,11 @@ export const THIRD_PARTY = {
     licence: "BSD-3-Clause",
     evidence: "Neither the name of Internet Society, IETF or IETF Trust",
   },
+  "third-party/sqlcipher/LICENSE.txt": {
+    component: "SQLCipher",
+    licence: "BSD-3-Clause",
+    evidence: "Copyright (c) 2025, ZETETIC LLC",
+  },
   "third-party/lxst-codec2/NOTICE": {
     component: "lxst-codec2 (modified codec2)",
     licence: "LGPL-2.1-only AND MIT (notice)",
