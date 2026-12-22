@@ -366,7 +366,7 @@ function status(servers) {
     };
 }
 
-test('W4: the recovery phrase opens Ratspeak Core, and Connect to the internet opens W5 in place', async () => {
+test('W4: the recovery phrase opens Ratspeak Core, and Connect via internet opens W5 in place', async () => {
     const h = harness({ invoke: { api_network_status: () => Promise.resolve(status({ emerald: 'off' })) } });
     await toAllSet(h);
     assert(/<i:external><span>Show recovery phrase<\/span>/.test(h.root.innerHTML), 'Show recovery phrase leads with external');
@@ -376,7 +376,7 @@ test('W4: the recovery phrase opens Ratspeak Core, and Connect to the internet o
         args.args.route === 'identity' && args.args.arg === 'backup'));
     h.press('continue');
     await flush();
-    assert.equal(h.title(), 'Connect to the internet');
+    assert.equal(h.title(), 'Connect via internet');
     assert.equal(h.welcome.active(), true, 'the gate stays: W5 is part of the welcome');
     assert(!h.calls.invoke.some(([name, args]) => name === 'request_app_route' && args.args.route === 'tour_connect'),
         'no hand-off to Ratspeak Core’s tour');
@@ -513,7 +513,7 @@ test('W5 replay: saved servers show Connected and Continue is open; other ways a
     const h = harness({ invoke: { api_network_status: () => Promise.resolve(status({ ruby: 'up', emerald: 'paused' })) } });
     h.welcome.replay();
     await flush();
-    assert.equal(h.title(), 'Connect to the internet');
+    assert.equal(h.title(), 'Connect via internet');
     assert.equal(h.calls.engaged, 1, 'the gate comes back over the app');
     assert.equal(h.trail('ruby'), 'up');
     assert.equal(h.trail('emerald'), 'idle', 'a paused server joins again from its row');
@@ -554,7 +554,7 @@ test('W4 can skip the tour; the companion note then says where Ratspeak Core liv
     h.ready();
     await flush();
     await h.pass(2200);
-    assert.equal(h.control('continue').textContent, 'Connect to the internet');
+    assert.equal(h.control('continue').textContent, 'Connect via internet');
     h.press('skip');
     await flush();
     assert.equal(h.welcome.active(), false);

@@ -545,7 +545,7 @@
             body(alone ? 'Your identity is kept only on this device. Save its recovery phrase so you never lose it.'
                 : 'Your identity is kept only on this device. Write down its recovery phrase in Ratspeak Core so you never lose it.') +
             '<div class="solo-actions">' +
-                button('primary', 'continue', 'Connect to the internet') +
+                button('primary', 'continue', 'Connect via internet') +
                 (alone ? button('secondary', 'save-phrase', 'Save recovery phrase')
                     : button('secondary', 'phrase', 'Show recovery phrase', '', 'external')) +
                 button('text', 'skip', 'Skip tour') +
@@ -612,7 +612,7 @@
         store(TOUR_KEY, 'connect');
         render('connect',
             '<p class="welcome-counter">1 of 2</p>' +
-            title('Connect to the internet') +
+            title('Connect via internet') +
             body('Pick a Ratspeak server to reach people anywhere. You can change it later.') +
             '<div class="ui-choices welcome-servers" role="group" aria-label="Ratspeak servers"><div class="ui-menu-caption">Run by Ratspeak</div>' +
                 SERVERS.map(serverRow).join('') + '</div>' +
