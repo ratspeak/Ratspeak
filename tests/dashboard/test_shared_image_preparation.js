@@ -32,13 +32,20 @@ function fixture(disposition='still',prompt=true,choice='medium') {
 }
 (async()=>{
     let focusCount=0;
-    const input={value:'',style:{},focus(){focusCount++;}};
+    let touch=false, blurCount=0;
+    const input={value:'',style:{},focus(){focusCount++;},blur(){blurCount++;}};
     const navigation={_canonicalConversationHash:x=>x,_ghostConversationHash:null,lxmfActiveContact:null,_lxmfDrafts:{},
-        document:{getElementById:()=>input},_activateConversation:hash=>({hash}),_loadConversation(){},_ensureGhostRow(){},isCompactLayout:()=>false,
+        document:{getElementById:()=>input,activeElement:null},_activateConversation(hash){navigation.lxmfActiveContact=hash;return{hash};},
+        _mobileMessageActionsUseLongPress:()=>touch,_loadConversation(){},_ensureGhostRow(){},isCompactLayout:()=>false,
         _saveActiveDraft(){},_restoreActiveDraft(){},_latestConversationThread:()=>''};
     vm.createContext(navigation);vm.runInContext(extract('openConversationWith'),navigation);
     navigation.openConversationWith('one'); assert.equal(focusCount,1,'ordinary navigation keeps composer focus');
     navigation.openConversationWith('two',{focusComposer:false}); assert.equal(focusCount,1,'shared photo navigation does not open the keyboard');
+    touch=true; navigation.openConversationWith('three'); assert.equal(focusCount,1,'a chat opens on a phone with the keyboard down');
+    navigation.openConversationWith('four',{focusComposer:true}); assert.equal(focusCount,2,'a new message opens it ready to type');
+    navigation.document.activeElement=input;
+    navigation.openConversationWith('four'); assert.equal(blurCount,0,'the open chat keeps what is being typed');
+    navigation.openConversationWith('five'); assert.equal(blurCount,1,'another chat closes the keyboard');
     const dialogs=fs.readFileSync(path.join(__dirname,'../../dashboard/static/js/dialogs.js'),'utf8');
     assert(dialogs.includes("_rsText('span', 'ui-tag ui-tag--accent', 'Recommended')"),'Recommended is the kit accent tag (4 px, sentence case), never a pill');
     for(const [disposition,prompt,choice,expected] of [['still',true,'medium','prepare_image_attachment_stage'],['still',false,'actual','prepare_image_attachment_stage'],['animated',false,'file','mark_image_attachment_stage_as_file']]){

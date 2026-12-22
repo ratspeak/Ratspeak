@@ -1258,7 +1258,6 @@ function initSheetSwipeDismiss(sheetId, overlayId, closeFn) {
     });
 }
 
-var _waitingForKeyboard = false;
 var _keyboardStableTimer = null;
 var _focusedFieldRevealFrame = null;
 var _maxViewportHeight = 0;
@@ -1411,9 +1410,6 @@ function initKeyboardDetection() {
         if (!settled) {
             _keyboardStableTimer = setTimeout(function() { applyViewport(true); }, KEYBOARD_SETTLE_MS);
         }
-        if (!_waitingForKeyboard) return;
-        if (keyboardOpen) _pinChatMessagesToBottomForKeyboard();
-        if (settled) _waitingForKeyboard = false;
     }
 
     // Apply in the event (a rAF paints a frame of old layout at the new size); coalesce the rest.
@@ -1567,8 +1563,7 @@ function initKeyboardDetection() {
     });
 
     // Per-input scroll behaviour: search bars float above keyboard already,
-    // chat compose only pins messages if the user was already at the latest
-    // messages; modal/other inputs scrollIntoView.
+    // the transcript follows its own size (chat_scroll.js); modal/other inputs scrollIntoView.
     document.addEventListener('focusin', function(e) {
         var el = e.target;
         if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') return;
@@ -1578,9 +1573,6 @@ function initKeyboardDetection() {
         }
 
         if (_isChatComposerField(el)) {
-            // iOS follows viewport changes directly. Its initial focus resize
-            // can precede keyboard opening, which cleared the old one-shot flag.
-            _waitingForKeyboard = !isIOS() && _chatMessagesNearBottomForKeyboard();
             if (isIOS()) onResize();
             return;
         }
@@ -1604,14 +1596,6 @@ function initKeyboardDetection() {
             setTimeout(function() {
                 el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             }, 300);
-        }
-    });
-
-    document.addEventListener('focusout', function(e) {
-        var el = e.target;
-        // The settle timer stays: it may still owe the keyboard-closed state.
-        if (_isChatComposerField(el)) {
-            _waitingForKeyboard = false;
         }
     });
 }

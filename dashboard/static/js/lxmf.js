@@ -3392,11 +3392,15 @@ function _loadConversation(hash) {
     } else {
         lxmfConversation = [];
     }
+    var asked = _conversationRowIds(lxmfConversation);
     renderConversation({ forceScrollBottom: true });
-    // get_conversation fetches messages AND marks-read; broadcasts unread_total.
-    return RS.invoke('get_conversation', { hash: hash, thread: thread || null }).then(function(result) {
-        if (!_conversationOwnerIsCurrent(loadOwner) || loadClears !== _messagesClearedCount) return;
+    function current() {
+        return _conversationOwnerIsCurrent(loadOwner) && loadClears === _messagesClearedCount;
+    }
+    return _readConversation(hash, thread, current).then(function(result) {
+        if (!current()) return;
         var messages = _mergeConversationMessages(key, (result && result.messages) || []);
+        if (key === _activeConversationKey()) messages = _keepLateRows(messages, lxmfConversation, asked);
         cacheSet(key, messages);
         if (key === _activeConversationKey()) {
             lxmfActiveThreads = (result && result.threads) || null;
@@ -3406,6 +3410,37 @@ function _loadConversation(hash) {
     }).catch(function() {});
 }
 
+// get_conversation fetches messages AND marks-read; broadcasts unread_total.
+// The host can be out of reach for a moment as the window returns.
+function _readConversation(hash, thread, current, retryCount) {
+    retryCount = retryCount || 0;
+    return RS.invoke('get_conversation', { hash: hash, thread: thread || null }).catch(function(err) {
+        if (retryCount >= 2 || !current()) throw err;
+        return new Promise(function(resolve) {
+            setTimeout(resolve, (retryCount + 1) * 1000);
+        }).then(function() {
+            if (!current()) throw err;
+            return _readConversation(hash, thread, current, retryCount + 1);
+        });
+    });
+}
+
+function _conversationRowIds(rows) {
+    var ids = {};
+    rows.forEach(function(msg) { if (msg && msg.id) ids[msg.id] = true; });
+    return ids;
+}
+
+// Rows that arrived while the host answered stay until the next read has them.
+function _keepLateRows(messages, rows, asked) {
+    var merged = _conversationRowIds(messages);
+    messages.forEach(function(msg) { if (msg && msg.client_msg_id) merged[msg.client_msg_id] = true; });
+    var late = rows.filter(function(msg) { return msg && msg.id && !asked[msg.id] && !merged[msg.id]; });
+    if (!late.length) return messages;
+    return messages.concat(late).sort(function(a, b) {
+        return (Number(a && a.timestamp) || 0) - (Number(b && b.timestamp) || 0);
+    });
+}
 
 // The open conversation's rows from the host, merged as a load merges them (its
 // copy of a send replaces the optimistic row), keeping the scroll, the unread
@@ -3418,24 +3453,15 @@ function reconcileActiveConversation() {
     var key = _activeConversationKey();
     var owner = _conversationOwnerSnapshot();
     var clears = _messagesClearedCount;
-    var asked = {};
-    lxmfConversation.forEach(function(msg) { if (msg && msg.id) asked[msg.id] = true; });
-    return RS.invoke('get_conversation', { hash: hash, thread: thread || null }).then(function(result) {
-        if (!_conversationOwnerIsCurrent(owner) || clears !== _messagesClearedCount || key !== _activeConversationKey()) return false;
+    var asked = _conversationRowIds(lxmfConversation);
+    function current() {
+        return _conversationOwnerIsCurrent(owner) && clears === _messagesClearedCount && key === _activeConversationKey();
+    }
+    return _readConversation(hash, thread, current).then(function(result) {
+        if (!current()) return false;
         _cacheActiveConversation();
         var messages = _mergeConversationMessages(key, (result && result.messages) || []);
-        // Rows that arrived while the host answered stay until the next read has them.
-        var merged = {};
-        messages.forEach(function(msg) {
-            if (msg && msg.id) merged[msg.id] = true;
-            if (msg && msg.client_msg_id) merged[msg.client_msg_id] = true;
-        });
-        var late = lxmfConversation.filter(function(msg) { return msg && msg.id && !asked[msg.id] && !merged[msg.id]; });
-        if (late.length) {
-            messages = messages.concat(late).sort(function(a, b) {
-                return (Number(a && a.timestamp) || 0) - (Number(b && b.timestamp) || 0);
-            });
-        }
+        messages = _keepLateRows(messages, lxmfConversation, asked);
         if (result && result.threads) lxmfActiveThreads = result.threads;
         if (JSON.stringify(messages) === JSON.stringify(lxmfConversation)) return false;
         lxmfConversation = messages;
@@ -7933,6 +7959,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
+// On a touch device a chat opens with the keyboard down, unless opening it is starting to write (focusComposer).
 function openConversationWith(hash, options) {
     hash = _canonicalConversationHash(hash);
     if (_ghostConversationHash && _ghostConversationHash !== hash) {
@@ -7944,16 +7971,19 @@ function openConversationWith(hash, options) {
     var thread = options && options.thread !== undefined
         ? options.thread
         : (hash === _canonicalConversationHash(lxmfActiveContact) ? undefined : _latestConversationThread(hash));
+    var changed = hash !== _canonicalConversationHash(lxmfActiveContact);
     hash = _activateConversation(hash, 'navigation', thread).hash;
     _restoreActiveDraft(input);
     var loaded = _loadConversation(hash);
     _ensureGhostRow(hash);
-    var input = document.getElementById('lxmf-input');
-    if (input && (!options || options.focusComposer !== false)) input.focus();
     if (isCompactLayout()) {
         RS.viewStack.push('chat-detail', { meta: { contactHash: hash } });
         history.pushState({ view: 'message', detail: true }, '', '#message');
     }
+    // Focus needs the chat on screen.
+    var focus = options && options.focusComposer !== undefined ? options.focusComposer : !_mobileMessageActionsUseLongPress();
+    if (input && focus) input.focus();
+    else if (input && changed && document.activeElement === input) input.blur();
     return loaded;
 }
 
@@ -8064,7 +8094,7 @@ function _newMessageListHtml(query, opts) {
 }
 
 function openNewMessageSheet() {
-    openPersonPicker({ title: 'New message', onPick: function(hash) { openConversationWith(hash); } });
+    openPersonPicker({ title: 'New message', onPick: function(hash) { openConversationWith(hash, { focusComposer: true }); } });
 }
 
 // One picker for starting anything with someone: a contact, someone recent, or a pasted LXMF address.

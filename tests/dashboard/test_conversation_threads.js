@@ -140,7 +140,7 @@ for (const file of ['tauri_events.js', 'state.js']) {
     assert(!source.includes("RS.invoke('get_conversation'"), file + ' reads it only through the reconcile');
 }
 const reconcile = lxmf.slice(lxmf.indexOf('function reconcileActiveConversation('));
-assert(/^function reconcileActiveConversation\(\) \{[\s\S]*?var thread = lxmfActiveThread;[\s\S]*?\{ hash: hash, thread: thread \|\| null \}/.test(reconcile),
+assert(/^function reconcileActiveConversation\(\) \{[\s\S]*?var thread = lxmfActiveThread;[\s\S]*?_readConversation\(hash, thread, current\)/.test(reconcile),
     'the reconcile reads the conversation on screen');
 
 console.log('conversation threads: keys, ownership, isolation and chips passed');

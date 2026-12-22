@@ -76,8 +76,9 @@ var RS = window.RS || {};
             }
         }, { passive: true });
         if (typeof ResizeObserver === 'function') {
+            // A keyboard, the composer, or the window resizes the transcript without a scroll event.
             new ResizeObserver(function() {
-                if (state.pinWhenShown && !isHidden(container)) pinToBottom(container);
+                if ((state.pinWhenShown || state.followLatest) && !isHidden(container)) pinToBottom(container);
             }).observe(container);
         }
     }

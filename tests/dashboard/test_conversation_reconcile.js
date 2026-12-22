@@ -38,7 +38,7 @@ const NOW = 1795023660;
 
 function load(rows, reply) {
     const seen = { invoked: [], renders: [] };
-    const host = { reply: reply || { messages: [] }, gate: null };
+    const host = { reply: reply || { messages: [] }, gate: null, failures: 0, waits: [] };
     const context = {
         JSON, Math, Number, String, Object, Array, Promise, Blob,
         Date: { now: () => NOW * 1000 },
@@ -51,9 +51,12 @@ function load(rows, reply) {
         _cacheMax: 8, _conversationCacheMaxBytes: 2 * 1024 * 1024,
         renderConversation(options) { seen.renders.push(options); },
         loadIdentities() {}, loadConversations() {},
+        _openingUnreadCount: () => 0, _clearMessageSelection() {},
+        setTimeout(fn, ms) { host.waits.push(ms); setImmediate(fn); },
         RS: {
             invoke(name, args) {
                 seen.invoked.push([name, args]);
+                if (host.failures-- > 0) return Promise.reject(Object.assign(new Error('away'), { code: 'host_unavailable' }));
                 const answer = () => JSON.parse(JSON.stringify(host.reply));
                 return host.gate ? host.gate.then(answer) : Promise.resolve(answer());
             },
@@ -65,7 +68,8 @@ function load(rows, reply) {
         ...['_isTerminalMessageState', '_isUnsettledMessageState', '_isInFlightStep', '_messageStateAfterStep',
             '_canonicalConversationHash', '_canonicalConversationThread', '_conversationKey', '_activeConversationKey',
             '_conversationOwnerSnapshot', '_conversationOwnerIsCurrent', '_utf8ByteLength', 'cacheGet', 'cacheSet',
-            'cacheDel', '_cacheActiveConversation', '_mergeConversationMessages', 'reconcileActiveConversation']
+            'cacheDel', '_cacheActiveConversation', '_mergeConversationMessages', 'reconcileActiveConversation',
+            '_loadConversation', '_resolveConversationThread', '_readConversation', '_conversationRowIds', '_keepLateRows']
             .map(name => functionSource(lxmf, name)),
         functionSource(state, '_refreshAfterResume'),
         functionSource(events, '_rsLoadIdentityViews'),
@@ -137,6 +141,33 @@ const away = () => ({ id: 'n1', direction: 'inbound', state: 'delivered', timest
         t.context._refreshAfterResume();
         await settle();
         assert.deepEqual(t.context.lxmfConversation.map(row => row.id), ['e1', 'cd'.repeat(32)]);
+    }
+
+    // Opening a chat keeps what arrives before its rows do, in the cache too.
+    {
+        const t = load([earlier()], { messages: [earlier()] });
+        let open; t.host.gate = new Promise(resolve => { open = resolve; });
+        const done = t.context._loadConversation(PEER);
+        t.context.lxmfConversation.push(away());
+        t.context._cacheActiveConversation();
+        open(); await done;
+        assert.deepEqual(t.context.lxmfConversation.map(row => row.id), ['e1', 'n1']);
+        assert.deepEqual(t.context.cacheGet(PEER).map(row => row.id), ['e1', 'n1']);
+    }
+
+    // The host is out of reach as the window returns: both reads ask again, then stop.
+    for (const read of ['_loadConversation', 'reconcileActiveConversation']) {
+        const t = load([earlier()], { messages: [earlier(), away()] });
+        t.host.failures = 2;
+        await t.context[read](PEER);
+        assert.deepEqual(t.context.lxmfConversation.map(row => row.id), ['e1', 'n1'], read);
+        assert.deepEqual(t.host.waits, [1000, 2000]);
+
+        const gone = load([earlier()], { messages: [earlier(), away()] });
+        gone.host.failures = 9;
+        await gone.context[read](PEER);
+        assert.equal(gone.seen.invoked.length, 3);
+        assert.deepEqual(gone.context.lxmfConversation.map(row => row.id), ['e1'], 'the rows it had stay');
     }
 
     // Another conversation opened, or the history cleared, before the answer: it changes nothing.
