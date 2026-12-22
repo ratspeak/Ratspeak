@@ -194,6 +194,27 @@ test('a computer, a hidden page, and a passcode that is due do not ask', async (
     assert.deepEqual(due.sent('biometry_sign'), []);
 });
 
+test('a face or finger is the one way shown, and the passcode is a tap away', async () => {
+    const ready = Object.assign({}, LOCKED, { biometrics: true, biometrics_ready: true });
+    const h = load({ marks: ['ratspeak_locked_here'], replies: { api_app_lock: ready, biometry: FACE } });
+    const shown = () => ['biometry', 'type', 'field', 'go', 'instead', 'forgot'].filter(id => !h.part(id).hidden);
+    await h.api.show();
+    assert.match(h.part('biometry').innerHTML, /data-icon="face".*Use Face ID/);
+    assert.deepEqual(shown(), ['biometry', 'type']);
+    h.part('type').listeners.click();
+    assert.deepEqual(shown(), ['field', 'go', 'instead', 'forgot']);
+    assert.equal(h.seen.focused, h.part('input'));
+    assert.equal(h.part('instead').textContent, 'Use Face ID');
+    h.part('instead').listeners.click();
+    await flush();
+    assert.equal(h.seen.reloads, 1);
+
+    const without = load({ replies: { api_app_lock: LOCKED, biometry: FACE } });
+    await without.api.show();
+    assert.deepEqual(['biometry', 'type', 'instead'].filter(id => !without.part(id).hidden), []);
+    assert.deepEqual(['field', 'go', 'forgot'].filter(id => without.part(id).hidden), []);
+});
+
 test('a cancelled prompt says nothing, and a changed face needs the passcode', async () => {
     const ready = Object.assign({}, LOCKED, { biometrics: true, biometrics_ready: true });
     const cancelled = load({ replies: { api_app_lock: ready, biometry: FACE, biometry_sign: refusal('cancelled', 'Cancelled.') } });
@@ -210,6 +231,13 @@ test('a cancelled prompt says nothing, and a changed face needs the passcode', a
     await flush();
     assert.match(changed.part('error').textContent, /Enter your passcode/);
     assert.equal(changed.part('biometry').hidden, true);
+    assert.equal(changed.part('field').hidden, false);
+
+    const failed = load({ replies: { api_app_lock: ready, biometry: FACE, biometry_sign: refusal('biometry_unavailable', 'That didn’t work. Enter your passcode.') } });
+    await failed.api.show();
+    await flush();
+    assert.equal(failed.part('field').hidden, false, 'the passcode it asks for is there');
+    assert.equal(failed.part('instead').hidden, false);
 });
 
 test('an identity’s old PIN folds in, and the next page says so', async () => {

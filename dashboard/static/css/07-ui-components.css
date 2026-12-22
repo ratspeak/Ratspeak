@@ -114,7 +114,9 @@ a.ui-sidebar-me:focus-visible { outline: 2px solid var(--focus-ring); outline-of
 .ui-link::before { content: ''; position: absolute; inset: min(-2px, calc(50% - 12px)) -2px; }
 @media (max-width: 768px), (pointer: coarse) { .ui-link::before { inset: min(-4px, calc(50% - 22px)) -4px; } }
 .ui-link .ui-ico { width: 16px; height: 16px; }
-.ui-link:is(:hover, .is-hover) { text-decoration: underline; text-underline-offset: 3px; }
+.ui-link.is-hover { text-decoration: underline; text-underline-offset: 3px; }
+/* A tap leaves :hover behind on a phone. */
+@media (hover: hover) { .ui-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .ui-link:is(:focus-visible, .is-focus) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* Icon button: no fill and no border at rest. */

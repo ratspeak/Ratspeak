@@ -99,12 +99,14 @@
             '<span class="solo-mark" aria-hidden="true">' + (logo ? logo.innerHTML : '') + '</span>' +
             '<h1 class="solo-title" id="app-lock-title">' + copy.title + '</h1>' +
             (text ? '<p class="solo-lead">' + escapeHtml(text) + '</p>' : '') +
-            '<div class="solo-actions">' +
-                '<div class="ui-field app-lock-field"><input class="ui-input" id="app-lock-input" type="password" maxlength="128" autocomplete="off" ' +
+            '<div class="solo-actions" id="app-lock-actions">' +
+                '<button type="button" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" id="app-lock-biometry" hidden></button>' +
+                '<button type="button" class="ui-link" id="app-lock-type" hidden>Use passcode</button>' +
+                '<div class="ui-field app-lock-field" id="app-lock-field"><input class="ui-input" id="app-lock-input" type="password" maxlength="128" autocomplete="off" ' +
                     'placeholder="' + copy.label + '" aria-label="' + copy.label + '" aria-describedby="app-lock-error">' +
                     '<p class="ui-help app-lock-error" id="app-lock-error" role="alert" hidden></p></div>' +
                 '<button type="submit" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" id="app-lock-go" disabled>Unlock</button>' +
-                '<button type="button" class="ui-btn ui-btn--quiet ui-btn--lg ui-btn--block" id="app-lock-biometry" hidden></button>' +
+                '<button type="button" class="ui-link" id="app-lock-instead" hidden></button>' +
                 (copy.recover ? '<button type="button" class="ui-link" id="app-lock-forgot">Forgot passcode?</button>' : '') +
                 (mode === 'pin' && typeof _hwUnlockCancel === 'function'
                     ? '<button type="button" class="ui-link" id="app-lock-other">Use a different identity</button>' : '') +
@@ -120,18 +122,38 @@
         error.hidden = !text;
     }
 
+    function takesBiometry() {
+        return !!(screen && screen.mode === 'app' && biometry && biometry.key && info && info.biometrics_ready);
+    }
+
+    // A face or finger is the one way shown while it opens the lock; the passcode is a tap away.
     function sync() {
         if (!screen) return;
         var held = screen.busy || !!screen.waitUntil;
+        var ready = takesBiometry();
+        var typing = !ready || screen.typing;
+        // Just locked: the page that loads next knows how it opens.
+        part('actions').hidden = screen.mode === 'app' && !!info && !info.locked;
+        part('biometry').hidden = part('type').hidden = typing;
+        part('field').hidden = part('go').hidden = !typing;
+        if (part('forgot')) part('forgot').hidden = !typing;
+        part('instead').hidden = !(ready && typing);
+        part('biometry').disabled = part('type').disabled = part('instead').disabled = screen.busy;
+        if (ready && !part('biometry').innerHTML) {
+            part('biometry').innerHTML = biometryIcon() + 'Use ' + escapeHtml(biometryName());
+            part('instead').textContent = 'Use ' + biometryName();
+        }
         part('input').disabled = !!screen.waitUntil;
         // Read-only, so a phone keeps its keyboard up for another try.
         part('input').readOnly = screen.busy;
         part('go').disabled = held || Array.from(part('input').value).length < MIN_LENGTH;
         part('go').textContent = screen.busy ? 'Unlocking…' : 'Unlock';
-        var button = part('biometry');
-        button.hidden = !(screen.mode === 'app' && biometry && biometry.key && info && info.biometrics_ready);
-        button.disabled = screen.busy;
-        if (!button.hidden && !button.innerHTML) button.innerHTML = biometryIcon() + 'Use ' + escapeHtml(biometryName());
+    }
+
+    function typePasscode() {
+        screen.typing = true;
+        sync();
+        part('input').focus();
     }
 
     function waitWords(ms) {
@@ -223,8 +245,9 @@
         }).then(function() { opened(here); }, function(error) {
             if (here !== screen) return;
             here.busy = false;
-            // A cancelled prompt says nothing; the passcode field is right there.
+            // A cancelled prompt says nothing; anything else leaves the passcode.
             if (error && error.code === 'biometry_changed') biometry.key = null;
+            if (!error || error.code !== 'cancelled') here.typing = true;
             if (error && error.code !== 'cancelled') say(message(error, 'Couldn’t use ' + biometryName() + '. Enter your passcode.'));
             sync();
         });
@@ -232,7 +255,7 @@
 
     // Asks by itself each time a phone comes to the lock. A computer waits for the button: it locks with nobody there.
     function askOnce() {
-        if (window.__RATSPEAK_DESKTOP__ || document.hidden || !screen || screen.asked || part('biometry').hidden) return;
+        if (window.__RATSPEAK_DESKTOP__ || document.hidden || !screen || screen.asked || !takesBiometry()) return;
         screen.asked = true;
         useBiometry();
     }
@@ -314,7 +337,7 @@
         root.setAttribute('aria-labelledby', 'app-lock-title');
         root.innerHTML = markup(mode);
         document.body.appendChild(root);
-        screen = { mode: mode, root: root, busy: false, asked: false, folds: false, waitUntil: 0, timer: null, done: done || function() {} };
+        screen = { mode: mode, root: root, busy: false, asked: false, typing: false, folds: false, waitUntil: 0, timer: null, done: done || function() {} };
         // Nothing behind the lock takes focus or is read out; a call's own screen stays above it.
         Array.prototype.forEach.call(document.body.children, function(element) {
             if (element === root || element.inert || element.tagName === 'SCRIPT' || element.id === 'toast-container' ||
@@ -325,10 +348,14 @@
         root.querySelector('form').addEventListener('submit', submit);
         part('input').addEventListener('input', function() { say(''); sync(); });
         part('biometry').addEventListener('click', useBiometry);
+        part('instead').addEventListener('click', useBiometry);
+        part('type').addEventListener('click', typePasscode);
         if (part('forgot')) part('forgot').addEventListener('click', forgot);
         if (part('other')) part('other').addEventListener('click', function() { _hwUnlockCancel(say); });
         sync();
-        setTimeout(function() { if (part('input') && !isMobile()) part('input').focus(); }, 120);
+        setTimeout(function() {
+            if (screen && !isMobile()) part(part('field').hidden ? 'biometry' : 'input').focus();
+        }, 120);
     }
 
     function close() {
