@@ -23,10 +23,12 @@ function functionSource(name) {
 const views = {
     split: { has: { '.ui-split > .ui-pane': true } },
     detail: { has: { '.ui-split > .ui-pane': true, '.ui-split > .ui-detail.is-open': true } },
+    channels: { has: { '.channels-layout > .ui-pane': true } },
+    room: { has: { '.channels-layout > .ui-pane': true, '.channels-layout.view-channel-detail': true } },
     plain: { has: {} }
 };
 let active = views.split;
-const view = name => ({ querySelector: sel => (views[name].has[sel] ? {} : null) });
+const view = name => ({ querySelector: sel => (sel.split(', ').some(part => views[name].has[part]) ? {} : null) });
 const main = { querySelector: sel => (sel === '.view.active' ? (active ? view(Object.keys(views).find(k => views[k] === active)) : null) : null) };
 const layout = { dataset: {} };
 let observed = null;
@@ -52,6 +54,10 @@ change(views.detail);
 assert.equal(layout.dataset.topSurface, 'panel', 'an open detail takes the inset');
 change(views.split);
 assert.equal(layout.dataset.topSurface, 'workspace', 'closing it gives the inset back to the pane');
+change(views.channels);
+assert.equal(layout.dataset.topSurface, 'workspace', 'Channels sits on the same pane as Messages');
+change(views.room);
+assert.equal(layout.dataset.topSurface, 'panel', 'and a room on the same panel as a chat');
 change(null);
 assert.equal(layout.dataset.topSurface, 'page', 'no active view falls back to the page');
 

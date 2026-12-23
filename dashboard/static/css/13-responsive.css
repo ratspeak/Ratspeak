@@ -1274,7 +1274,6 @@ html[data-text-scale-tier="xlarge"] .bento-grid-dashboard {
     #view-channels {
         position: relative;
         height: 100%;
-        background: var(--surface-page);
     }
 
     .channels-layout {
@@ -1284,8 +1283,6 @@ html[data-text-scale-tier="xlarge"] .bento-grid-dashboard {
 
     .channels-sidebar.ui-pane {
         height: 100%;
-        background: var(--surface-page);
-        --row-surface: var(--surface-page);
     }
 
     .channel-room-pane {
@@ -1293,8 +1290,6 @@ html[data-text-scale-tier="xlarge"] .bento-grid-dashboard {
         position: absolute;
         z-index: 5;
         inset: 0;
-        background: var(--surface-page);
-        --row-surface: var(--surface-page);
     }
 
     .channels-layout.view-channel-detail .channels-sidebar {
@@ -1309,10 +1304,6 @@ html[data-text-scale-tier="xlarge"] .bento-grid-dashboard {
     .ch-room-head > .ui-detail-head {
         min-height: calc(56px + var(--sat));
         padding-top: calc(6px + var(--sat));
-    }
-
-    .channel-room-pane {
-        --cmp-bg: var(--surface-page);
     }
 
     .channel-transcript {

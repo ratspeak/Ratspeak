@@ -1747,8 +1747,8 @@ function initTopInsetSurface() {
         pending = false;
         var view = main.querySelector('.view.active');
         var surface = 'page';
-        if (view && view.querySelector('.ui-split > .ui-detail.is-open')) surface = 'panel';
-        else if (view && view.querySelector('.ui-split > .ui-pane')) surface = 'workspace';
+        if (view && view.querySelector('.ui-split > .ui-detail.is-open, .channels-layout.view-channel-detail')) surface = 'panel';
+        else if (view && view.querySelector('.ui-split > .ui-pane, .channels-layout > .ui-pane')) surface = 'workspace';
         if (layout.dataset.topSurface !== surface) layout.dataset.topSurface = surface;
     }
     new MutationObserver(function() {
