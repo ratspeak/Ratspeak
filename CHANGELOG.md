@@ -19,6 +19,8 @@ changes that materially affect how an artifact is reproduced.
 
 - Sharing to Ratspeak on Android asks who it's for right away, and one tap opens their chat with it ready to send.
 - Conversations open with the keyboard down on phones, so the latest message is in view.
+- Large photos, up to 48 megapixels, and panoramas send as photos.
+- An empty Messages list shows right away.
 - Channels has the same background as Messages on phones.
 - On phones, short notices appear at the top and never cover a sheet.
 - Agreeing to the policies takes one checkbox, and what you agreed to in Ratspeak Core isn’t asked again.

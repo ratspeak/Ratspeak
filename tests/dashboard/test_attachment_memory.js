@@ -68,6 +68,7 @@ assert(!lxmf.includes("data_url: 'data:' + lxmfPendingFile.mime"),
 
 var choicePayload = null;
 var choiceContext = {
+    lxmfLimits: { max_attachment_bytes: 128000000 },
     prettySize: function(bytes) { return bytes + ' B'; },
     rsChoice: function(payload) { choicePayload = payload; return Promise.resolve('medium'); },
 };

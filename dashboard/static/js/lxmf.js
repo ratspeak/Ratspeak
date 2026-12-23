@@ -3814,10 +3814,6 @@ function _loadConversationsReal(retryCount) {
     RS.invoke('api_lxmf_conversations').then(function(convos) {
         // A mutation broadcast or identity replacement supersedes older reads.
         if (!current()) return;
-        if (!_conversationsFirstLoadDone && (!convos || convos.length === 0) && retryCount < 2) {
-            scheduleRetry(1500);
-            return;
-        }
         _acceptConversations(convos);
     }).catch(function(err) {
         if (!current()) return;
@@ -5597,9 +5593,14 @@ function _chooseImageSize(file, inspection) {
     var dimensions = inspection.width && inspection.height
         ? inspection.width + ' × ' + inspection.height
         : 'Photo';
-    var choices = (inspection.options || []).map(function(option) {
+    var limit = lxmfLimits.max_attachment_bytes || Infinity;
+    function estimated(option) { return Number(option.estimated_bytes) || Number(inspection.source_bytes) || file.size; }
+    // Actual size is the one choice that is not made to fit.
+    var choices = (inspection.options || []).filter(function(option) {
+        return option.profile !== 'actual' || estimated(option) <= limit;
+    }).map(function(option) {
         var profile = option.profile;
-        var estimate = Number(option.estimated_bytes) || Number(inspection.source_bytes) || file.size;
+        var estimate = Math.min(estimated(option), limit);
         return {
             label: option.label || _imageProfileLabel(profile),
             hint: _imageProfileHint(profile),
@@ -5627,7 +5628,7 @@ function _chooseImageFileFallback(file, disposition) {
     var reason = disposition === 'animated'
         ? 'Animated images keep their motion when sent as files.'
         : (disposition === 'too_large'
-            ? 'This image is too large to resize safely.'
+            ? 'This image is too large to resize.'
             : 'This image format cannot be resized here.');
     return rsChoice({
         title: 'Send image as a file?',
@@ -5819,6 +5820,11 @@ function _stageImagePreparedHere(file, pendingFile, selectionToken) {
         if (localToken) RS.invoke('discard_image_locally', { token: localToken }).catch(function() {});
         localToken = null;
     }
+    function tooLargeAsFile() {
+        var error = new Error('File is too large for this network (' + prettySize(file.size) + ' > ' + prettySize(maxSize) + '). Choose a smaller file.');
+        error.code = 'attachment_too_large';
+        return error;
+    }
     pendingFile.status_text = 'Checking photo…';
     renderPendingFile();
     return Promise.resolve(file.arrayBuffer()).then(function(buffer) {
@@ -5829,6 +5835,7 @@ function _stageImagePreparedHere(file, pendingFile, selectionToken) {
         var inspection = reply.inspection;
         if (!_isCurrentPendingAttachment(pendingFile, selectionToken)) throw _attachmentCancelledError();
         if (inspection.disposition === 'still' && !inspection.should_prompt) return { profile: 'actual', automatic: true };
+        if (inspection.disposition !== 'still' && file.size > maxSize) throw tooLargeAsFile();
         return RS.composer.dismissForReplacement(document.activeElement).then(function() {
             if (!_isCurrentPendingAttachment(pendingFile, selectionToken)) throw _attachmentCancelledError();
             if (inspection.disposition !== 'still') {
@@ -5851,11 +5858,6 @@ function _stageImagePreparedHere(file, pendingFile, selectionToken) {
         pendingFile.restage = _restagePreparedHere(file, pendingFile, choice);
         if (choice.as_file) {
             discard();
-            if (file.size > maxSize) {
-                var tooLarge = new Error('File is too large for this network (' + prettySize(file.size) + ' > ' + prettySize(maxSize) + '). Choose a smaller file.');
-                tooLarge.code = 'attachment_too_large';
-                throw tooLarge;
-            }
             pendingFile.status_text = 'Staging file…';
             renderPendingFile();
             return _stageAttachmentBlob(file, pendingFile.name, pendingFile.mime, false,

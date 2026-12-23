@@ -125,14 +125,27 @@ function context(extra) {
     assert.deepEqual(c1.at(-1), ['toast', 'This photo is still over 1 MB at that size. Choose a smaller size.']);
     assert.equal(ctx.lxmfPendingFile, null);
 
+    // The size choices fit the cap: no actual size over it, and no estimate above it.
+    let asked;
+    ({ ctx } = context({ rsChoice: async opts => { asked = opts; return 'medium'; }, _imageProfileHint: String }));
+    vm.runInContext(extract('_chooseImageSize'), ctx);
+    const sizes = [['small', 90000], ['large', 1900000], ['actual', 9600000]].map(([profile, estimated_bytes]) => ({ profile, estimated_bytes }));
+    await ctx._chooseImageSize(photo, { source_bytes: 9600000, options: sizes });
+    assert.deepEqual(Array.from(asked.choices, choice => [choice.value, choice.meta].join(' ')), ['small ~90000', 'large ~1000000']);
+    ctx.lxmfLimits.max_attachment_bytes = 128000000;
+    await ctx._chooseImageSize(photo, { source_bytes: 9600000, options: sizes });
+    assert.equal(asked.choices.length, 3);
+
     // An animated photo is sent as a file only within the cap, unchanged.
     ({ ctx, calls: c1 } = context({ __RATSPEAK_IOS__: true }));
     ctx.replies.inspect_image_locally = () => ({ token: 'local-3', inspection: { disposition: 'animated', should_prompt: false, options: [] } });
     pending = { name: 'loop.gif', mime: 'image/gif', destination: 'peer' };
     ctx.lxmfPendingFile = pending;
+    ctx._chooseImageFileFallback = () => assert.fail('a file that cannot go is not offered');
     assert.equal(await ctx._stageImagePreparedHere(photo, pending, 0), null, 'over 1 MB as a file');
     assert(c1.some(c => c[0] === 'discard_image_locally'));
     assert(!c1.some(c => c[0] === 'blob'));
+    assert.match(c1.at(-1)[1], /too large for this network/);
     const small = new Blob([new Uint8Array(5000)], { type: 'image/gif' });
     ({ ctx, calls: c1 } = context({ __RATSPEAK_IOS__: true }));
     ctx.replies.inspect_image_locally = () => ({ token: 'local-4', inspection: { disposition: 'animated', should_prompt: false, options: [] } });
