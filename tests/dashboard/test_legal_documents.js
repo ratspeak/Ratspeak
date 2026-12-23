@@ -212,7 +212,7 @@ assert(legal.documents.support.content.includes('by clearing app data. Preserve 
 // The Terms (2026-11-22): both apps, agreed in the app rather than through the channel notice, what changed.
 const terms = legal.documents.terms;
 assert.strictEqual(terms.version, '2026-11-22', 'its effective date');
-assert.strictEqual(terms.changes.lead, 'They now cover Ratspeak Core, and each app asks you to agree when you first use it.');
+assert.strictEqual(terms.changes.lead, 'They now cover Ratspeak Core as well as Ratspeak.');
 assert(terms.changes.summary.includes('instead of through the public-channel notice. The rules themselves have not changed.'));
 assert(terms.intro.startsWith('These terms cover the Ratspeak and Ratspeak Core apps'));
 ['By installing or using Ratspeak or Ratspeak Core, agreeing when either app asks you to, or using an official Ratspeak service, you agree to these Terms',

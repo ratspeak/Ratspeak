@@ -18,6 +18,22 @@ var TOAST_GLYPHS = {
 };
 
 var _activeToasts = new Set();
+var TOAST_LOOK_MS = 100;
+
+// Toasts never cover a phone's sheet: they sit above it, or wait until it closes. Offsets, since a sheet slides in.
+function toastsWait() {
+    var container = document.getElementById('toast-container');
+    var end = container.offsetTop + container.offsetHeight;
+    return Array.prototype.some.call(document.querySelectorAll('.rs-sheet-shell.open > *, .bottom-sheet.open'), function(sheet) {
+        return sheet.offsetHeight > 0 && sheet.offsetTop < end;
+    });
+}
+
+function watchToasts() {
+    var compact = typeof isCompactLayout === 'function' && isCompactLayout();
+    document.getElementById('toast-container').classList.toggle('is-waiting', compact && _activeToasts.size > 0 && toastsWait());
+    if (compact && _activeToasts.size) setTimeout(watchToasts, TOAST_LOOK_MS);
+}
 
 function toastDeveloperDetailsEnabled() {
     return window.__RATSPEAK_DIAGNOSTICS__ === true ||
@@ -144,25 +160,30 @@ function showToast(message, colorClass, duration, onClick, actionLabel) {
     });
     toast.appendChild(closeBtn);
 
-    // A swipe toward the edge a toast came from puts it away: down on a phone, up on desktop.
-    var fromTop = !(typeof isCompactLayout === 'function' && isCompactLayout());
+    // A swipe toward the edge it came from puts it away.
     RS.gestures.attachSwipe(toast, {
-        direction: fromTop ? 'up' : 'down',
+        direction: 'up',
         distanceThreshold: RS.gestures.SWIPE_DISTANCE_TOAST_DISMISS_PX,
         hapticAt: { commit: 'selection' },
         onProgress: function(_dx, dy) {
-            if (fromTop ? dy < 0 : dy > 0) toast.style.transform = 'translateY(' + dy + 'px)';
+            if (dy < 0) toast.style.transform = 'translateY(' + dy + 'px)';
         },
         onCommit: dismissToast,
         onCancel: function() { toast.style.transform = ''; }
     });
 
     container.appendChild(toast);
+    if (_activeToasts.size === 1 && typeof isCompactLayout === 'function' && isCompactLayout()) watchToasts();
     requestAnimationFrame(function() {
         requestAnimationFrame(function() { toast.classList.remove('is-entering'); });
     });
 
-    setTimeout(dismissToast, duration);
+    // One that waited is read once the sheet is gone.
+    function expire() {
+        if (container.classList.contains && container.classList.contains('is-waiting')) setTimeout(expire, duration);
+        else dismissToast();
+    }
+    setTimeout(expire, duration);
 }
 
 function showCopyConfirmationToast(noun) {

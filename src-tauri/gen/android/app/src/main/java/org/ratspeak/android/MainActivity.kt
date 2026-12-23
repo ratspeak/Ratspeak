@@ -240,8 +240,15 @@ class MainActivity : TauriActivity() {
         super.onStop()
     }
 
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        super.startActivityForResult(intent, requestCode, options)
+        RatspeakUiBridge.windowPicking(true)
+    }
+
     override fun onResume() {
         super.onResume()
+        RatspeakUiBridge.windowPicking(false)
         deliverPendingNotificationRoute()
     }
 

@@ -410,6 +410,19 @@ test('setting a passcode checks it here first, then offers the fingerprint', asy
     assert.deepEqual(h.sent('set_app_passcode'), [{ passcode: '123456', current: null }]);
     assert.equal(sheet.open, false);
     assert.equal(h.seen.dialogs[1].opts.title, 'Unlock with your fingerprint?');
+    assert.match(h.seen.dialogs[1].opts.body, /It opens Ratspeak\.</);
+    assert.deepEqual(h.seen.toasts, ['Passcode set for Ratspeak']);
+});
+
+test('a computer is never offered to lock right away, and a phone is', async () => {
+    for (const desktop of [true, false]) {
+        const h = load({ desktop, replies: { api_app_lock: OPEN } });
+        await h.api.arrived();
+        h.settings.listeners.click({ target: { closest: () => ({ getAttribute: () => 'minutes' }) } });
+        const labels = h.seen.menus[0].items.map(item => item.label);
+        assert.equal(labels.includes('Right away'), !desktop);
+        assert(labels.includes('5 minutes away'));
+    }
 });
 
 test('the lock asks with the number pad for digits, in both apps and before a host runs', async () => {

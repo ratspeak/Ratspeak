@@ -165,7 +165,7 @@ assert(toastJs.includes("toast.setAttribute('aria-atomic', 'true')"),
     'each toast must be announced as one complete status update');
 assert(toastJs.includes("var toastKey = message + '|' + tone"),
     'the visual refresh must preserve duplicate suppression');
-assert(toastJs.includes('setTimeout(dismissToast, duration)'),
+assert(toastJs.includes('setTimeout(expire, duration)'),
     'the visual refresh must preserve toast timing');
 assert(toastJs.includes("actionBtn.className = 'toast-action-target'") &&
     toastJs.includes("actionBtn.setAttribute('aria-label', 'Open: ' + message)"),
@@ -175,17 +175,16 @@ assert(toastJs.includes("link.className = 'ui-link'"),
 assert(toastJs.includes("closeBtn.className = 'ui-icon-btn ui-icon-btn--sm'") &&
     toastJs.includes("closeBtn.setAttribute('aria-label', 'Dismiss')"),
     'dismissal is the kit icon button with its own label');
-assert(toastJs.includes("direction: fromTop ? 'up' : 'down'"),
+assert(toastJs.includes("direction: 'up'"),
     'a swipe toward the edge a toast came from puts it away');
 assert(!toastJs.includes("toast.style.cursor = 'pointer'"),
     'actionable semantics must not stop at a mouse-only cursor hint');
 assert(/\.ui-toasts \{[^}]*top: calc\(var\(--sat, 0px\) \+ 88px\); right: 24px;[^}]*z-index: var\(--z-toast\);/.test(kit),
     'desktop toasts sit top right, below the pane headers so their actions stay clear');
-assert(/@media \(max-width: 768px\) \{ \.ui-toasts \{[^}]*bottom: calc\(76px \+ var\(--sab, 0px\)\);/.test(kit),
-    'phone toasts sit above the tab bar and the home indicator');
-assert(/\.ui-toast\.is-entering \{ opacity: 0; transform: translateY\(-12px\); \}/.test(kit) &&
-    /@media \(max-width: 768px\) \{ \.ui-toast\.is-entering \{ transform: translateY\(12px\); \}/.test(kit),
-    'toasts slide down into place on desktop and rise into place on a phone');
+assert(/@media \(max-width: 768px\) \{ \.ui-toasts \{[^}]*top: calc\(var\(--sat, 0px\) \+ 8px\);/.test(kit),
+    'phone toasts sit at the top, clear of sheets and the tab bar');
+assert(/\.ui-toast\.is-entering \{ opacity: 0; transform: translateY\(-12px\); \}/.test(kit) && !/\.is-entering \{ transform/.test(kit),
+    'toasts slide down into place on every screen');
 assert(/--z-toast: 100001;/.test(tokens) && /--z-overlay: 99999;/.test(tokens),
     'toasts stay above dialogs, so a copy inside one still confirms');
 assert(/\.toast-action-target \{[^}]*position: absolute;[^}]*inset: 0;/.test(components),
@@ -446,3 +445,60 @@ assert(tauriEvents.includes("RS.listen('storage_error'") &&
     'a failed write must offer its details on the clipboard');
 
 console.log('toast design contract tests passed');
+
+// On a phone a toast never covers a sheet: one with no room above waits, and is read once the sheet is gone.
+(function() {
+    var timers = [], swipe = null, sheets = [];
+    function element() {
+        var set = new Set();
+        return {
+            children: [], style: {}, offsetTop: 0, offsetHeight: 0,
+            classList: {
+                add: function(n) { set.add(n); }, remove: function(n) { set.delete(n); }, contains: function(n) { return set.has(n); },
+                toggle: function(n, on) { if (on) set.add(n); else set.delete(n); }
+            },
+            setAttribute: function() {}, addEventListener: function() {}, insertAdjacentHTML: function() {},
+            appendChild: function(child) { this.children.push(child); child.parent = this; },
+            remove: function() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
+        };
+    }
+    var holder = element();
+    holder.offsetTop = 67;
+    holder.offsetHeight = 48;
+    var phone = {
+        window: { RS: {} }, isCompactLayout: function() { return true; },
+        document: { getElementById: function() { return holder; }, createElement: element, querySelectorAll: function() { return sheets; } },
+        RS: { kit: { icon: function() { return ''; } }, gestures: { SWIPE_DISTANCE_TOAST_DISMISS_PX: 40, attachSwipe: function(_el, o) { swipe = o; } } },
+        requestAnimationFrame: function(run) { run(); },
+        setTimeout: function(run, ms) { timers.push({ run: run, at: now + ms }); }
+    };
+    var now = 0;
+    function pass(ms) {
+        var end = now + ms;
+        for (;;) {
+            timers.sort(function(a, b) { return a.at - b.at; });
+            if (!timers.length || timers[0].at > end) break;
+            var next = timers.shift();
+            now = next.at;
+            next.run();
+        }
+        now = end;
+    }
+    vm.runInNewContext(toastJs, phone);
+    var waits = function() { return holder.classList.contains('is-waiting'); };
+
+    sheets = [{ offsetTop: 400, offsetHeight: 452 }];
+    phone.showToast('Passcode set', 'toast-success', 3000);
+    assert.strictEqual(waits(), false, 'a short sheet leaves it room above');
+    assert.strictEqual(swipe.direction, 'up');
+    sheets = [{ offsetTop: 90, offsetHeight: 762 }];
+    pass(200);
+    assert.strictEqual(waits(), true, 'a tall sheet that opens over it hides it');
+    pass(3500);
+    assert.strictEqual(holder.children.length, 1, 'and it is kept');
+    sheets = [];
+    pass(200);
+    assert.strictEqual(waits(), false);
+    pass(3500);
+    assert.strictEqual(holder.children.length, 0, 'then it goes as any other');
+})();

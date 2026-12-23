@@ -31,6 +31,11 @@
         return typeof profileAlone !== 'function' || profileAlone();
     }
 
+    // What the one lock covers here.
+    function covers() {
+        return typeof profileAlone === 'function' && profileAlone() ? 'Ratspeak' : 'Ratspeak and Ratspeak Core';
+    }
+
     function mark(key) { try { sessionStorage.setItem(key, '1'); } catch (_) {} }
 
     function take(key) {
@@ -100,7 +105,7 @@
     // ---- The screen ----
 
     var COPY = {
-        app: { title: 'Ratspeak is locked', label: 'Passcode', command: 'unlock_identity', arg: 'secret', recover: 'recover_app_lock' },
+        app: { title: '', label: 'Passcode', command: 'unlock_identity', arg: 'secret', recover: 'recover_app_lock' },
         restart: { title: 'Enter your passcode', label: 'Passcode', command: 'host_unlock', arg: 'passcode', recover: 'host_recover' },
         // An identity's own PIN from before there was one passcode; it opens this once and folds in.
         pin: { title: 'Enter your PIN', label: 'PIN', command: 'unlock_identity', arg: 'secret', recover: '' }
@@ -115,10 +120,11 @@
     function markup(mode) {
         var copy = COPY[mode];
         var logo = document.querySelector('.solo-mark');
+        var title = copy.title || (typeof profileAlone === 'function' ? 'Ratspeak' : 'Ratspeak Core') + ' is locked';
         var text = lead(mode);
         return '<div class="solo ui-scroll"><form class="ui-card solo-card" novalidate>' +
             '<span class="solo-mark" aria-hidden="true">' + (logo ? logo.innerHTML : '') + '</span>' +
-            '<h1 class="solo-title" id="app-lock-title">' + copy.title + '</h1>' +
+            '<h1 class="solo-title" id="app-lock-title">' + title + '</h1>' +
             (text ? '<p class="solo-lead">' + escapeHtml(text) + '</p>' : '') +
             '<div class="solo-actions" id="app-lock-actions">' +
                 '<button type="button" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" id="app-lock-biometry" hidden></button>' +
@@ -491,7 +497,7 @@
                 return RS.invoke('set_app_passcode', { passcode: chosen, current: changing ? value('app-lock-current') : null });
             },
             done: function() {
-                showToast(changing ? 'Passcode changed' : 'Passcode set', 'toast-success', 3000);
+                showToast(changing ? 'Passcode changed' : 'Passcode set for ' + covers(), 'toast-success', 3000);
                 if (typeof loadIdentities === 'function') loadIdentities();
                 if (!changing) offerBiometry();
             }
@@ -567,14 +573,19 @@
         var use = handle.q('[data-lock="use"]');
         if (use) use.addEventListener('click', function() {
             handle.close(null);
-            setBiometrics(true);
+            setBiometrics(true).then(function() {
+                if (info && info.biometrics) showToast(biometryLabel() + ' now opens ' + covers(), 'toast-success', 4000);
+            });
         });
     }
 
     function offerBiometry() {
         lookAtBiometry().then(function() {
             if (!biometry || (info && info.biometrics)) return;
-            offer('Unlock with ' + (biometryName() === 'fingerprint' ? 'your fingerprint' : biometryName()) + '?', ['You’ll still need your passcode after this ' + RS.lockedData.device() + ' restarts.']);
+            offer('Unlock with ' + (biometryName() === 'fingerprint' ? 'your fingerprint' : biometryName()) + '?', [
+                'It opens ' + covers() + '.' + (biometry.kind === 'face_id' && covers() !== 'Ratspeak' ? ' Each app asks to use Face ID the first time.' : ''),
+                'You’ll still need your passcode after this ' + RS.lockedData.device() + ' restarts.'
+            ]);
         });
     }
 
@@ -629,8 +640,8 @@
     function settingsHtml() {
         var small = function(action, label) { return '<button type="button" class="ui-btn ui-btn--sm" data-app-lock="' + action + '">' + label + '</button>'; };
         if (!manages()) return row('core', 'Passcode', info.passcode ? 'On' : 'Off') + (info.passcode ? row('now', 'Lock now') : '');
-        if (!info.passcode) return prop('Passcode', 'Asked for when you come back to Ratspeak or Ratspeak Core.', small('choose', 'Set passcode'));
-        return prop('Passcode', 'On for Ratspeak and Ratspeak Core.', small('choose', 'Change')) +
+        if (!info.passcode) return prop('Passcode', 'Locks ' + covers() + '. You stay connected.', small('choose', 'Set passcode'));
+        return prop('Passcode', 'Locks ' + covers() + '.', small('choose', 'Change')) +
             (biometry ? prop(biometryLabel(), '', '<label class="ui-switch"><input type="checkbox" role="switch" data-app-lock="biometrics" aria-label="' +
                 biometryLabel() + '"' + (info.biometrics ? ' checked' : '') + '><span class="track"></span></label>') : '') +
             prop('Lock after', '', '<button type="button" class="ui-select ui-select--inline" data-app-lock="minutes" aria-haspopup="menu" aria-label="Lock after: ' +
@@ -647,7 +658,8 @@
     function chooseMinutes(trigger) {
         RS.kit.menu(trigger, {
             title: 'Lock after',
-            items: MINUTES.map(function(minutes) {
+            // A computer's window stays open while other apps are used, so there the wait is never none.
+            items: MINUTES.filter(function(minutes) { return minutes !== 0 || !window.__RATSPEAK_DESKTOP__; }).map(function(minutes) {
                 return {
                     label: minutesLabel(minutes),
                     checked: info.minutes === minutes,

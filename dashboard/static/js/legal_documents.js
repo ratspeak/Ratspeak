@@ -62,8 +62,8 @@
             summary: 'What you agree to.',
             version: '2026-11-22',
             changes: {
-                lead: 'They now cover Ratspeak Core, and each app asks you to agree when you first use it.',
-                summary: 'This version covers Ratspeak Core as well as Ratspeak, and you now agree to these Terms in each app when it first asks, instead of through the public-channel notice. The rules themselves have not changed.'
+                lead: 'They now cover Ratspeak Core as well as Ratspeak.',
+                summary: 'This version covers Ratspeak Core as well as Ratspeak, and you now agree to these Terms in the app, instead of through the public-channel notice. The rules themselves have not changed.'
             },
             intro: 'These terms cover the Ratspeak and Ratspeak Core apps and services expressly operated by Ratspeak LLC. The wider Reticulum network is decentralized and includes infrastructure we do not control.',
             url: URLS.terms,

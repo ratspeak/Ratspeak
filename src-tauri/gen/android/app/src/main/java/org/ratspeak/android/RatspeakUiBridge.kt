@@ -46,8 +46,17 @@ object RatspeakUiBridge {
         runCatching { nativeWindowVisible(false) }
     }
 
+    /** A file picker or camera this window opens is not leaving the app, for the lock's sake. */
+    @JvmStatic
+    fun windowPicking(picking: Boolean) {
+        runCatching { nativePicking(picking) }
+    }
+
     @JvmStatic
     private external fun nativeWindowVisible(visible: Boolean)
+
+    @JvmStatic
+    private external fun nativePicking(picking: Boolean)
 
     /**
      * The process ends with its window, on the main thread after the
