@@ -1831,16 +1831,6 @@ function _firstRunSay(text) {
 }
 
 function _firstRunPlace(hint, anchor) {
-    // A desktop note with nothing to point at centres on the content, not the window.
-    if (!anchor && !(typeof isMobile === 'function' && isMobile())) {
-        var main = document.querySelector('.main-content');
-        if (main) {
-            var area = main.getBoundingClientRect();
-            hint.style.left = Math.round(area.left + area.width / 2) + 'px';
-            hint.style.bottom = 'calc(var(--space-12) + var(--sab))';
-        }
-        return;
-    }
     if (!anchor || !(anchor.below || anchor.above)) return;
     hint.classList.add(anchor.below ? 'first-run-hint--below' : 'first-run-hint--above');
     var rect = anchor.el.getBoundingClientRect();
@@ -2045,6 +2035,8 @@ function _firstRunCompanionLine() {
         : 'Turn them on and off from your name, bottom left.';
 }
 function _firstRunCompanionAnchor() {
+    // Never over an open chat.
+    if (document.querySelector('.view.active .ui-split > .ui-detail.is-open')) return null;
     var trigger = _firstRunCompanionCompact() ? document.getElementById('bb-menu') : RS.netShell ? RS.netShell.trigger() : null;
     if (!trigger || !_firstRunVisible(trigger)) return null;
     return { el: trigger, above: true };
@@ -2055,8 +2047,8 @@ function showFirstRunCompanionNote() {
     if (_firstRunCompanionDone() || _firstRunHintEl) return false;
     if (typeof _isHostGated === 'function' && _isHostGated()) return false;
     var anchor = _firstRunCompanionAnchor();
-    // On a phone it points at the Menu tab, so it waits for a view that shows it.
-    if (!anchor && _firstRunCompanionCompact()) {
+    // It waits for a screen that shows what it points at.
+    if (!anchor) {
         setTimeout(showFirstRunCompanionNote, 1000);
         return true;
     }
@@ -2084,6 +2076,13 @@ function showFirstRunCompanionNote() {
         then: function() { scheduleFirstRunTooltip(600); }
     });
     return true;
+}
+
+// A chat opened under the note: it goes, and comes back on the main screen.
+function _firstRunCompanionFollow() {
+    if (!_firstRunHintEl || !_firstRunHintEl.classList.contains('first-run-hint--note') || _firstRunCompanionAnchor()) return;
+    if (_firstRunDismiss) _firstRunDismiss();
+    setTimeout(showFirstRunCompanionNote, 1000);
 }
 
 function _firstRunShowCompanionLater() {
@@ -2141,6 +2140,7 @@ function initTopInsetSurface() {
         if (view && view.querySelector('.ui-split > .ui-detail.is-open')) surface = 'panel';
         else if (view && view.querySelector('.ui-split > .ui-pane')) surface = 'workspace';
         if (layout.dataset.topSurface !== surface) layout.dataset.topSurface = surface;
+        _firstRunCompanionFollow();
     }
     new MutationObserver(function() {
         if (pending) return;

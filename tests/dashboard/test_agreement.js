@@ -55,7 +55,7 @@ function harness(opts = {}) {
     let accepted = opts.accepted === undefined ? null : opts.accepted;
     let releaseAgreement = null;
     const replies = Object.assign({
-        agreement_state: () => (opts.slowAgreement ? new Promise(resolve => { releaseAgreement = () => resolve({ accepted }); }) : { accepted }),
+        agreement_state: () => (opts.slowAgreement ? new Promise(resolve => { releaseAgreement = () => resolve({ accepted }); }) : { accepted, elsewhere: opts.core ? opts.core() : null }),
         accept_agreement: args => { accepted = { documents: args.documents, at: 1 }; return { accepted }; },
         host_state: () => opts.host || NEW_PROFILE,
         request_app_route: () => ({ delivered: true })
@@ -329,6 +329,56 @@ test('accepted and current: the first ready lets the app in at once', async () =
     await h.advance(60);
     assert.equal(h.gated(), false);
     assert.equal(h.step(), null);
+});
+
+test('what was agreed to in Ratspeak Core is not asked again, and is kept as this app’s own', async () => {
+    const core = { documents: Object.assign({ data: '2026-11-22' }, CURRENT), at: 1 };
+    const h = await harness({ host: READY, core: () => core });
+    await h.advance(60);
+    assert.equal(h.gated(), false);
+    assert.equal(h.sheets.length, 0);
+    same(h.accepted().documents, CURRENT, 'only the documents this app shows');
+
+    // One Ratspeak Core has only an older version of is asked for, alone.
+    const older = await harness({ host: READY, storage: RAN, core: () => ({ documents: Object.assign({}, CURRENT, { privacy: '2026-08-15' }), at: 1 }) });
+    await older.advance(60);
+    assert.equal(older.title(), 'Updated policies');
+    assert.equal(older.accepted(), null);
+    await older.view('privacy');
+    await older.press('[data-agreement-agree]');
+    assert.equal(older.gated(), false);
+});
+
+test('Ratspeak Core set up while this window was open: read again before asking', async () => {
+    let core = null;
+    const h = await harness({ core: () => core });
+    await h.advance(3000);
+    core = { documents: CURRENT, at: 1 };
+    h.context.Date = { now: () => Date.now() + 60000 };
+    h.emit(READY);
+    await h.advance(60);
+    assert.equal(h.gated(), false);
+    same(h.accepted().documents, CURRENT);
+
+    // Once it is asked, a word from the host never takes the step away.
+    core = null;
+    const asked = await harness({ host: READY, core: () => core });
+    await asked.advance(60);
+    assert.equal(asked.step(), 'agree-gate');
+    const row = asked.row('terms');
+    asked.context.Date = { now: () => Date.now() + 60000 };
+    asked.emit(READY);
+    await asked.advance(60);
+    assert.equal(asked.step(), 'agree-gate');
+    assert.equal(asked.row('terms'), row, 'the same step, not drawn again');
+
+    core = null;
+    const w1 = await harness({ core: () => core });
+    await w1.advance(60);
+    core = { documents: CURRENT, at: 1 };
+    w1.context.Date = { now: () => Date.now() + 60000 };
+    await w1.press('[data-welcome="start"]');
+    assert.equal(w1.step(), 'name', 'straight to the name');
 });
 
 test('the gate waits for this app’s record before letting go', async () => {

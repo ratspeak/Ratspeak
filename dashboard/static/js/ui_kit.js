@@ -2050,23 +2050,38 @@ function identityAvatar(hashValue, size) {
         return LONG_MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]) + ', ' + m[1];
     }
 
-    var AGREE_TITLES = { first: 'Before you start', existing: 'Before you continue', update: 'Updated policies' };
+    var AGREE_TITLES = { first: 'Before you start', rest: 'Before you start', existing: 'Before you continue', update: 'Updated policies' };
     var AGREE_CONSENT = 'By continuing, you confirm you’re 18 or older and agree to the Terms of Use and Community Guidelines.';
     var agreeSeq = 0;
 
     // What an app's acceptance still needs. docs: [{ id, version }], versions being effective dates;
     // accepted: the stored record ({ documents: { id: version } }) or null. With no record every document
     // is required ('first'; a caller with a profile already in use shows it as 'existing'); with one, only
-    // those newer than accepted ('update'), and nothing when none is (variant null).
+    // those newer than accepted ('update') or not in it yet ('rest' when there is nothing else), and nothing
+    // when none is (variant null).
     function agreementPlan(docs, accepted) {
         var ids = docs.map(function(doc) { return doc.id; });
         var versions = accepted && accepted.documents && typeof accepted.documents === 'object' ? accepted.documents : null;
-        if (!versions) return { variant: 'first', required: ids, updated: [] };
-        var updated = docs.filter(function(doc) {
-            var seen = versions[doc.id];
-            return typeof seen !== 'string' || seen < doc.version;
-        }).map(function(doc) { return doc.id; });
-        return { variant: updated.length ? 'update' : null, required: updated, updated: updated };
+        function seen(id) { return versions && typeof versions[id] === 'string'; }
+        if (!ids.some(seen)) return { variant: 'first', required: ids, updated: [] };
+        var updated = docs.filter(function(doc) { return seen(doc.id) && versions[doc.id] < doc.version; })
+            .map(function(doc) { return doc.id; });
+        var required = ids.filter(function(id) { return !seen(id) || updated.indexOf(id) !== -1; });
+        return { variant: updated.length ? 'update' : required.length ? 'rest' : null, required: required, updated: updated };
+    }
+
+    // What someone has accepted of docs, in this app (accepted) or in the other (elsewhere): the newest of each.
+    function agreementHeld(docs, accepted, elsewhere) {
+        var held = {};
+        [accepted, elsewhere].forEach(function(record) {
+            var versions = record && record.documents;
+            if (!versions || typeof versions !== 'object') return;
+            docs.forEach(function(doc) {
+                var version = versions[doc.id];
+                if (typeof version === 'string' && !(held[doc.id] >= version)) held[doc.id] = version;
+            });
+        });
+        return Object.keys(held).length ? { documents: held } : null;
     }
 
     // What Agree stores: each document's version as this app shows it.
@@ -2101,10 +2116,10 @@ function identityAvatar(hashValue, size) {
         }).join('') + '</ul>';
     }
 
-    // The step, rendered into opts.root. opts: { root, variant ('first' | 'existing' | 'update'),
+    // The step, rendered into opts.root. opts: { root, variant ('first' | 'rest' | 'existing' | 'update'),
     // rows: [{ id, name, summary, version, change, phrase (mid-sentence, default "the " + name) }], required (ids to view; default all), updated (ids
     // tagged Updated), viewed (an object the caller keeps, so marks last across renders), lead, titleId,
-    // titleClass, label, busy (the button's words while agree runs), next (the line once ready), back
+    // titleClass, label, consent ('' for no line), busy (the button's words while agree runs), next (the line once ready), back
     // (shows Back), open(id) → a promise of the ids it showed once its sheet closes, agree() → a promise,
     // onBack() }. Waiting is aria-disabled, never disabled: a press explains and moves to the first row left.
     function agreement(opts) {
@@ -2117,6 +2132,7 @@ function identityAvatar(hashValue, size) {
         var variant = AGREE_TITLES[opts.variant] ? opts.variant : 'first';
         var label = opts.label || 'Agree and continue';
         var titleId = opts.titleId || p + 'title';
+        var consent = typeof opts.consent === 'string' ? opts.consent : AGREE_CONSENT;
         var opening = false;
         var saving = false;
 
@@ -2155,7 +2171,7 @@ function identityAvatar(hashValue, size) {
                 esc(opts.title || AGREE_TITLES[variant]) + '</h1>' +
             '<p class="solo-lead">' + esc(opts.lead || '') + '</p>' +
             '<div class="ui-choices ui-agreement-docs" role="list" aria-label="Before you agree, view each one">' + rows.map(rowHtml).join('') + '</div>' +
-            '<p class="ui-agreement-consent" id="' + p + 'consent">' + esc(opts.consent || AGREE_CONSENT) + '</p>' +
+            (consent ? '<p class="ui-agreement-consent" id="' + p + 'consent">' + esc(consent) + '</p>' : '') +
             '<p class="ui-error" id="' + p + 'error" role="alert" hidden></p>' +
             '<div class="solo-actions">' +
                 '<button type="button" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" data-agreement-agree>' + esc(label) + '</button>' +
@@ -2187,9 +2203,8 @@ function identityAvatar(hashValue, size) {
             hintEl.hidden = !text;
             if (ok) button.removeAttribute('aria-disabled');
             else button.setAttribute('aria-disabled', 'true');
-            button.setAttribute('aria-describedby', ok
-                ? p + 'consent' + (text ? ' ' + p + 'hint' : '')
-                : p + 'hint ' + p + 'consent');
+            var describes = [consent ? p + 'consent' : '', text ? p + 'hint' : ''];
+            button.setAttribute('aria-describedby', (ok ? describes : describes.reverse()).filter(Boolean).join(' '));
             rows.forEach(function(r) {
                 var b = el.querySelector('[data-agreement-doc="' + r.id + '"]');
                 if (!b) return;
@@ -2297,6 +2312,7 @@ function identityAvatar(hashValue, size) {
         return 'You agreed on ' + LONG_MONTHS[day.getMonth()] + ' ' + day.getDate() + ', ' + day.getFullYear() + '.';
     };
     agreement.plan = agreementPlan;
+    agreement.held = agreementHeld;
     agreement.record = agreementRecord;
     agreement.updateLead = agreementUpdateLead;
     agreement.facts = agreementFacts;

@@ -14,6 +14,8 @@
     var ENDED = 'ratspeak_passcode_ended';
     // Lock now was tapped here: whoever is looking at the phone just locked it.
     var LOCKED_HERE = 'ratspeak_locked_here';
+    // Whether the passcode is digits alone, kept for the lock before a host runs.
+    var DIGITS = 'ratspeak_passcode_digits';
 
     var info = null;
     var biometry = null;
@@ -39,8 +41,27 @@
         } catch (_) { return false; }
     }
 
+    function allDigits(text) { return /^[0-9]+$/.test(text); }
+
+    function keepDigits(digits) {
+        try {
+            if (typeof digits === 'boolean') localStorage.setItem(DIGITS, digits ? '1' : '0');
+            else localStorage.removeItem(DIGITS);
+        } catch (_) {}
+    }
+
+    // Digits get a phone's number pad. One whose kind was never noted gets every key, until it is typed once.
+    function digits() {
+        if (info && typeof info.digits === 'boolean') return info.digits;
+        try { return localStorage.getItem(DIGITS) === '1'; } catch (_) { return false; }
+    }
+
+    function keys(numbers) { return numbers ? 'numeric' : 'text'; }
+
     function adopt(reply) {
         info = reply && typeof reply.passcode === 'boolean' ? reply : null;
+        if (info && !info.passcode) keepDigits(null);
+        else if (info && typeof info.digits === 'boolean') keepDigits(info.digits);
         paintSettings();
         // The app switcher shows a plain cover while there is a passcode.
         RS.invoke('cover_in_switcher', { on: !!(info && info.passcode) }).catch(function() {});
@@ -143,6 +164,7 @@
             part('biometry').innerHTML = biometryIcon() + 'Use ' + escapeHtml(biometryName());
             part('instead').textContent = 'Use ' + biometryName();
         }
+        part('input').setAttribute('inputmode', keys(screen.mode !== 'pin' && digits()));
         part('input').disabled = !!screen.waitUntil;
         // Read-only, so a phone keeps its keyboard up for another try.
         part('input').readOnly = screen.busy;
@@ -211,6 +233,7 @@
                 refused((reply && reply.error) || 'Wrong ' + copy.label.toLowerCase() + '.', (reply && reply.wait_secs) || 0);
                 return;
             }
+            if (here.mode !== 'pin') keepDigits(allDigits(typed));
             if (here.folds) mark(FOLDED);
             opened(here);
         }, function(error) {
@@ -392,10 +415,14 @@
 
     // ---- Setting, changing, and ending it ----
 
-    function field(id, label, help) {
+    // opts: numbers (the number pad), help, and turn (the button to the other keys).
+    function field(id, label, opts) {
+        opts = opts || {};
+        var input = '<input class="ui-input" id="' + id + '" type="password" inputmode="' + keys(opts.numbers) + '" maxlength="128" autocomplete="off"' +
+            (opts.help ? ' aria-describedby="' + id + '-help"' : '') + '>';
         return '<div class="ui-field"><label class="ui-label" for="' + id + '">' + label + '</label>' +
-            '<input class="ui-input" id="' + id + '" type="password" maxlength="128" autocomplete="off">' +
-            (help ? '<p class="ui-help">' + help + '</p>' : '') + '</div>';
+            (opts.turn ? '<div class="ui-input-wrap">' + input + '<button type="button" class="ui-input-action" data-lock="keys"></button></div>' : input) +
+            (opts.help ? '<p class="ui-help" id="' + id + '-help">' + opts.help + '</p>' : '') + '</div>';
     }
 
     function form(opts) {
@@ -435,24 +462,31 @@
         handle.dialog.addEventListener('keydown', function(event) {
             if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return;
             event.preventDefault();
-            run();
+            var fields = Array.from(handle.dialog.querySelectorAll('input'));
+            var next = fields[fields.indexOf(event.target) + 1];
+            if (next && !next.value) next.focus();
+            else run();
         });
         return handle;
     }
 
     function choosePasscode() {
         var changing = !!(info && info.passcode);
-        form({
+        // A computer has every key at once.
+        var phone = !window.__RATSPEAK_DESKTOP__;
+        var known = info && typeof info.digits === 'boolean';
+        var numbers = phone && !(changing && known && !info.digits);
+        var handle = form({
             title: changing ? 'Change passcode' : 'Set a passcode',
-            body: (changing ? field('app-lock-current', 'Current passcode') : '') +
-                field('app-lock-new', changing ? 'New passcode' : 'Passcode', 'At least 6 letters or numbers.') +
-                field('app-lock-again', changing ? 'New passcode again' : 'Passcode again') +
+            body: (changing ? field('app-lock-current', 'Current passcode', { numbers: digits() }) : '') +
+                field('app-lock-new', changing ? 'New passcode' : 'Passcode', { numbers: numbers, help: 'At least 6 letters or numbers.', turn: phone }) +
+                field('app-lock-again', changing ? 'New passcode again' : 'Passcode again', { numbers: numbers }) +
                 '<p>If you forget it, only your recovery phrase or a backup file opens your messages.</p>',
             action: changing ? 'Change passcode' : 'Set passcode',
             run: function(value, tell) {
                 var chosen = value('app-lock-new');
                 if (changing && !value('app-lock-current')) { tell('Enter your current passcode.'); return null; }
-                if (Array.from(chosen).length < MIN_LENGTH) { tell('Use at least 6 characters.'); return null; }
+                if (Array.from(chosen).length < MIN_LENGTH) { tell(numbers ? 'Use at least 6 digits.' : 'Use at least 6 characters.'); return null; }
                 if (chosen !== value('app-lock-again')) { tell('The passcodes don’t match.'); return null; }
                 return RS.invoke('set_app_passcode', { passcode: chosen, current: changing ? value('app-lock-current') : null });
             },
@@ -462,12 +496,35 @@
                 if (!changing) offerBiometry();
             }
         });
+        if (phone) turnKeys(handle, numbers, function(now) { numbers = now; });
+    }
+
+    // The number pad or every key for a new passcode. What was typed stays: the kind is read from the passcode itself.
+    function turnKeys(handle, numbers, turned) {
+        var button = handle.q('[data-lock="keys"]');
+        var fields = [handle.q('#app-lock-new'), handle.q('#app-lock-again')];
+        function paint() {
+            button.textContent = numbers ? 'ABC' : '123';
+            button.setAttribute('aria-label', numbers ? 'ABC, use letters' : '123, use numbers');
+            handle.q('#app-lock-new-help').textContent = numbers ? 'At least 6 digits.' : 'At least 6 characters.';
+            fields.forEach(function(input) { input.setAttribute('inputmode', keys(numbers)); });
+        }
+        // The field keeps focus, so the keys change in place.
+        button.addEventListener('pointerdown', function(event) { event.preventDefault(); });
+        button.addEventListener('mousedown', function(event) { event.preventDefault(); });
+        button.addEventListener('click', function() {
+            numbers = !numbers;
+            turned(numbers);
+            paint();
+            if (fields.indexOf(document.activeElement) === -1) fields[0].focus();
+        });
+        paint();
     }
 
     function endPasscode() {
         form({
             title: 'Turn off the passcode?',
-            body: '<p>Anyone holding this ' + RS.lockedData.device() + ' unlocked can open Ratspeak.</p>' + field('app-lock-current', 'Passcode'),
+            body: '<p>Anyone holding this ' + RS.lockedData.device() + ' unlocked can open Ratspeak.</p>' + field('app-lock-current', 'Passcode', { numbers: digits() }),
             action: 'Turn off',
             run: function(value, tell) {
                 if (!value('app-lock-current')) { tell('Enter your passcode.'); return null; }

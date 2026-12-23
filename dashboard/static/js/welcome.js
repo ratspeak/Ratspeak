@@ -13,6 +13,8 @@
     // list holds this long after its last, so early work still ticks row by
     // row. A minimum, never an addition to real work.
     var STEP_MIN_MS = 600;
+    // An agreement read this recently is not read again before it is asked for.
+    var AGREEMENT_FRESH_MS = 2000;
     var START_POLL_MS = 150;
     // The announce stamp shows its seconds from this long, and Continue from this long, after its row starts.
     var STAMP_SECONDS_MS = 2000;
@@ -48,7 +50,7 @@
     // W5: joins started here (id → 'joining' | 'failed'), the host's network status, the Diamond confirm.
     var connect = null;
     // This app's acceptance, read from its own preferences; marks last for the page (W2's Back keeps them).
-    var agreement = { loaded: false, accepted: null, viewed: {}, path: null, variant: null };
+    var agreement = { loaded: false, readAt: 0, accepted: null, viewed: {}, path: null, variant: null };
     var identityReady = false;
     // The get screen's variant, and the names the move shows.
     var getExisting = false;
@@ -231,7 +233,9 @@
     }
 
     function agreementPlan() {
-        return RS.kit.agreement.plan(agreementDocs(), agreement.accepted);
+        var plan = RS.kit.agreement.plan(agreementDocs(), agreement.accepted);
+        if (plan.variant === 'rest') plan.variant = 'first';
+        return plan;
     }
 
     // With no record of its own (a 'first' plan), this window never ran unless it left a tour or companion note.
@@ -245,8 +249,33 @@
     function agreementDue() {
         if (!agreement.loaded) return 'loading';
         var variant = agreementPlan().variant;
+        // Agreed in Ratspeak Core since this window read it: read it again before asking.
+        if (variant && step !== 'agree' && step !== 'agree-gate' && Date.now() - agreement.readAt > AGREEMENT_FRESH_MS) {
+            readAgreement();
+            return 'loading';
+        }
         if (variant === 'first') return neverRun() ? 'first' : 'existing';
         return variant || '';
+    }
+
+    // This app's record, and Ratspeak Core's: what was agreed to there is not asked again. It
+    // answers with no host; the gate asks again once it is read.
+    function readAgreement() {
+        return Promise.resolve(RS.invoke('agreement_state')).then(function(reply) {
+            var docs = agreementDocs();
+            var own = reply && reply.accepted && typeof reply.accepted === 'object' ? reply.accepted : null;
+            agreement.accepted = own;
+            if (!reply || !reply.elsewhere || !agreementPlan().variant) return;
+            var held = RS.kit.agreement.held(docs, own, reply.elsewhere);
+            agreement.accepted = held;
+            if (held && !agreementPlan().variant) return saveAgreement(held.documents).catch(function() {});
+        }, function() {
+            agreement.accepted = null;
+        }).then(function() {
+            agreement.loaded = true;
+            agreement.readAt = Date.now();
+            if (RS.hostState && RS.hostState.refresh) RS.hostState.refresh();
+        });
     }
 
     function openAgreementDocument(changed, id) {
@@ -274,7 +303,10 @@
     }
 
     function acceptAgreement(docs) {
-        var documents = RS.kit.agreement.record(docs);
+        return saveAgreement(RS.kit.agreement.record(docs));
+    }
+
+    function saveAgreement(documents) {
         return Promise.resolve(RS.invoke('accept_agreement', { documents: documents })).then(function(reply) {
             agreement.accepted = (reply && reply.accepted) || { documents: documents };
             if (typeof renderSettingsAgreement === 'function') renderSettingsAgreement();
@@ -314,6 +346,9 @@
 
     // W1's choices: the agreement first, until it is recorded.
     function choose(path) {
+        if (agreementPlan().variant && !agreement.variant && Date.now() - agreement.readAt > AGREEMENT_FRESH_MS) {
+            return readAgreement().then(function() { if (step === 'welcome') choose(path); });
+        }
         agreement.path = path;
         var variant = agreementPlan().variant;
         if (!variant && !agreement.variant) return path === 'restore' ? restore() : nameStep();
@@ -975,19 +1010,7 @@
         if (RS.hostState.engage) RS.hostState.engage();
     }
 
-    // This app's record answers with no host; the gate asks again once it is read. The documents
-    // load after this script, so the read waits for every script.
-    function loadAgreement() {
-        Promise.resolve(RS.invoke('agreement_state')).then(function(reply) {
-            var accepted = reply && reply.accepted;
-            agreement.accepted = accepted && typeof accepted === 'object' ? accepted : null;
-        }, function() {
-            agreement.accepted = null;
-        }).then(function() {
-            agreement.loaded = true;
-            if (RS.hostState && RS.hostState.refresh) RS.hostState.refresh();
-        });
-    }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadAgreement);
-    else loadAgreement();
+    // The documents load after this script, so the first read waits for every script.
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', readAgreement);
+    else readAgreement();
 })();

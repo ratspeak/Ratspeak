@@ -19,6 +19,7 @@ changes that materially affect how an artifact is reproduced.
 
 - Sharing to Ratspeak on Android asks who it's for right away, and one tap opens their chat with it ready to send.
 - Conversations open with the keyboard down on phones, so the latest message is in view.
+- Policies you agreed to in Ratspeak Core aren’t asked about again.
 
 ## [2.0.2]
 

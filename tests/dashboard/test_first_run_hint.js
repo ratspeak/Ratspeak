@@ -94,7 +94,7 @@ function harness(options = {}) {
         innerHeight: 800,
         document: {
             body: { appendChild(el) { appended.push(el); } },
-            querySelector: sel => (sel === '.bottom-bar' ? bar : null),
+            querySelector: sel => (sel === '.bottom-bar' ? bar : sel.includes('.ui-detail.is-open') && options.chat ? element('DIV') : null),
             getElementById: id => (id === 'bottom-bar' ? bar : id === 'bb-menu' ? menuTab : id === 'dash-announce' ? dashAnnounce : id === 'first-run-hint-status' ? live : null),
             createElement: element
         },
@@ -242,9 +242,7 @@ test('the companion note points at your name on a desktop, and never describes m
     assert.equal(note.style.bottom, (h.context.innerHeight - 40 + 12) + 'px', '12 px above the trigger');
     const lone = harness({ trigger: false });
     lone.run('showFirstRunCompanionNote()');
-    const centred = lone.tip();
-    assert(!centred.classList.contains('first-run-hint--above') && !centred.classList.contains('first-run-hint--below'),
-        'with no face on screen it stays a centred note');
+    assert(!lone.tip(), 'with nothing on screen to point at it waits');
     const auto = s => h.run('RS.firstRun.autoAnnounceText(' + s + ')');
     assert.equal(auto(0), 'Automatic announcing is off.');
     assert.equal(auto(900), 'Ratspeak also announces every 15 minutes.');
@@ -254,6 +252,25 @@ test('the companion note points at your name on a desktop, and never describes m
         settings.indexOf('function renderSettingsVersion()'));
     assert(firstRunSettings.length > 0);
     assert(!/in the background/i.test(section + firstRunSettings));
+});
+
+test('the companion note never sits over an open chat, on a phone or a desktop', () => {
+    for (const mobile of [true, false]) {
+        const options = { mobile, chat: true };
+        const h = harness(options);
+        h.run('showFirstRunCompanionNote()');
+        assert(!h.tip(), 'it waits while a chat is open');
+        options.chat = false;
+        h.fire();
+        const note = h.tip();
+        assert.equal(lines(note)[0], 'Your connections live here');
+        h.run('_firstRunCompanionFollow()');
+        assert(note.classList.contains('visible'), 'it stays on the main screen');
+        options.chat = true;
+        h.run('_firstRunCompanionFollow()');
+        assert(note.classList.contains('dismissing'), 'a chat opening takes it away');
+        assert.equal(h.stored.ratspeak_companion_note, undefined, 'and it is not done');
+    }
 });
 
 test('a set-up connection is a server, a radio, or Local Network that is not off (network_status)', () => {

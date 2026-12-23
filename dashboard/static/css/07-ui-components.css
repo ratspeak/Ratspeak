@@ -205,6 +205,11 @@ textarea.ui-input { height: auto; min-height: calc(var(--control-h) * 2); paddin
 .ui-input-wrap { position: relative; }
 .ui-input-wrap .ui-input { padding-right: 56px; }
 .ui-unit { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: var(--text-sm); pointer-events: none; }
+.ui-input-action {
+    position: absolute; right: 0; top: 0; bottom: 0; min-width: 52px; padding: 0 12px; border: 0; background: none;
+    color: var(--text-link); font: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer;
+}
+.ui-input-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -4px; border-radius: var(--radius-control); }
 .ui-help { margin: 0; font-size: var(--text-xs); color: var(--text-muted); line-height: 1.4; }
 .ui-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: var(--text-xs); color: var(--status-error-fg); line-height: 1.4; }
 .ui-error .ui-ico { width: 16px; height: 16px; }

@@ -55,6 +55,7 @@ function load(options = {}) {
     const body = { children: [app], appendChild(node) { body.children.push(node); } };
     const settings = new Node('DIV');
     const storage = new Map(options.marks ? options.marks.map(mark => [mark, '1']) : []);
+    const kept = new Map(options.kept || []);
     const context = {
         console, Date, Math, String, Array, Promise,
         setTimeout: fn => fn(), setInterval: fn => { seen.tick = fn; return 1; }, clearInterval() {},
@@ -66,6 +67,7 @@ function load(options = {}) {
             addEventListener(name, fn) { documentListeners[name] = fn; }
         },
         sessionStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
+        localStorage: { getItem: key => (kept.has(key) ? kept.get(key) : null), setItem: (key, value) => kept.set(key, value), removeItem: key => kept.delete(key) },
         escapeHtml: String, isMobile: () => !options.desktop,
         identityList: [], loadIdentities() {}, renderIdentityPage() {}, _hwUnlockCancel() {},
         profileAlone: () => options.beside !== true,
@@ -105,7 +107,7 @@ function load(options = {}) {
     vm.runInContext(source, context, { filename: 'app_lock.js' });
     const lock = () => body.children.find(node => node.id === 'app-lock');
     return {
-        seen, replies, listeners, documentListeners, context, settings, app, body, storage, lock,
+        seen, replies, listeners, documentListeners, context, settings, app, body, storage, kept, lock,
         api: context.RS.appLock,
         part: id => lock().querySelector('#app-lock-' + id),
         async type(text) {
@@ -400,7 +402,7 @@ test('setting a passcode checks it here first, then offers the fingerprint', asy
         await flush();
     };
     await go('12345', '12345');
-    assert.equal(said(), 'Use at least 6 characters.');
+    assert.equal(said(), 'Use at least 6 digits.');
     await go('123456', '123457');
     assert.equal(said(), 'The passcodes don’t match.');
     assert.deepEqual(h.sent('set_app_passcode'), []);
@@ -408,6 +410,81 @@ test('setting a passcode checks it here first, then offers the fingerprint', asy
     assert.deepEqual(h.sent('set_app_passcode'), [{ passcode: '123456', current: null }]);
     assert.equal(sheet.open, false);
     assert.equal(h.seen.dialogs[1].opts.title, 'Unlock with your fingerprint?');
+});
+
+test('the lock asks with the number pad for digits, in both apps and before a host runs', async () => {
+    const keys = h => h.part('input').attributes.inputmode;
+    for (const [digits, kept, expected] of [[true, null, 'numeric'], [false, '1', 'text'], [null, '1', 'numeric'], [null, null, 'text']]) {
+        const h = load({ kept: kept ? [['ratspeak_passcode_digits', kept]] : [], replies: { api_app_lock: Object.assign({}, LOCKED, { digits }) } });
+        await h.api.show();
+        assert.equal(keys(h), expected, digits + ' ' + kept);
+        if (digits !== null) assert.equal(h.kept.get('ratspeak_passcode_digits'), digits ? '1' : '0');
+    }
+    // Typed once where nothing was known, it is known from then on.
+    const once = load({ replies: { host_unlock: {} } });
+    once.api.showRestart(() => {});
+    assert.equal(keys(once), 'text');
+    await once.type('190274');
+    assert.equal(once.kept.get('ratspeak_passcode_digits'), '1');
+    // An identity's old PIN may be anything, whatever the passcode is.
+    const pin = load({ kept: [['ratspeak_passcode_digits', '1']], replies: { api_app_lock: Object.assign({}, OPEN, { digits: true }) } });
+    await pin.api.show();
+    assert.equal(keys(pin), 'text');
+    const none = load({ kept: [['ratspeak_passcode_digits', '1']], replies: { api_app_lock: Object.assign({}, OPEN, { passcode: false, digits: null }) } });
+    await none.api.arrived();
+    assert.equal(none.kept.size, 0);
+});
+
+test('a phone sets a passcode with the number pad, and ABC gives letters', async () => {
+    const choose = async (lock, options) => {
+        const h = load(Object.assign({ replies: { api_app_lock: Object.assign({}, OPEN, lock) } }, options));
+        await h.api.arrived();
+        h.settings.listeners.click({ target: { closest: () => ({ getAttribute: () => 'choose' }) } });
+        const sheet = h.seen.dialogs[0];
+        return { h, sheet, q: id => sheet.q('#app-lock-' + id), turn: sheet.q('[data-lock="keys"]') };
+    };
+    const first = await choose({ passcode: false, digits: null });
+    const modes = c => [c.q('new').attributes.inputmode, c.q('again').attributes.inputmode];
+    assert.deepEqual(modes(first), ['numeric', 'numeric']);
+    assert.equal(first.turn.textContent, 'ABC');
+    assert.equal(first.q('new-help').textContent, 'At least 6 digits.');
+    first.q('new').value = '1902';
+    first.turn.listeners.click();
+    assert.deepEqual(modes(first), ['text', 'text']);
+    assert.equal(first.turn.textContent, '123');
+    assert.equal(first.q('new').value, '1902', 'what was typed stays');
+    assert.equal(first.h.seen.focused, first.q('new'));
+    first.sheet.q('[data-lock="go"]').listeners.click();
+    assert.equal(first.sheet.q('[data-lock="error"]').firstElementChild.textContent, 'Use at least 6 characters.');
+
+    const letters = await choose({ digits: false });
+    assert.deepEqual(modes(letters), ['text', 'text'], 'changing one starts with the keys it has');
+    assert.match(letters.sheet.opts.body, /id="app-lock-current" type="password" inputmode="text"/);
+    const numbers = await choose({ digits: true });
+    assert.deepEqual(modes(numbers), ['numeric', 'numeric']);
+    assert.match(numbers.sheet.opts.body, /id="app-lock-current" type="password" inputmode="numeric"/);
+
+    const computer = await choose({ passcode: false, digits: null }, { desktop: true });
+    assert.equal(computer.turn, null);
+    assert.match(computer.sheet.opts.body, /At least 6 letters or numbers\./);
+});
+
+test('Return goes to the next empty field, then sets the passcode', async () => {
+    const h = load({ replies: { api_app_lock: Object.assign({}, OPEN, { passcode: false }), set_app_passcode: OPEN } });
+    await h.api.arrived();
+    h.settings.listeners.click({ target: { closest: () => ({ getAttribute: () => 'choose' }) } });
+    const sheet = h.seen.dialogs[0];
+    const fields = [sheet.q('#app-lock-new'), sheet.q('#app-lock-again')];
+    fields.forEach(input => { input.tagName = 'INPUT'; });
+    sheet.dialog.querySelectorAll = () => fields;
+    const enter = target => sheet.dialog.listeners.keydown({ key: 'Enter', target, preventDefault() {} });
+    fields[0].value = 'tidal-88';
+    enter(fields[0]);
+    assert.equal(h.seen.focused, fields[1]);
+    assert.deepEqual(h.sent('set_app_passcode'), []);
+    fields[1].value = 'tidal-88';
+    enter(fields[1]);
+    assert.deepEqual(h.sent('set_app_passcode'), [{ passcode: 'tidal-88', current: null }]);
 });
 
 test('Settings: the whole section alone, and Ratspeak Core’s own beside it', async () => {

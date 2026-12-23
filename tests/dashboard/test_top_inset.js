@@ -35,7 +35,8 @@ const context = {
     document: { querySelector: sel => (sel === '.app-layout' ? layout : sel === '.main-content' ? main : null) },
     MutationObserver: function(callback) { this.observe = (target, options) => { observed = { target, options, callback }; }; },
     window: { requestAnimationFrame: fn => frames.push(fn) },
-    setTimeout: fn => frames.push(fn)
+    setTimeout: fn => frames.push(fn),
+    _firstRunCompanionFollow() {}
 };
 vm.createContext(context);
 vm.runInContext(functionSource('initTopInsetSurface'), context);
