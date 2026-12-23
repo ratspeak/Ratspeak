@@ -1044,6 +1044,31 @@ test('after Ratspeak Core adopted 1.x data, the desktop says once that Ratspeak 
     assert.match(dialogs[1].body, /Ratspeak Core, in the tray/);
 });
 
+test('a rescued Ratspeak 1.x database says what it lost, on a phone too', async () => {
+    const shown = async (rebuilt, desktop) => {
+        const dialogs = [];
+        const kit = {
+            icon: name => '<i>' + name + '</i>',
+            esc: text => text,
+            agreement: { facts: rows => rows.map(row => row.join(' · ')).join('\n') },
+            dialog(opts) { dialogs.push(opts); return {}; }
+        };
+        const h = loadGate({ desktop, kit, hostInfo: { adoption: { state: 'done', notice: true, rebuilt } }, userAgent: 'Macintosh' });
+        await flush();
+        h.snapshot.resolve({ state: 'ready', identity: { locked: false, active: 'a1' } });
+        await flush();
+        return dialogs[0];
+    };
+    const both = await shown({ lost_messages: 3, lost_contacts: 1 }, true);
+    assert.match(both.body, /Almost everything came along · Your old data was damaged, and 3 messages and 1 contact couldn’t be recovered\./);
+    assert.match((await shown({ lost_messages: null, lost_contacts: 0 }, true)).body, /some messages or contacts may be missing/);
+    assert.match((await shown({ lost_messages: 0, lost_contacts: 0 }, true)).body, /Everything came along/, 'nothing lost, nothing to say');
+    const phone = await shown({ lost_messages: 1, lost_contacts: 0 }, false);
+    assert.equal(phone.title, 'Almost everything came along');
+    assert.match(phone.body, /1 message couldn’t be recovered/);
+    assert.equal(await shown({ lost_messages: 0, lost_contacts: 0 }, false), undefined);
+});
+
 test('unlocking in any app closes the PIN sheet and reloads on the unlocked identity', async () => {
     const h = loadGate();
     await flush();

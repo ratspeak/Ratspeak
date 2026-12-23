@@ -847,24 +847,41 @@
     // Once Ratspeak Core has taken over Ratspeak 1.x's data, say so once,
     // in whichever app reaches a ready host first; the host keeps it seen.
     var twoAppsAsked = false;
-    function twoAppsFacts() {
+    // What a damaged Ratspeak 1.x database lost, or nothing to say.
+    function lostText(rebuilt) {
+        if (!rebuilt) return '';
+        if (rebuilt.lost_messages == null || rebuilt.lost_contacts == null) {
+            return 'Your old data was damaged, so some messages or contacts may be missing.';
+        }
+        var lost = [[rebuilt.lost_messages, 'message'], [rebuilt.lost_contacts, 'contact']].filter(function(part) {
+            return part[0] > 0;
+        }).map(function(part) { return part[0] + ' ' + part[1] + (part[0] === 1 ? '' : 's'); });
+        return lost.length ? 'Your old data was damaged, and ' + lost.join(' and ') + ' couldn\u2019t be recovered.' : '';
+    }
+    function twoAppsFacts(lost) {
         var place = /Mac OS X|Macintosh/.test(navigator.userAgent || '') ? 'in the menu bar' : 'in the tray';
         return [
             ['message', 'Ratspeak', 'Messages, calls, channels, and games.'],
             ['network', 'Ratspeak Core, ' + place,
                 'Runs your network, identities, and backups, and keeps you reachable while Ratspeak is closed.'],
-            ['check-circle', 'Everything came along', 'Your identities, messages, contacts, and settings.']
+            lost ? ['alert', 'Almost everything came along', lost]
+                : ['check-circle', 'Everything came along', 'Your identities, messages, contacts, and settings.']
         ];
     }
     function showTwoAppsNotice() {
-        if (twoAppsAsked || !window.__RATSPEAK_DESKTOP__ || !RS.kit || !RS.kit.dialog) return;
+        if (twoAppsAsked || !RS.kit || !RS.kit.dialog) return;
         twoAppsAsked = true;
         RS.invoke('host_info').then(function(info) {
             var adoption = info && info.adoption;
             if (!adoption || adoption.state !== 'done' || adoption.notice !== true) return;
-            var facts = RS.kit.agreement.facts(twoAppsFacts(), 'Ratspeak and Ratspeak Core');
+            var lost = lostText(adoption.rebuilt);
+            // A phone installed the second app itself; only a loss is news there.
+            if (!window.__RATSPEAK_DESKTOP__ && !lost) return;
+            var facts = window.__RATSPEAK_DESKTOP__
+                ? RS.kit.agreement.facts(twoAppsFacts(lost), 'Ratspeak and Ratspeak Core')
+                : '<p>' + RS.kit.esc(lost) + '</p>';
             RS.kit.dialog({
-                title: 'Ratspeak is now two apps',
+                title: window.__RATSPEAK_DESKTOP__ ? 'Ratspeak is now two apps' : 'Almost everything came along',
                 className: 'two-apps-notice',
                 closeButton: false,
                 body: facts,
