@@ -38,6 +38,9 @@ env:
   # grant, if still there, is unused: the app requests no multicast.
   IOS_PROVISIONING_PROFILE_UUID: ${{ vars.IOS_PROVISIONING_PROFILE_UUID || '39a529af-cb22-4643-b7b0-f0cbb06923b6' }}
   IOS_APP_GROUP: group.org.ratspeak.core
+  # Ratspeak in the share sheet: its own App Store profile, in the same App Group, stored as
+  # IOS_SHARE_PROVISIONING_PROFILE_BASE64.
+  IOS_SHARE_BUNDLE_ID: org.ratspeak.apple.share
 
 jobs:
   build:
@@ -196,6 +199,7 @@ jobs:
           IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
           IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_SHARE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROVISIONING_PROFILE_BASE64 }}
           APPSTORE_API_PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPSTORE_API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
@@ -205,6 +209,7 @@ jobs:
             IOS_DISTRIBUTION_CERTIFICATE_BASE64 \
             IOS_DISTRIBUTION_CERTIFICATE_PASSWORD \
             IOS_PROVISIONING_PROFILE_BASE64 \
+            IOS_SHARE_PROVISIONING_PROFILE_BASE64 \
             APPSTORE_API_PRIVATE_KEY \
             APPLE_TEAM_ID \
             APPSTORE_API_KEY_ID \
@@ -222,16 +227,19 @@ jobs:
           IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
           IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_SHARE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_SHARE_PROVISIONING_PROFILE_BASE64 }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
           CERTIFICATE_PATH="$RUNNER_TEMP/ios_distribution.p12"
           PROFILE_PATH="$RUNNER_TEMP/ratspeak.mobileprovision"
+          SHARE_PROFILE_PATH="$RUNNER_TEMP/ratspeak-share.mobileprovision"
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(uuidgen)"
           echo "RATSPEAK_SIGNING_KEYCHAIN=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
 
           echo "$IOS_DISTRIBUTION_CERTIFICATE_BASE64" | base64 --decode > "$CERTIFICATE_PATH"
           echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+          echo "$IOS_SHARE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$SHARE_PROFILE_PATH"
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -247,17 +255,21 @@ jobs:
             echo "The protected App Store profile is not the pinned one with Ratspeak Core's App Group" >&2
             exit 1
           fi
+          SHARE_PROFILE_UUID="$(bash Ratspeak/scripts/release/assert-ios-signing-profile.sh \
+            "$SHARE_PROFILE_PATH" "$APPLE_TEAM_ID" "$IOS_SHARE_BUNDLE_ID" "$IOS_APP_GROUP")"
           if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | \
             grep -Fq "$IOS_SIGNING_CERTIFICATE_SHA1"; then
             echo "The protected Apple Distribution certificate does not match the v1.0.27 signing baseline" >&2
             exit 1
           fi
           echo "RATSPEAK_IOS_PROFILE_UUID=$PROFILE_UUID" >> "$GITHUB_ENV"
+          echo "RATSPEAK_IOS_SHARE_PROFILE_UUID=$SHARE_PROFILE_UUID" >> "$GITHUB_ENV"
           for PROFILE_DIRECTORY in \
             "$HOME/Library/MobileDevice/Provisioning Profiles" \
             "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             mkdir -p "$PROFILE_DIRECTORY"
             cp "$PROFILE_PATH" "$PROFILE_DIRECTORY/$PROFILE_UUID.mobileprovision"
+            cp "$SHARE_PROFILE_PATH" "$PROFILE_DIRECTORY/$SHARE_PROFILE_UUID.mobileprovision"
           done
 
       # The Xcode project builds the window's library through ios/build-rust.sh, as
@@ -288,12 +300,16 @@ jobs:
           unset TAURI_DEV_HOST
           mkdir -p src-tauri/gen/apple/assets src-tauri/gen/apple/Externals
           archive="$RUNNER_TEMP/Ratspeak.xcarchive"
+          # Each target takes its own profile: the app's WRAPPER_EXTENSION is app, the share entry's appex.
+          # shellcheck disable=SC2016 # Xcode, not the shell, expands the profile setting.
           xcodebuild -project src-tauri/gen/apple/ratspeak.xcodeproj -scheme ratspeak_iOS \
             -configuration release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/ios-derived-data" -archivePath "$archive" \
             CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$RATSPEAK_IOS_PROFILE_UUID" \
+            RATSPEAK_PROFILE_app="$RATSPEAK_IOS_PROFILE_UUID" \
+            RATSPEAK_PROFILE_appex="$RATSPEAK_IOS_SHARE_PROFILE_UUID" \
+            'PROVISIONING_PROFILE_SPECIFIER=$(RATSPEAK_PROFILE_$(WRAPPER_EXTENSION))' \
             RATSPEAK_APP_GROUP="$IOS_APP_GROUP" \
             OTHER_CODE_SIGN_FLAGS="--keychain $RATSPEAK_SIGNING_KEYCHAIN" archive
           options="$RUNNER_TEMP/ExportOptions.plist"
@@ -304,6 +320,7 @@ jobs:
           plutil -insert destination -string export "$options"
           plutil -insert provisioningProfiles -dictionary "$options"
           plutil -insert 'provisioningProfiles.org\.ratspeak\.apple' -string "$RATSPEAK_IOS_PROFILE_UUID" "$options"
+          plutil -insert "provisioningProfiles.${IOS_SHARE_BUNDLE_ID//./\\.}" -string "$RATSPEAK_IOS_SHARE_PROFILE_UUID" "$options"
           xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
             -exportPath src-tauri/gen/apple/build/arm64
           test -f src-tauri/gen/apple/build/arm64/Ratspeak.ipa

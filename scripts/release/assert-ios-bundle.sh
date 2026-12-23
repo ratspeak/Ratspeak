@@ -149,6 +149,20 @@ fi
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bash "$script_dir/assert-ios-privacy-manifest.sh" "$app"
 
+# Ratspeak in the share sheet.
+share="$app/PlugIns/RatspeakShare.appex"
+share_id="$expected_bundle_id.share"
+for pair in "CFBundleIdentifier=$share_id" "RatspeakAppGroup=$expected_group" "MinimumOSVersion=15.0" \
+  "CFBundleShortVersionString=$expected_version" "CFBundleVersion=$expected_build" \
+  "NSExtension.NSExtensionPointIdentifier=com.apple.share-services"; do
+  actual="$(plist_raw "$share/Info.plist" "${pair%%=*}" || true)"
+  if [[ "$actual" != "${pair#*=}" ]]; then
+    echo "$share: expected $pair, found ${actual:-<missing>}" >&2
+    exit 1
+  fi
+done
+bash "$script_dir/assert-ios-privacy-manifest.sh" "$share/PrivacyInfo.xcprivacy"
+
 icon_count=0
 while IFS= read -r -d '' icon; do
   icon_count=$((icon_count + 1))
@@ -245,6 +259,15 @@ if [[ "$mode" == "testflight" ]]; then
   fi
   bash "$script_dir/assert-ios-signing-profile.sh" \
     "$embedded_profile" "$APPLE_TEAM_ID" "$expected_bundle_id" "$expected_group" >/dev/null
+
+  codesign -d --entitlements - --xml "$share" >"$signature_entitlements" 2>/dev/null
+  if [[ "$(plist_raw "$signature_entitlements" get-task-allow || true)" == "true" ||
+    "$(plist_json "$signature_entitlements" 'com\.apple\.security\.application-groups' || true)" != "[\"$expected_group\"]" ]]; then
+    echo "$share: must be signed for release, in the App Group $expected_group" >&2
+    exit 1
+  fi
+  bash "$script_dir/assert-ios-signing-profile.sh" \
+    "$share/embedded.mobileprovision" "$APPLE_TEAM_ID" "$share_id" "$expected_group" >/dev/null
   rm -f "$signature_entitlements" "$signature_errors"
   signature_entitlements=""
   signature_errors=""

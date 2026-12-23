@@ -3,35 +3,36 @@ use serde::{Deserialize, Serialize};
 pub(super) const MAX_TEXT_BYTES: usize = 64 * 1024;
 pub(super) const MAX_ITEMS: usize = 8;
 pub(super) const MAX_STORE_BYTES: usize = 4 * 1024 * 1024;
-pub(super) const IMAGE_CHUNK_BYTES: usize = 256 * 1024;
-pub(super) const MAX_IMAGE_BYTES: usize = 128_000_000;
+#[cfg(any(target_os = "android", test))]
+pub(super) const CHUNK_BYTES: usize = 256 * 1024;
+pub(super) const MAX_FILE_BYTES: usize = 128_000_000;
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Image {
+pub(super) struct Attachment {
     pub name: String,
     pub mime: String,
     pub size: usize,
 }
 
-impl Image {
+impl Attachment {
     fn validate(&self) -> Result<(), String> {
         if self.size == 0
-            || self.size > MAX_IMAGE_BYTES
+            || self.size > MAX_FILE_BYTES
             || self.name.is_empty()
             || self.name.len() > 255
             || self
                 .name
                 .chars()
                 .any(|c| c.is_control() || c == '/' || c == '\\')
-            || !self.mime.starts_with("image/")
+            || !self.mime.contains('/')
             || self.mime.len() > 100
             || self
                 .mime
                 .chars()
                 .any(|c| c.is_whitespace() || c.is_control())
         {
-            return Err("Invalid shared image.".into());
+            return Err("Invalid shared file.".into());
         }
         Ok(())
     }
@@ -47,8 +48,9 @@ pub(super) struct Item {
     pub recipient: Option<String>,
     #[serde(default)]
     pub send_attempted: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub image: Option<Image>,
+    /// `image` in 2.0.2 and earlier.
+    #[serde(default, alias = "image", skip_serializing_if = "Option::is_none")]
+    pub attachment: Option<Attachment>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -79,6 +81,28 @@ pub(super) fn valid_hash(value: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// A name fit for [`Attachment`]: at most 60 characters, keeping its extension, as Android's
+/// `RatspeakSharedFiles.shorten`.
+#[cfg(any(target_os = "ios", test))]
+pub(super) fn short_name(name: &str) -> String {
+    let name: String = name
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '/' | '\\'))
+        .collect();
+    let name = name.trim();
+    if name.chars().count() <= 60 {
+        return if name.is_empty() { "file" } else { name }.to_owned();
+    }
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if (1..=10).contains(&extension.chars().count()) => {
+            (stem, format!(".{extension}"))
+        }
+        _ => (name, String::new()),
+    };
+    let stem: String = stem.chars().take(60 - extension.chars().count()).collect();
+    format!("{}{extension}", stem.trim())
+}
+
 fn validate_text(text: &str) -> Result<(), String> {
     if text.trim().is_empty() {
         return Err("Nothing to share. Choose some text or a link.".into());
@@ -92,9 +116,9 @@ fn validate_text(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_content(text: &str, image: Option<&Image>) -> Result<(), String> {
-    if let Some(image) = image {
-        image.validate()?;
+fn validate_content(text: &str, attachment: Option<&Attachment>) -> Result<(), String> {
+    if let Some(attachment) = attachment {
+        attachment.validate()?;
         if text.trim().is_empty() && text.len() <= MAX_TEXT_BYTES {
             return Ok(());
         }
@@ -132,7 +156,7 @@ impl Inbox {
         }
         let mut ids = std::collections::HashSet::new();
         for item in &inbox.items {
-            validate_content(&item.text, item.image.as_ref())?;
+            validate_content(&item.text, item.attachment.as_ref())?;
             let revision = item
                 .revision
                 .parse::<u64>()
@@ -172,12 +196,12 @@ impl Inbox {
         self.receipts.iter().any(|seen| seen == id) || self.items.iter().any(|item| item.id == id)
     }
 
-    pub fn accept_image(
+    pub fn accept_attachment(
         &mut self,
         id: &str,
         text: &str,
         subject: &str,
-        image: Image,
+        attachment: Attachment,
     ) -> Result<bool, String> {
         let text = if text.trim().is_empty() {
             if subject.trim().is_empty() {
@@ -188,25 +212,23 @@ impl Inbox {
         } else {
             normalize(text, subject)?
         };
-        self.accept_content(id, text, Some(image))
+        self.accept_content(id, text, Some(attachment))
     }
 
     fn accept_content(
         &mut self,
         id: &str,
         text: String,
-        image: Option<Image>,
+        attachment: Option<Attachment>,
     ) -> Result<bool, String> {
         if !valid_hash(id) {
             return Err("Invalid share identifier.".into());
         }
-        validate_content(&text, image.as_ref())?;
+        validate_content(&text, attachment.as_ref())?;
         if self.known(id) {
             return Ok(false);
         }
-        if self.items.len() >= MAX_ITEMS {
-            return Err("Eight shared drafts are pending. Open Messages to use or discard one, then share again.".into());
-        }
+        self.make_room();
         let revision = self.next_revision()?;
         self.items.push(Item {
             id: id.into(),
@@ -215,9 +237,30 @@ impl Inbox {
             identity: None,
             recipient: None,
             send_attempted: false,
-            image,
+            attachment,
         });
         Ok(true)
+    }
+
+    /// A new share takes the place of one nobody was picked for, and of the oldest when full.
+    fn make_room(&mut self) {
+        let mut waiting = self.items.iter().filter(|i| i.recipient.is_some()).count();
+        let mut dropped = vec![];
+        self.items.retain(|item| {
+            let keep = item.recipient.is_some() && waiting < MAX_ITEMS;
+            if !keep {
+                dropped.push(item.id.clone());
+                waiting -= usize::from(item.recipient.is_some());
+            }
+            keep
+        });
+        self.retire(dropped);
+    }
+
+    fn retire(&mut self, ids: Vec<String>) {
+        self.receipts.extend(ids);
+        let extra = self.receipts.len().saturating_sub(64);
+        self.receipts.drain(..extra);
     }
 
     pub fn edit(
@@ -244,10 +287,7 @@ impl Inbox {
         match args.operation.as_str() {
             "discard" => {
                 let id = self.items.remove(index).id;
-                self.receipts.push(id);
-                if self.receipts.len() > 64 {
-                    self.receipts.remove(0);
-                }
+                self.retire(vec![id]);
                 self.next_revision()?;
                 Ok(None)
             }
@@ -261,7 +301,7 @@ impl Inbox {
                     return Err("This draft already has a recipient.".into());
                 }
                 let text = args.text.as_deref().unwrap_or(&item.text);
-                validate_content(text, item.image.as_ref())?;
+                validate_content(text, item.attachment.as_ref())?;
                 let text = text.to_owned();
                 let revision = self.next_revision()?;
                 let item = &mut self.items[index];
@@ -277,7 +317,7 @@ impl Inbox {
                     return Err("Choose a recipient first.".into());
                 }
                 let text = args.text.as_deref().ok_or("Draft text is missing.")?;
-                validate_content(text, item.image.as_ref())?;
+                validate_content(text, item.attachment.as_ref())?;
                 let revision = self.next_revision()?;
                 self.items[index].text = text.into();
                 self.items[index].revision = revision;
@@ -308,13 +348,9 @@ impl Inbox {
             .map(|item| item.id.clone())
             .collect();
         self.items.retain(|item| !removed.contains(&item.id));
-        for id in &removed {
-            self.receipts.push(id.clone());
-        }
-        if self.receipts.len() > 64 {
-            self.receipts.drain(..self.receipts.len() - 64);
-        }
-        !removed.is_empty()
+        let any = !removed.is_empty();
+        self.retire(removed);
+        any
     }
 }
 
@@ -340,11 +376,11 @@ mod tests {
     use super::*;
     const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    fn photo() -> Image {
-        Image {
+    fn photo() -> Attachment {
+        Attachment {
             name: "photo.jpg".into(),
             mime: "image/jpeg".into(),
-            size: IMAGE_CHUNK_BYTES + 123,
+            size: CHUNK_BYTES + 123,
         }
     }
     #[test]
@@ -352,12 +388,13 @@ mod tests {
         let mut q = Inbox::default();
         q.accept(A, "old text", "").unwrap();
         let old = serde_json::to_string(&q).unwrap();
-        assert!(!old.contains("image"));
+        assert!(!old.contains("attachment"));
         let mut q = Inbox::decode(&old).unwrap();
-        q.accept_image(B, "", "", photo()).unwrap();
+        q.edit(A, &args(&q.items[0], "assign")).unwrap();
+        q.accept_attachment(B, "", "", photo()).unwrap();
         let mut q = Inbox::decode(&serde_json::to_string(&q).unwrap()).unwrap();
         assert_eq!(q.items[1].text, "");
-        assert_eq!(q.items[1].image.as_ref().unwrap(), &photo());
+        assert_eq!(q.items[1].attachment.as_ref().unwrap(), &photo());
         q.edit(A, &args(&q.items[1], "assign")).unwrap();
         let mut change = args(&q.items[1], "draft");
         change.text = Some("A caption".into());
@@ -377,31 +414,33 @@ mod tests {
     #[test]
     fn photo_metadata_limits_atomicity_and_identity_cleanup() {
         for invalid in [
-            Image { size: 0, ..photo() },
-            Image {
-                size: MAX_IMAGE_BYTES + 1,
+            Attachment { size: 0, ..photo() },
+            Attachment {
+                size: MAX_FILE_BYTES + 1,
                 ..photo()
             },
-            Image {
+            Attachment {
                 name: "../identity".into(),
                 ..photo()
             },
-            Image {
-                mime: "text/plain".into(),
+            Attachment {
+                mime: "no type".into(),
                 ..photo()
             },
         ] {
-            assert!(Inbox::default().accept_image(A, "", "", invalid).is_err());
+            assert!(Inbox::default()
+                .accept_attachment(A, "", "", invalid)
+                .is_err());
         }
         let mut q = Inbox::default();
         assert!(transaction(
             &mut q,
-            |q| q.accept_image(A, "", "", photo()),
+            |q| q.accept_attachment(A, "", "", photo()),
             |_| Err("disk full".into())
         )
         .is_err());
         assert!(q.items.is_empty());
-        q.accept_image(A, "https://example.org", "A photo", photo())
+        q.accept_attachment(A, "https://example.org", "A photo", photo())
             .unwrap();
         assert_eq!(q.items[0].text, "A photo\n\nhttps://example.org");
         q.edit(A, &args(&q.items[0], "assign")).unwrap();
@@ -449,17 +488,55 @@ mod tests {
         assert!(normalize(&"x".repeat(MAX_TEXT_BYTES), "title").is_err());
     }
     #[test]
-    fn fifo_capacity_dedup_and_intentional_repeat() {
+    fn a_new_share_replaces_an_unpicked_one_and_the_oldest_when_full() {
         let mut q = Inbox::default();
         assert!(q.accept(A, "same link", "").unwrap());
         assert!(!q.accept(A, "same link", "").unwrap());
         assert!(q.accept(B, "same link", "").unwrap());
-        for n in 0..6 {
-            q.accept(&format!("{n:032x}"), "text", "").unwrap();
+        assert_eq!(q.items.len(), 1);
+        assert_eq!(q.items[0].id, B);
+        assert!(
+            !q.accept(A, "same link", "").unwrap(),
+            "a replaced share stays gone"
+        );
+        for n in 0..9 {
+            let last = q.items.len() - 1;
+            q.edit(A, &args(&q.items[last], "assign")).unwrap();
+            assert!(q.accept(&format!("{n:032x}"), "text", "").unwrap());
         }
-        assert!(q.accept(&format!("{:032x}", 10), "new", "").is_err());
-        assert_eq!(q.items.len(), 8);
-        assert_eq!(q.items[0].id, A);
+        assert_eq!(q.items.len(), MAX_ITEMS);
+        assert!(q.known(B) && q.items.iter().all(|item| item.id != B));
+        assert_eq!(
+            q.items
+                .iter()
+                .filter(|item| item.recipient.is_none())
+                .count(),
+            1
+        );
+    }
+    #[test]
+    fn a_long_name_keeps_its_extension() {
+        assert_eq!(short_name("ticket.pdf"), "ticket.pdf");
+        assert_eq!(short_name(" a/b\\c\n "), "abc");
+        assert_eq!(short_name("/"), "file");
+        let long = short_name(&("é".repeat(200) + ".pdf"));
+        assert_eq!(long.chars().count(), 60);
+        assert!(long.ends_with(".pdf") && long.len() <= 255);
+    }
+    #[test]
+    fn a_photo_kept_by_an_earlier_version_still_opens() {
+        let mut q = Inbox::default();
+        q.accept_attachment(A, "", "", photo()).unwrap();
+        let old = serde_json::to_string(&q)
+            .unwrap()
+            .replace("\"attachment\"", "\"image\"");
+        assert_eq!(Inbox::decode(&old).unwrap().items, q.items);
+        let pdf = Attachment {
+            name: "ticket.pdf".into(),
+            mime: "application/pdf".into(),
+            size: 9,
+        };
+        assert!(q.accept_attachment(B, "", "", pdf).unwrap());
     }
     #[test]
     fn exact_revision_identity_and_discard_receipt() {

@@ -52,7 +52,7 @@ targets:
       properties:
         CFBundleURLTypes:
           - CFBundleURLName: ratspeak
-            # ratspeak-2 opens nothing: Ratspeak Core tells 2.0 from 1.x by it.
+            # ratspeak-2 is 2.0's alone: Ratspeak Core tells it from 1.x by it, and the share sheet opens it.
             CFBundleURLSchemes:
               - ratspeak
               - lxm
@@ -132,6 +132,8 @@ targets:
     dependencies:
       - framework: libapp.a
         embed: false
+      # Ratspeak in the share sheet.
+      - target: RatspeakShare
       - sdk: AVFAudio.framework
       - sdk: CallKit.framework
       - sdk: CoreGraphics.framework
@@ -150,3 +152,49 @@ targets:
         basedOnDependencyAnalysis: false
         outputFiles:
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+  # Ratspeak in the share sheet: it leaves what was shared in the App Group and opens Ratspeak,
+  # which asks for the person (`src/text_share/ios.rs`). One item at a time, as on Android.
+  RatspeakShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: RatspeakShare
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+      - path: ratspeak_iOS/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    info:
+      path: RatspeakShare/Info.plist
+      properties:
+        CFBundleDisplayName: Ratspeak
+        CFBundleShortVersionString: 2.0.2
+        CFBundleVersion: "2000103"
+        RatspeakAppGroup: $(RATSPEAK_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 1
+              NSExtensionActivationSupportsMovieWithMaxCount: 1
+              NSExtensionActivationSupportsFileWithMaxCount: 1
+    entitlements:
+      path: RatspeakShare/RatspeakShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(RATSPEAK_APP_GROUP)
+    settings:
+      base:
+        PRODUCT_NAME: RatspeakShare
+        PRODUCT_BUNDLE_IDENTIFIER: org.ratspeak.apple.share
+        # `ios/build-device.sh --bundle-id` keeps this one inside the app's.
+        RATSPEAK_BUNDLE_SUFFIX: .share
+        DEVELOPMENT_TEAM: X92A7KF9SP
+        RATSPEAK_APP_GROUP: group.org.ratspeak.core
+        SWIFT_VERSION: "5.0"
+        ARCHS: [arm64]
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES

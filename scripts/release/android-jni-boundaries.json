@@ -29,19 +29,19 @@
           "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
         ],
         [
-          "acceptImage",
+          "acceptFile",
           "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
         ],
         [
-          "copyImage",
+          "copyFile",
           "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
         ],
         [
-          "readImageChunk",
+          "readFileChunk",
           "(Ljava/lang/String;IJ)[B"
         ],
         [
-          "pruneImages",
+          "pruneFiles",
           "(Ljava/lang/String;)V"
         ]
       ]

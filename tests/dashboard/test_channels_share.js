@@ -171,14 +171,8 @@ function main() {
     assert(nativeShareSource.indexOf("'native_channel_share_available'") !== -1);
     assert(nativeShareSource.indexOf('_isHostGated()') !== -1,
         'native previews must wait until Ratspeak Core is ready');
-    assert(nativeShareSource.indexOf('.bottom-sheet.open') !== -1,
-        'native previews must not stack over an existing decision sheet');
-    assert(nativeShareSource.indexOf('.modal-overlay.active') !== -1 &&
-        nativeShareSource.indexOf('.game-modal-overlay') !== -1 &&
-        nativeShareSource.indexOf('.block-list-overlay') !== -1 &&
-        nativeShareSource.indexOf('#rs-image-viewer.open') !== -1 &&
-        nativeShareSource.indexOf('.action-popover.open') !== -1,
-        'native previews must wait for non-sheet decision surfaces too');
+    assert(nativeShareSource.indexOf('RS.ui.dialogShown()') !== -1,
+        'native previews must not stack over an open dialog');
     assert(nativeShareSource.indexOf('deep-link://new-url') === -1,
         'the frontend must not subscribe to the plugin URL event');
     assert(nativeShareSource.indexOf('localStorage') === -1,

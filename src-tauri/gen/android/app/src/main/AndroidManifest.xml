@@ -109,12 +109,11 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <!-- Text/URLs or one image. Multi-image and arbitrary file shares are not advertised. -->
+            <!-- Text, a link, or one file of any type. Several at once are not advertised. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="image/*" />
+                <data android:mimeType="*/*" />
             </intent-filter>
             <!-- Keep mobile scheme registration static. Build-time plugin
                  rewriting can mutate platform files during native build/sign

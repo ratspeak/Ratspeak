@@ -18,25 +18,32 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Native-only, bounded photo copies. Neither URIs nor source bytes enter the WebView.
+/** Native-only, bounded copies of shared photos and files. Neither URIs nor source bytes enter the WebView.
  * Each fixed-size chunk uses standard AES-GCM with its item/index as AAD. The
  * encrypted inbox authenticates total length; reading verifies exact file length
- * and every chunk before the existing Rust image pipeline can inspect it.
+ * and every chunk before the existing Rust pipeline can inspect it.
  */
-internal class RatspeakSharedImages(private val context: Context, private val key: (Boolean) -> SecretKey) {
+internal class RatspeakSharedFiles(private val context: Context, private val key: (Boolean) -> SecretKey) {
     companion object {
         const val CHUNK = 256 * 1024
         const val MAX_BYTES = 128_000_000
+        private val MIME = Regex("[a-zA-Z0-9.+_-]{1,40}/[a-zA-Z0-9.+_-]{1,58}")
+
+        /** At most 60 characters, keeping the extension that says what the file is. */
+        internal fun shorten(name: String): String {
+            val extension = name.substringAfterLast('.', "").takeIf { it.length in 1..10 }?.let { ".$it" }.orEmpty()
+            return if (name.length <= 60) name else name.removeSuffix(extension).take(60 - extension.length).trim() + extension
+        }
         private val deadline = Executors.newSingleThreadScheduledExecutor()
-        fun imageUri(intent: Intent): Uri {
-            require(intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true)
-            require(intent.clipData == null || intent.clipData!!.itemCount == 1) { "Share one photo at a time." }
+        fun sharedUri(intent: Intent): Uri {
+            require(intent.action == Intent.ACTION_SEND)
+            require(intent.clipData == null || intent.clipData!!.itemCount == 1) { "Share one file at a time." }
             @Suppress("DEPRECATION")
             val extra = intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)
             require(extra == null || extra is Uri)
             val clip = intent.clipData?.getItemAt(0)?.uri
-            val uri = (extra as? Uri) ?: clip ?: error("No shared photo found.")
-            require(clip == null || clip == uri) { "Share one photo at a time." }
+            val uri = (extra as? Uri) ?: clip ?: error("No shared file found.")
+            require(clip == null || clip == uri) { "Share one file at a time." }
             require(uri.scheme == "content" && !uri.authority.isNullOrEmpty())
             return uri
         }
@@ -62,14 +69,17 @@ internal class RatspeakSharedImages(private val context: Context, private val ke
         val cancellation = CancellationSignal()
         val timeout = deadline.schedule({ cancellation.cancel() }, 30, TimeUnit.SECONDS)
         try {
-            var name = "photo"
+            // A caller may name only a family ("image/*"); its provider knows the type.
+            val mime = listOf(suppliedMime, resolver.getType(uri)).firstOrNull { it != null && it.matches(MIME) }
+                ?: if (suppliedMime.startsWith("image/")) "image/*" else "application/octet-stream"
+            val unnamed = if (mime.startsWith("image/")) "photo" else "file"
+            var name = unnamed
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, cancellation)?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    name = cursor.getString(0)?.filterNot { it.isISOControl() || it == '/' || it == '\\' }?.take(60)?.trim().orEmpty().ifEmpty { "photo" }
+                    name = shorten(cursor.getString(0).orEmpty().filterNot { it.isISOControl() || it == '/' || it == '\\' }.trim()).ifEmpty { unnamed }
                 }
             }
-            val mime = suppliedMime.takeIf { it.matches(Regex("image/[a-zA-Z0-9.+_*-]{1,80}")) } ?: "image/*"
-            val asset = resolver.openAssetFileDescriptor(uri, "r", cancellation) ?: error("Photo unavailable")
+            val asset = resolver.openAssetFileDescriptor(uri, "r", cancellation) ?: error("File unavailable")
             asset.use {
                 val stream = it.createInputStream()
                 val closeTimeout = deadline.schedule({ try { stream.close() } catch (_: Exception) {} }, 30, TimeUnit.SECONDS)
@@ -96,9 +106,9 @@ internal class RatspeakSharedImages(private val context: Context, private val ke
                     check()
                     val read = input.read(buffer, count, buffer.size - count)
                     if (read < 0) break
-                    require(read > 0) { "Photo provider stopped responding" }
+                    require(read > 0) { "The sharing app stopped responding" }
                     count += read
-                    require(total.toLong() + count <= maxBytes) { "Shared photo exceeds 128 MB" }
+                    require(total.toLong() + count <= maxBytes) { "Shared file exceeds 128 MB" }
                 }
                 if (count == 0) break
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -109,7 +119,7 @@ internal class RatspeakSharedImages(private val context: Context, private val ke
                 total += count
                 if (count < CHUNK) break
             }
-            require(total > 0) { "Shared photo is empty" }
+            require(total > 0) { "Shared file is empty" }
             check()
             output.fd.sync()
             destination.finishWrite(output)
@@ -146,7 +156,7 @@ internal class RatspeakSharedImages(private val context: Context, private val ke
         val pattern = Regex("shared-image-([0-9a-f]{32})\\.sealed(?:\\.bak|\\.new)?")
         context.noBackupFilesDir.listFiles()?.forEach { candidate ->
             val id = pattern.matchEntire(candidate.name)?.groupValues?.get(1)
-            if (id != null && id !in keep) check(candidate.delete()) { "Shared photo cleanup failed" }
+            if (id != null && id !in keep) check(candidate.delete()) { "Shared file cleanup failed" }
         }
     }
 }

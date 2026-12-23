@@ -132,7 +132,7 @@
     /* Controls take touch-action: manipulation from the kit (07-ui-components.css), at every width;
        these are the rows drawn as plain elements. */
     .nr-btn, .danger-btn, .ui-tab, .conn-row,
-    .contacts-row, .bottom-sheet-item, .fab-picker-row,
+    .contacts-row, .bottom-sheet-item,
     .log-filter, .panel-header-btn, .modal-close, .mobile-back-btn,
     .toolbar-dropdown-btn, .toolbar-dropdown-item, .theme-toggle, .selector-badge,
     .emoji-picker-item {
@@ -472,7 +472,7 @@
     /* On the keyboard, the home indicator's inset is hidden under it: no blank band below. */
     html[data-keyboard-platform="ios"].keyboard-open .ui-modal:focus-within > .ui-dialog,
     html[data-keyboard-platform="ios"].keyboard-open .ui-modal.ui-modal--keeps-keyboard > .ui-dialog {
-        max-height: calc(var(--visual-viewport-height, 100dvh) - var(--space-8));
+        max-height: calc(var(--visual-viewport-height, 100dvh) - max(var(--space-8), var(--sat)));
         padding-bottom: 0;
     }
     .bottom-sheet-handle {

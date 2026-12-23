@@ -67,8 +67,8 @@ function fixture() {
     vm.createContext(ctx);
     for (const name of ['_canonicalConversationHash', '_pendingAttachmentName', '_looksLikeImageAttachment',
         '_attachmentCancelledError', '_readBlobBase64', '_appendStageChunk', '_holdHostLink', '_attachmentStagingExpired', '_stageAttachmentBlob',
-        '_stageAttachmentBlobHeld', 'clearPendingFile', '_imagesPreparedHere', '_restageImage',
-        '_isCurrentPendingAttachment', '_imageProfileLabel', '_stageSelectedImage', 'attachSharedImage', 'handleFileSelected']) {
+        '_stageAttachmentBlobHeld', 'removePendingFile', 'clearPendingFile', '_imagesPreparedHere', '_restageImage',
+        '_isCurrentPendingAttachment', '_imageProfileLabel', '_stageSelectedImage', 'attachShared', 'attachFile', 'handleFileSelected']) {
         vm.runInContext(extract(name), ctx);
     }
     function pick(image = false) {
@@ -146,7 +146,7 @@ function fixture() {
 
     const native = fixture(); const original = native.pick(); await original.stage_promise;
     native.hooks.cancel = deferred(); let nativeStarted = false;
-    const shared = native.ctx.attachSharedImage({ name: 'shared.jpg', size: 1200000, mime: 'image/jpeg' }, () => {
+    const shared = native.ctx.attachShared({ name: 'shared.jpg', size: 1200000, mime: 'image/jpeg' }, () => {
         nativeStarted = true; assert.equal(native.stages.size, 0);
         native.stages.set('native', { size: 1200000 }); return Promise.resolve('native');
     });

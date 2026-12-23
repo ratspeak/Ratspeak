@@ -26,13 +26,7 @@
     function uiBlocksChannelShare() {
         if (document.visibilityState !== 'visible') return true;
         if (typeof _isHostGated === 'function' && _isHostGated()) return true;
-        return !!document.querySelector(
-            '.bottom-sheet.open, .bottom-sheet-overlay.active, ' +
-            '.modal-overlay.active, .game-modal-overlay, .block-list-overlay, ' +
-            '#rs-image-viewer.open, .action-popover.open, ' +
-            '[class*="-scrim"].active, ' +
-            '[role="dialog"][aria-modal="true"]:not(.bottom-sheet)'
-        );
+        return RS.ui.dialogShown();
     }
 
     function scheduleDrain(delay) {

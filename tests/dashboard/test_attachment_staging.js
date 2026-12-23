@@ -41,6 +41,7 @@ function fixture(size, options = {}) {
         _chooseImageSize: async () => { choices.push('size'); return options.cancelChoice ? null : 'medium'; },
         _chooseImageFileFallback: async () => { choices.push('file'); return 'file'; },
         clearPendingFile() { ctx._pendingAttachmentToken++; ctx.lxmfPendingFile = null; },
+        removePendingFile() { ctx.clearPendingFile(); },
         FileReader: class {
             readAsDataURL(blob) {
                 assert.equal(reading, false, 'only one chunk may be read at once');
@@ -117,7 +118,7 @@ function fixture(size, options = {}) {
         '_appendStageChunk', '_holdHostLink', '_attachmentStagingExpired', '_stageAttachmentBlob', '_stageAttachmentBlobHeld',
         '_looksLikeImageAttachment', '_attachmentCancelledError', '_imagesPreparedHere', '_restageImage',
         '_isCurrentPendingAttachment', '_imageProfileLabel', '_finishPendingImageAsFile',
-        '_stageSelectedImage', 'handleFileSelected']) {
+        '_stageSelectedImage', 'attachFile', 'handleFileSelected']) {
         vm.runInContext(extract(name), ctx);
     }
     return {

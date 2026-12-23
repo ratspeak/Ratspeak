@@ -28,7 +28,7 @@ done
 case "$derived" in /*) ;; *) derived="$PWD/$derived" ;; esac
 
 settings=("RATSPEAK_APP_GROUP=$group")
-if [[ -n "$bundle_id" ]]; then settings+=("PRODUCT_BUNDLE_IDENTIFIER=$bundle_id"); fi
+if [[ -n "$bundle_id" ]]; then settings+=("PRODUCT_BUNDLE_IDENTIFIER=$bundle_id\$(RATSPEAK_BUNDLE_SUFFIX)"); fi
 settings+=(CODE_SIGN_STYLE=Automatic)
 
 apple="$repo/src-tauri/gen/apple"

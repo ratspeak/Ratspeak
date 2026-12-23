@@ -10,6 +10,7 @@
 		090776E6170ADE7C67826358 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1761BAEB380B3C49A6C61EE0 /* WebKit.framework */; };
 		09C27D23537F7E8933DC3383 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0813F626C37D7804C9580E65 /* PrivacyInfo.xcprivacy */; };
 		1790D148B2BA41781B6BAC8E /* AVFAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7914A6377DBE88D26C76F5EC /* AVFAudio.framework */; };
+		29DD699179A58BF89D37C640 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C43C77D8EBC25BA8ED2AC421 /* ShareViewController.swift */; };
 		2E0F5B881FADDBAB4BB805C6 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 2E9BF6B30D57306E023AF667 /* assets */; };
 		3AFECF06DB3749B719B25A9F /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C1D65839F75EF5BD851F181C /* MetalKit.framework */; };
 		3C69065B8E97EFD9386FC636 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 7FCB0EE758931AA0239C1C7A /* LaunchScreen.storyboard */; };
@@ -23,10 +24,36 @@
 		8B8DCEACFDBAED3012F5CDE9 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B8C9CE60798EA62A840BDD55 /* CoreGraphics.framework */; };
 		8F7922769D8D4FBA998A2F70 /* RatspeakRingtone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9A734AC0D79D8B18F175EC /* RatspeakRingtone.swift */; };
 		A3B2A8D9AB0D8BA372D1650C /* CallKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C4217DA5B2E2350B661D6E91 /* CallKit.framework */; };
+		A7586DE5B58B439BD177404D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0813F626C37D7804C9580E65 /* PrivacyInfo.xcprivacy */; };
 		B3C47F4975300869405BE078 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E3E4819C932708665B9470C1 /* Security.framework */; };
+		E141C964EDF0849B93140C87 /* RatspeakShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 3008BB81A42EC4CFE45072F8 /* RatspeakShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F72579E305F7882D70E46D8E /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = E8738DFE9AC232CFFBA9F4D6 /* main.mm */; };
 		FD58DD1D74D7F7863EC8EABD /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A62DE8120B0F8E5EE6C74A4 /* libapp.a */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		9713E9EA503B77514B0A0868 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4CB4C8E11C5B798E2DCB2CCE /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DBC75DC4F3F3351F2BEF6AA8;
+			remoteInfo = RatspeakShare;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		410AE30EA60EF79F004B2C27 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				E141C964EDF0849B93140C87 /* RatspeakShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		01533B315073A1273626741E /* hide_callers.rs */ = {isa = PBXFileReference; path = hide_callers.rs; sourceTree = "<group>"; };
@@ -49,6 +76,7 @@
 		295605E93B41FD204DD1F04C /* network_app.rs */ = {isa = PBXFileReference; path = network_app.rs; sourceTree = "<group>"; };
 		2BC7F0CF26C7E526B07787E2 /* ios_standalone.rs */ = {isa = PBXFileReference; path = ios_standalone.rs; sourceTree = "<group>"; };
 		2E9BF6B30D57306E023AF667 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		3008BB81A42EC4CFE45072F8 /* RatspeakShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = RatspeakShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		32362064E80F2706EC43B0EA /* ratspeak_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ratspeak_iOS.entitlements; sourceTree = "<group>"; };
 		340569DAD9ABC472FDF7C75E /* RatspeakCallKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatspeakCallKit.swift; sourceTree = "<group>"; };
 		3D3540AD83DD3842FC27E84D /* preferences.rs */ = {isa = PBXFileReference; path = preferences.rs; sourceTree = "<group>"; };
@@ -57,6 +85,7 @@
 		45BBA91CDD9674470E0F1DD0 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		489122D14432AC0D8163C45A /* ios_client.rs */ = {isa = PBXFileReference; path = ios_client.rs; sourceTree = "<group>"; };
 		4A5C0EA1D3A86FC1A976D9BE /* stored_attachment.rs */ = {isa = PBXFileReference; path = stored_attachment.rs; sourceTree = "<group>"; };
+		542B9F63548279A01206AFE0 /* service.rs */ = {isa = PBXFileReference; path = service.rs; sourceTree = "<group>"; };
 		75C65A680D786481FE105B96 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		7914A6377DBE88D26C76F5EC /* AVFAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFAudio.framework; path = System/Library/Frameworks/AVFAudio.framework; sourceTree = SDKROOT; };
 		7E84A4E92A16D62613E0C743 /* ratspeak-ring.caf */ = {isa = PBXFileReference; path = "ratspeak-ring.caf"; sourceTree = "<group>"; };
@@ -83,6 +112,7 @@
 		BA03620D4C57DA1F7DCEF918 /* link_grant.rs */ = {isa = PBXFileReference; path = link_grant.rs; sourceTree = "<group>"; };
 		C1D65839F75EF5BD851F181C /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		C4217DA5B2E2350B661D6E91 /* CallKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CallKit.framework; path = System/Library/Frameworks/CallKit.framework; sourceTree = SDKROOT; };
+		C43C77D8EBC25BA8ED2AC421 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		D08F0FE040DB912E7DFC23B1 /* network_autostart.rs */ = {isa = PBXFileReference; path = network_autostart.rs; sourceTree = "<group>"; };
 		DB855AAF4EE0AE2F14EEEDB8 /* clipboard_image.rs */ = {isa = PBXFileReference; path = clipboard_image.rs; sourceTree = "<group>"; };
 		DC6D5356C0005ECA7F3401AE /* local_image.rs */ = {isa = PBXFileReference; path = local_image.rs; sourceTree = "<group>"; };
@@ -90,6 +120,7 @@
 		E837EFB50A9C7BEE7D3C248F /* model.rs */ = {isa = PBXFileReference; path = model.rs; sourceTree = "<group>"; };
 		E8738DFE9AC232CFFBA9F4D6 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
 		E8EC261FB4E549F8EC89961B /* audio_device.rs */ = {isa = PBXFileReference; path = audio_device.rs; sourceTree = "<group>"; };
+		F5C1EBC349D9D68713365867 /* ios.rs */ = {isa = PBXFileReference; path = ios.rs; sourceTree = "<group>"; };
 		F9A1D09D53C74DF25D36FEE5 /* RatspeakAudioDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatspeakAudioDevice.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -122,6 +153,7 @@
 				7FCB0EE758931AA0239C1C7A /* LaunchScreen.storyboard */,
 				BA72DA62F238E0111C4F9282 /* Externals */,
 				9D163D3F34B13BCEF68140F8 /* ratspeak_iOS */,
+				63D7383B82D7D431A276EA65 /* RatspeakShare */,
 				404087F22EAFBE993659E20C /* Sources */,
 				BFB660D4B7171DF552D7E866 /* src */,
 				AA4B2E669CB237F5C2BA00A9 /* Frameworks */,
@@ -155,6 +187,14 @@
 				B6D3A385C0A54313D8AF21D2 /* bindings */,
 			);
 			path = ratspeak;
+			sourceTree = "<group>";
+		};
+		63D7383B82D7D431A276EA65 /* RatspeakShare */ = {
+			isa = PBXGroup;
+			children = (
+				C43C77D8EBC25BA8ED2AC421 /* ShareViewController.swift */,
+			);
+			path = RatspeakShare;
 			sourceTree = "<group>";
 		};
 		9D163D3F34B13BCEF68140F8 /* ratspeak_iOS */ = {
@@ -250,6 +290,7 @@
 			isa = PBXGroup;
 			children = (
 				1CB7D0B71AC0A8D943A2083E /* ratspeak_iOS.app */,
+				3008BB81A42EC4CFE45072F8 /* RatspeakShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -258,9 +299,18 @@
 			isa = PBXGroup;
 			children = (
 				046619EB6F750FAB068159DE /* android.rs */,
+				F5C1EBC349D9D68713365867 /* ios.rs */,
 				E837EFB50A9C7BEE7D3C248F /* model.rs */,
+				542B9F63548279A01206AFE0 /* service.rs */,
 			);
 			path = text_share;
+			sourceTree = "<group>";
+		};
+		"TEMP_C2870749-71C0-4773-B5A6-DD199418FFAA" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -274,10 +324,12 @@
 				CC233411AC13E0EAC5865E42 /* Sources */,
 				C45C16C85CFDA6E0AD63614D /* Resources */,
 				A6D4ED0B39E20FC1EFD5C6EC /* Frameworks */,
+				410AE30EA60EF79F004B2C27 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				930AC0E3B9358F7E2A863FAF /* PBXTargetDependency */,
 			);
 			name = ratspeak_iOS;
 			packageProductDependencies = (
@@ -285,6 +337,24 @@
 			productName = ratspeak_iOS;
 			productReference = 1CB7D0B71AC0A8D943A2083E /* ratspeak_iOS.app */;
 			productType = "com.apple.product-type.application";
+		};
+		DBC75DC4F3F3351F2BEF6AA8 /* RatspeakShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 660FD0188F8B90792F1CC1DD /* Build configuration list for PBXNativeTarget "RatspeakShare" */;
+			buildPhases = (
+				A4B12A69F36C9E5ABB7ED382 /* Sources */,
+				0DD8E05F69FC68BA597179A2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RatspeakShare;
+			packageProductDependencies = (
+			);
+			productName = RatspeakShare;
+			productReference = 3008BB81A42EC4CFE45072F8 /* RatspeakShare.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -296,6 +366,9 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					27A2A129950C241B9FA293B5 = {
+						DevelopmentTeam = X92A7KF9SP;
+					};
+					DBC75DC4F3F3351F2BEF6AA8 = {
 						DevelopmentTeam = X92A7KF9SP;
 					};
 				};
@@ -314,12 +387,21 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				DBC75DC4F3F3351F2BEF6AA8 /* RatspeakShare */,
 				27A2A129950C241B9FA293B5 /* ratspeak_iOS */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		0DD8E05F69FC68BA597179A2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A7586DE5B58B439BD177404D /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C45C16C85CFDA6E0AD63614D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -358,6 +440,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A4B12A69F36C9E5ABB7ED382 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				29DD699179A58BF89D37C640 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CC233411AC13E0EAC5865E42 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -370,6 +460,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		930AC0E3B9358F7E2A863FAF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DBC75DC4F3F3351F2BEF6AA8 /* RatspeakShare */;
+			targetProxy = 9713E9EA503B77514B0A0868 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		1225E9CBFFFE5AF9286B56FC /* debug */ = {
@@ -491,6 +589,31 @@
 			};
 			name = release;
 		};
+		59F52F113D3605B06012E548 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = (
+					arm64,
+				);
+				CODE_SIGN_ENTITLEMENTS = RatspeakShare/RatspeakShare.entitlements;
+				DEVELOPMENT_TEAM = X92A7KF9SP;
+				INFOPLIST_FILE = RatspeakShare/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.ratspeak.apple.share;
+				PRODUCT_NAME = RatspeakShare;
+				RATSPEAK_APP_GROUP = group.org.ratspeak.core;
+				RATSPEAK_BUNDLE_SUFFIX = .share;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
 		5ADE9E1203C181B0F8E227A9 /* release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -526,6 +649,31 @@
 				VALID_ARCHS = arm64;
 			};
 			name = release;
+		};
+		6FD688B8755694CA151B2D20 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = (
+					arm64,
+				);
+				CODE_SIGN_ENTITLEMENTS = RatspeakShare/RatspeakShare.entitlements;
+				DEVELOPMENT_TEAM = X92A7KF9SP;
+				INFOPLIST_FILE = RatspeakShare/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = org.ratspeak.apple.share;
+				PRODUCT_NAME = RatspeakShare;
+				RATSPEAK_APP_GROUP = group.org.ratspeak.core;
+				RATSPEAK_BUNDLE_SUFFIX = .share;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = debug;
 		};
 		9C21BC4CB337B782BDD618BE /* debug */ = {
 			isa = XCBuildConfiguration;
@@ -566,6 +714,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		660FD0188F8B90792F1CC1DD /* Build configuration list for PBXNativeTarget "RatspeakShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6FD688B8755694CA151B2D20 /* debug */,
+				59F52F113D3605B06012E548 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
 		BC2A384C091D2899B3D35521 /* Build configuration list for PBXNativeTarget "ratspeak_iOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

@@ -37,30 +37,31 @@ object RatspeakTextShares {
     private fun context(): Context = checkNotNull(appContext) { "Text sharing unavailable" }
     private fun file(): AtomicFile = AtomicFile(File(context().noBackupFilesDir, FILE))
 
-    // Only text or one image. Never coerce arbitrary content URIs to text.
+    // Text, a link, or one file. Never coerce a content URI to text.
     fun receive(intent: Intent?, restoredId: String? = null): String? {
         if (intent?.action == Intent.ACTION_SEND_MULTIPLE) {
-            showError("Share one photo at a time.")
+            showError("Share one photo or file at a time.")
             return null
         }
         if (intent?.action != Intent.ACTION_SEND) return null
         val id = restoredId?.takeIf { it.matches(Regex("[0-9a-f]{32}")) }
             ?: UUID.randomUUID().toString().replace("-", "")
         try {
-            val image = intent.type?.startsWith("image/") == true
-            require(intent.type == "text/plain" || image)
-            val uri = if (image) RatspeakSharedImages.imageUri(intent).toString() else null
+            val type = intent.type ?: "application/octet-stream"
             val extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
                 ?: intent.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text
-            require((image || extra != null) && (extra?.length ?: 0) <= 65536)
+            // A link may come with a preview picture; a text file has no text of its own.
+            val file = !type.startsWith("text/") || extra.isNullOrBlank()
+            val uri = if (file) RatspeakSharedFiles.sharedUri(intent).toString() else null
+            require((extra?.length ?: 0) <= 65536)
             val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)
             require(subject == null || subject.length <= 2048)
             val text = extra?.toString() ?: ""
             val title = subject?.toString() ?: ""
             require(text.toByteArray(Charsets.UTF_8).size <= 65536)
             worker.execute {
-                val error = try { if (uri != null) acceptImage(id, text, title, uri, intent.type ?: "image/*") else accept(id, text, title) }
-                    catch (_: Exception) { "Could not save this share. Open Ratspeak and try sharing again." }
+                val error = try { if (uri != null) acceptFile(id, text, title, uri, type) else accept(id, text, title) }
+                    catch (_: Exception) { "Ratspeak could not save this. Try sharing it again." }
                     catch (_: UnsatisfiedLinkError) { "Ratspeak is still starting. Try sharing again." }
                 if (error.isNotEmpty()) showError(error)
                 else main.post {
@@ -75,7 +76,7 @@ object RatspeakTextShares {
                 }
             }
         } catch (_: Exception) {
-            showError("Share text or a link up to 64 KiB, or one photo up to 128 MB, then try again.")
+            showError("Ratspeak can’t take this. Share text, a link, or one file up to 128 MB.")
         }
         // Saved-state ID belongs to this Activity delivery, never to an extra
         // supplied by another app. Deliberate onNewIntent shares get fresh IDs.
@@ -154,17 +155,17 @@ object RatspeakTextShares {
     private external fun accept(id: String, text: String, subject: String): String
 
     @JvmStatic
-    private external fun acceptImage(id: String, text: String, subject: String, uri: String, mime: String): String
+    private external fun acceptFile(id: String, text: String, subject: String, uri: String, mime: String): String
 
     @JvmStatic
-    fun copyImage(id: String, uri: String, mime: String): String = RatspeakSharedImages(context(), ::key).copy(id, uri, mime)
+    fun copyFile(id: String, uri: String, mime: String): String = RatspeakSharedFiles(context(), ::key).copy(id, uri, mime)
 
     @JvmStatic
-    fun readImageChunk(id: String, index: Int, size: Long): ByteArray = RatspeakSharedImages(context(), ::key).readChunk(id, index, size)
+    fun readFileChunk(id: String, index: Int, size: Long): ByteArray = RatspeakSharedFiles(context(), ::key).readChunk(id, index, size)
 
     @JvmStatic
-    fun pruneImages(ids: String) {
+    fun pruneFiles(ids: String) {
         val values = JSONArray(ids)
-        RatspeakSharedImages(context(), ::key).prune((0 until values.length()).map { values.getString(it) }.toSet())
+        RatspeakSharedFiles(context(), ::key).prune((0 until values.length()).map { values.getString(it) }.toSet())
     }
 }

@@ -20,10 +20,10 @@ import java.util.UUID
 import javax.crypto.KeyGenerator
 
 @RunWith(AndroidJUnit4::class)
-class RatspeakSharedImagesTest {
+class RatspeakSharedFilesTest {
     private val id = "a".repeat(32)
     private val second = "b".repeat(32)
-    private fun isolated(test: (RatspeakSharedImages, File) -> Unit) {
+    private fun isolated(test: (RatspeakSharedFiles, File) -> Unit) {
         val base = ApplicationProvider.getApplicationContext<Context>()
         val directory = File(base.cacheDir, "shared-image-test-${UUID.randomUUID()}")
         assertTrue(directory.mkdir())
@@ -34,7 +34,7 @@ class RatspeakSharedImagesTest {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
         val context = object : ContextWrapper(base) { override fun getNoBackupFilesDir() = directory }
-        try { test(RatspeakSharedImages(context) { key }, directory) }
+        try { test(RatspeakSharedFiles(context) { key }, directory) }
         finally {
             KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
             assertTrue(directory.deleteRecursively())
@@ -44,27 +44,36 @@ class RatspeakSharedImagesTest {
     @Test fun oneContentUriOnlyAndClipFallback() {
         val uri = Uri.parse("content://synthetic.photos/one")
         val intent = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
-        assertEquals(uri, RatspeakSharedImages.imageUri(intent))
+        assertEquals(uri, RatspeakSharedFiles.sharedUri(intent))
         intent.clipData = ClipData.newRawUri("photo", uri)
-        assertEquals(uri, RatspeakSharedImages.imageUri(intent))
+        assertEquals(uri, RatspeakSharedFiles.sharedUri(intent))
         intent.removeExtra(Intent.EXTRA_STREAM)
-        assertEquals(uri, RatspeakSharedImages.imageUri(intent))
+        assertEquals(uri, RatspeakSharedFiles.sharedUri(intent))
+        assertEquals(uri, RatspeakSharedFiles.sharedUri(intent.setType("application/pdf")))
         intent.clipData!!.addItem(ClipData.Item(Uri.parse("content://synthetic.photos/two")))
-        assertThrows(Exception::class.java) { RatspeakSharedImages.imageUri(intent) }
+        assertThrows(Exception::class.java) { RatspeakSharedFiles.sharedUri(intent) }
         intent.clipData = null
         intent.putExtra(Intent.EXTRA_STREAM, Uri.parse("file:///data/private"))
-        assertThrows(Exception::class.java) { RatspeakSharedImages.imageUri(intent) }
+        assertThrows(Exception::class.java) { RatspeakSharedFiles.sharedUri(intent) }
         intent.putExtra(Intent.EXTRA_STREAM, uri).setAction(Intent.ACTION_SEND_MULTIPLE)
-        assertThrows(Exception::class.java) { RatspeakSharedImages.imageUri(intent) }
+        assertThrows(Exception::class.java) { RatspeakSharedFiles.sharedUri(intent) }
+    }
+
+    @Test fun aLongNameKeepsItsExtension() {
+        assertEquals("ticket.pdf", RatspeakSharedFiles.shorten("ticket.pdf"))
+        val long = RatspeakSharedFiles.shorten("a".repeat(200) + ".pdf")
+        assertEquals(60, long.length)
+        assertTrue(long.endsWith(".pdf"))
+        assertEquals(60, RatspeakSharedFiles.shorten("b".repeat(200)).length)
     }
 
     @Test fun encryptedChunksAuthenticateIdentityOrderLengthAndBytes() = isolated { store, dir ->
-        val source = ByteArray(RatspeakSharedImages.CHUNK + 39) { (it % 251).toByte() }
+        val source = ByteArray(RatspeakSharedFiles.CHUNK + 39) { (it % 251).toByte() }
         assertEquals(source.size, store.seal(id, ByteArrayInputStream(source)))
         val file = File(dir, "shared-image-$id.sealed")
         assertFalse(file.readBytes().take(100) == source.take(100))
-        assertArrayEquals(source.copyOfRange(0, RatspeakSharedImages.CHUNK), store.readChunk(id, 0, source.size.toLong()))
-        assertArrayEquals(source.copyOfRange(RatspeakSharedImages.CHUNK, source.size), store.readChunk(id, 1, source.size.toLong()))
+        assertArrayEquals(source.copyOfRange(0, RatspeakSharedFiles.CHUNK), store.readChunk(id, 0, source.size.toLong()))
+        assertArrayEquals(source.copyOfRange(RatspeakSharedFiles.CHUNK, source.size), store.readChunk(id, 1, source.size.toLong()))
         assertThrows(Exception::class.java) { store.readChunk(id, 2, source.size.toLong()) }
         assertThrows(Exception::class.java) { store.readChunk(id, 0, source.size.toLong() - 1) }
         file.copyTo(File(dir, "shared-image-$second.sealed"))

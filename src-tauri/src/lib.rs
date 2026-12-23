@@ -57,7 +57,7 @@ mod shut_down;
 mod standalone_lock;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod stored_attachment;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "ios", test))]
 mod text_share;
 
 pub(crate) const PRODUCT_NAME: &str = ratspeak_messenger::alerts::PRODUCT_NAME;
@@ -1294,10 +1294,12 @@ pub fn run() {
             paper_deep_link::ack_native_paper_link,
             channel_links::api_channel_share,
             channel_links::api_preview_channel_share,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             text_share::list_text_shares,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             text_share::edit_text_share,
+            #[cfg(target_os = "ios")]
+            text_share::read_shared_file,
             #[cfg(target_os = "android")]
             android_audio::device::voice_ringtone_play,
             #[cfg(target_os = "android")]
@@ -1464,7 +1466,7 @@ pub fn run() {
                 ratspeak_shell::window_fit::fit_desktop_layout(app.handle());
             }
             channel_deep_link::install(app);
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             text_share::install(app.handle());
 
             #[cfg(all(

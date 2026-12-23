@@ -112,8 +112,8 @@ for declaration in \
 done
 
 team_setting_count="$(grep -Ec "DEVELOPMENT_TEAM = \"?$expected_team_id\"?;" "$project_file" || true)"
-if [[ "$team_setting_count" -ne 2 ]]; then
-  echo "$project_file: expected both build configurations to use team $expected_team_id, found $team_setting_count" >&2
+if [[ "$team_setting_count" -ne 4 ]]; then
+  echo "$project_file: expected both targets' configurations to use team $expected_team_id, found $team_setting_count" >&2
   exit 1
 fi
 
@@ -150,8 +150,8 @@ if [[ "$entitlement_groups" != '["$(RATSPEAK_APP_GROUP)"]' ]]; then
   exit 1
 fi
 group_setting_count="$(grep -Fc 'RATSPEAK_APP_GROUP = group.org.ratspeak.core;' "$project_file" || true)"
-if [[ "$group_setting_count" -ne 2 ]]; then
-  echo "$project_file: expected both build configurations to name group.org.ratspeak.core, found $group_setting_count" >&2
+if [[ "$group_setting_count" -ne 4 ]]; then
+  echo "$project_file: expected both targets' configurations to name group.org.ratspeak.core, found $group_setting_count" >&2
   exit 1
 fi
 if ! grep -Fq 'RATSPEAK_APP_GROUP: group.org.ratspeak.core' "$project_model"; then
@@ -164,6 +164,23 @@ if [[ "$entitlements_setting_count" -ne 2 ]]; then
   echo "$project_file: expected both build configurations to sign the entitlements file, found $entitlements_setting_count" >&2
   exit 1
 fi
+
+# Ratspeak in the share sheet: its files land in the App Group, where Ratspeak looks for them.
+share_info="$repo_root/src-tauri/gen/apple/RatspeakShare/Info.plist"
+share_entitlements="$repo_root/src-tauri/gen/apple/RatspeakShare/RatspeakShare.entitlements"
+plutil -lint "$share_info" "$share_entitlements" >/dev/null
+expect_raw "$share_info" NSExtension.NSExtensionPointIdentifier com.apple.share-services
+expect_raw "$share_info" RatspeakAppGroup '$(RATSPEAK_APP_GROUP)'
+expect_raw "$share_info" CFBundleShortVersionString "$expected_version"
+expect_raw "$share_info" CFBundleVersion "$expected_build"
+expect_json "$share_entitlements" 'com\.apple\.security\.application-groups' '["$(RATSPEAK_APP_GROUP)"]'
+for setting in 'PRODUCT_BUNDLE_IDENTIFIER = org.ratspeak.apple.share;' 'APPLICATION_EXTENSION_API_ONLY = YES;' \
+  'CODE_SIGN_ENTITLEMENTS = RatspeakShare/RatspeakShare.entitlements;'; do
+  if [[ "$(grep -Fc "$setting" "$project_file" || true)" -ne 2 ]]; then
+    echo "$project_file: expected both share-sheet configurations to set $setting" >&2
+    exit 1
+  fi
+done
 
 # Every declaration of the build agrees: project.yml (xcodegen rewrites the plists from it) and
 # tauri.conf.json (Android's versionCode, Tauri's iOS bundle version).

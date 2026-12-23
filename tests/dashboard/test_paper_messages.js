@@ -345,9 +345,10 @@ const PREVIEW = {
     let decoderOpts = null;
     const bridgeContext = {
         window: { __RATSPEAK_MOBILE__: true, openPaperDecoder: opts => { decoderOpts = opts; return {}; } },
-        document: { visibilityState: 'visible', body: {}, querySelector: () => null, addEventListener() {} },
+        document: { visibilityState: 'visible', body: {}, addEventListener() {} },
         RS: {
             diag() {},
+            ui: { dialogShown: () => false },
             listen: () => Promise.resolve(() => {}),
             invoke(command, args) {
                 bridgeCalls.push([command, args]);

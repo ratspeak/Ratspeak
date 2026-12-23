@@ -24,21 +24,18 @@ function inbox() {
 function page(native, options) {
     options = options || {};
     var state = { gated: !!options.gated, dialog: false, timers: [], presented: [], invokes: [],
-        blockerSelector: '', listener: null, observer: null, visibility: null, deferred: [],
+        listener: null, observer: null, visibility: null, deferred: [],
         deferPeek: !!options.deferPeek, failPeek: false, failAck: false,
         failPresentation: false, malformed: null, onPresent: null };
     var document = {
         visibilityState: options.hidden ? 'hidden' : 'visible', body: {},
         addEventListener: function(name, callback) {
             assert.strictEqual(name, 'visibilitychange'); state.visibility = callback;
-        },
-        querySelector: function(selector) {
-            state.blockerSelector = selector;
-            return state.dialog ? {} : null;
         }
     };
     var rs = {
         diag: function() {},
+        ui: { dialogShown: function() { return state.dialog; } },
         listen: function(name, handler, settings) {
             assert.strictEqual(name, 'native_channel_share_available');
             assert.strictEqual(settings.required, true);
@@ -103,10 +100,6 @@ async function main() {
     var current = page(native, { gated: true }); await current.settle();
     assert.strictEqual(current.invokes.length, 0);
     current.gated = false; current.observer(); await current.settle();
-    ['.bottom-sheet.open', '.modal-overlay.active', '.game-modal-overlay', '.block-list-overlay',
-        '#rs-image-viewer.open', '.action-popover.open', '[class*="-scrim"].active'].forEach(function(selector) {
-        assert(current.blockerSelector.includes(selector));
-    });
     assert.strictEqual(current.presented[0], first);
     assert.strictEqual(native.pending, null);
     assert.strictEqual(current.count('ack_native_channel_share'), 1);

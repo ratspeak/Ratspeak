@@ -27,7 +27,7 @@ function fixture(disposition='still',prompt=true,choice='medium') {
         }}
     };
     vm.createContext(ctx);
-    for(const name of ['_isCurrentPendingAttachment','_finishPendingImageAsFile','_restageImage','_stageSelectedImage','attachSharedImage']) vm.runInContext(extract(name),ctx);
+    for(const name of ['_isCurrentPendingAttachment','_finishPendingImageAsFile','_restageImage','_stageSelectedImage','_looksLikeImageAttachment','removePendingFile','attachShared']) vm.runInContext(extract(name),ctx);
     return{ctx,calls,choices};
 }
 (async()=>{
@@ -50,7 +50,7 @@ function fixture(disposition='still',prompt=true,choice='medium') {
     assert(dialogs.includes("_rsText('span', 'ui-tag ui-tag--accent', 'Recommended')"),'Recommended is the kit accent tag (4 px, sentence case), never a pill');
     for(const [disposition,prompt,choice,expected] of [['still',true,'medium','prepare_image_attachment_stage'],['still',false,'actual','prepare_image_attachment_stage'],['animated',false,'file','mark_image_attachment_stage_as_file']]){
         const f=fixture(disposition,prompt,choice);
-        const pending=f.ctx.attachSharedImage({name:'original.jpg',mime:'image/jpeg',size:2_000_000},Promise.resolve('native-token'));
+        const pending=f.ctx.attachShared({name:'original.jpg',mime:'image/jpeg',size:2_000_000},()=>Promise.resolve('native-token'));
         assert.equal(await pending.stage_promise,'native-token');
         assert(f.calls.some(c=>c.name===expected));
         assert.equal(pending.preparing,false);
@@ -61,24 +61,38 @@ function fixture(disposition='still',prompt=true,choice='medium') {
         assert.deepEqual(f.choices, prompt || disposition !== 'still' ? ['dismiss-keyboard', disposition==='still'?'size':'fallback'] : []);
     }
     const cancelled=fixture('still',true,null);
-    const pending=cancelled.ctx.attachSharedImage({name:'photo.jpg'},Promise.resolve('cancel-token'));
+    let removed=0;
+    const pending=cancelled.ctx.attachShared({name:'photo.jpg'},()=>Promise.resolve('cancel-token'),()=>removed++);
     assert.equal(await pending.stage_promise,null);
     assert.equal(cancelled.ctx.lxmfPendingFile,null);
+    assert.equal(removed,1,'Cancel in the size chooser lets the share go');
     assert(cancelled.calls.some(c=>c.name==='cancel_attachment_stage'));
     const stale=fixture();let resolve;
-    const late=stale.ctx.attachSharedImage({name:'photo.jpg'},new Promise(r=>resolve=r));
+    const late=stale.ctx.attachShared({name:'photo.jpg'},()=>new Promise(r=>resolve=r));
+    for(let i=0;i<5;i++)await Promise.resolve();
     stale.ctx.clearPendingFile();resolve('late-token');
     assert.equal(await late.stage_promise,null);
     assert(stale.calls.some(c=>c.name==='cancel_attachment_stage'));
     assert(!stale.calls.some(c=>c.name==='inspect_image_attachment_stage'));
     const dismissed=fixture();let settled;
     dismissed.ctx.RS.composer.dismissForReplacement=()=>new Promise(r=>settled=r);
-    const waiting=dismissed.ctx.attachSharedImage({name:'photo.jpg'},Promise.resolve('waiting-token'));
+    const waiting=dismissed.ctx.attachShared({name:'photo.jpg'},()=>Promise.resolve('waiting-token'));
     for(let i=0;i<10;i++)await Promise.resolve();
     assert(settled, 'the keyboard transition is awaited');
     dismissed.ctx.clearPendingFile();settled();
     assert.equal(await waiting.stage_promise,null);
     assert.deepEqual(dismissed.choices, [], 'retired attachment cannot open a late size sheet');
     assert(dismissed.calls.some(c=>c.name==='cancel_attachment_stage'));
+    const pdf=fixture();
+    const file=pdf.ctx.attachShared({name:'ticket.pdf',mime:'application/pdf',size:90_000},()=>Promise.resolve('file-token'),()=>removed++);
+    assert.equal(await file.stage_promise,'file-token');
+    assert.equal(file.preparing,false);
+    assert.deepEqual(pdf.choices,[],'a file has no size to choose');
+    assert(!pdf.calls.length);
+    const gone=fixture();gone.ctx.showToast=()=>{};
+    const lost=gone.ctx.attachShared({name:'ticket.pdf',mime:'application/pdf',size:90_000},()=>Promise.reject(new Error('unreadable')),()=>removed++);
+    assert.equal(await lost.stage_promise,null);
+    assert.equal(gone.ctx.lxmfPendingFile,null);
+    assert.equal(removed,1,'a failure keeps the share');
     console.log('Shared photo preparation: native staging, sizing, actual, file fallback, cancellation and stale replies passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

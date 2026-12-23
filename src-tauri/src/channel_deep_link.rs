@@ -183,6 +183,10 @@ pub(crate) fn install(app: &mut tauri::App) {
             let opened = crate::ios_alerts::link_grant::opened(&urls);
             crate::ios_alerts::enqueue(&listener_app, &opened);
             crate::ios_client::enqueue(&opened);
+            // The share sheet's entry opens Ratspeak with `ratspeak-2://share`; the page takes it from there.
+            if urls.iter().any(|url| url.host_str() == Some("share")) {
+                crate::text_share::notify_pending();
+            }
         }
         enqueue_native_channel_shares(&listener_app, urls);
     });

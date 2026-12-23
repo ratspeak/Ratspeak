@@ -11,6 +11,14 @@ changes that materially affect how an artifact is reproduced.
 - If a restored backup or a new device brings your data without its key, your recovery phrase, a Ratspeak backup, or an identity key opens it.
 - On iPhone, Ratspeak Core can keep a copy of the key in iCloud Keychain, so a new iPhone restored from a backup opens your data by itself. It’s off until you turn it on.
 - Without Ratspeak Core, Profile shows your recovery phrase.
+- One passcode locks both apps, if you want one, and Face ID, Touch ID, or your fingerprint opens them. After a restart, type it once.
+- On iPhone, Ratspeak is in the share sheet: share a photo, a link, text, or a file, then tap who gets it.
+- On Android, you can share any file to Ratspeak, not only photos and text.
+
+### Fixed and improved
+
+- Sharing to Ratspeak on Android asks who it's for right away, and one tap opens their chat with it ready to send.
+- Conversations open with the keyboard down on phones, so the latest message is in view.
 
 ## [2.0.2]
 

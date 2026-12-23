@@ -67,6 +67,7 @@ var LOCAL_COMMANDS = [
     'api_preview_channel_share',
     'list_text_shares',
     'edit_text_share',
+    'read_shared_file',
     'open_mobile_app_settings',
     'ios_use_on_its_own',
     'ios_profile_summary',

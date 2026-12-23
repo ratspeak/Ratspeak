@@ -405,6 +405,16 @@
         if (overlay) overlay.classList.remove('active');
     };
 
+    // Whether a dialog, sheet, or viewer covers the page. Some dialogs stay in the page while hidden,
+    // so their markup alone says nothing.
+    RS.ui.dialogShown = function() {
+        if (document.querySelector('.bottom-sheet.open, .bottom-sheet-overlay.active, .modal-overlay.active, ' +
+            '.game-modal-overlay, .block-list-overlay, #rs-image-viewer.open, .action-popover.open, [class*="-scrim"].active')) return true;
+        return Array.prototype.some.call(document.querySelectorAll('[role="dialog"][aria-modal="true"]:not(.bottom-sheet)'), function(el) {
+            return el.getClientRects().length > 0;
+        });
+    };
+
     RS.ui.openActionMenu = function(trigger, items, opts) {
         opts = opts || {};
         if (!trigger || !items || !items.length) return Promise.resolve(null);

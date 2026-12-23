@@ -22,7 +22,13 @@ class ShareTargetActivity : Activity() {
             forward.clipData = source.clipData
             shareExtras(source)?.let(forward::putExtras)
             forward.flags = Intent.FLAG_ACTIVITY_NEW_TASK or (source.flags and GRANTS)
-            startActivity(forward)
+            try {
+                startActivity(forward)
+            } catch (_: SecurityException) {
+                // The sharing app gave no read access to pass on; the window says it could not read it.
+                forward.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                startActivity(forward)
+            }
         }
         finish()
     }

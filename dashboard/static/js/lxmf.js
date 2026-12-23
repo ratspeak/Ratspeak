@@ -5728,9 +5728,7 @@ function _stageSelectedImage(file, pendingFile, selectionToken, nativeStage) {
             if (stageToken) {
                 RS.invoke('cancel_attachment_stage', { token: stageToken }).catch(function() {});
             }
-            if (selectionToken === _pendingAttachmentToken && lxmfPendingFile === pendingFile) {
-                clearPendingFile();
-            }
+            if (selectionToken === _pendingAttachmentToken && lxmfPendingFile === pendingFile) removePendingFile();
             return null;
         }
         pendingFile.stage_error = error;
@@ -5914,25 +5912,48 @@ function _stageImagePreparedHere(file, pendingFile, selectionToken) {
     });
 }
 
-// System shares enter the exact same inspection/size-choice/preparation flow
-// as a photo picked in the app. Only metadata and an opaque staging token cross
-// IPC; source bytes never become a WebView File/base64/decoded image.
-function attachSharedImage(image, nativeStage) {
+// A photo or file shared from another app goes through the same steps as one picked here. Only its
+// name, type, size, and an opaque staging token cross IPC; its bytes never reach the page.
+function attachShared(shared, nativeStage, onRemoved) {
     var ready = clearPendingFile();
     var token = ++_pendingAttachmentToken;
-    var file = {name: image.name, size: image.size, type: image.mime};
-    var pending = {name: image.name, size: image.size, mime: image.mime,
-        inline_image: false, preparing: true, status_text: 'Staging photo…',
-        preview_url: null, destination: lxmfActiveContact};
+    var file = { name: shared.name, size: shared.size, type: shared.mime };
+    var image = _looksLikeImageAttachment(file);
+    var pending = {
+        name: shared.name, size: shared.size, mime: shared.mime,
+        inline_image: false, preparing: true, status_text: image ? 'Staging photo…' : 'Preparing file…',
+        preview_url: null, destination: lxmfActiveContact, on_removed: onRemoved
+    };
     lxmfPendingFile = pending;
     renderPendingFile();
-    // A share's sealed copy stages again as often as it is asked.
-    if (typeof nativeStage === 'function') pending.native_restage = nativeStage;
     pending.source_stage_promise = Promise.resolve(ready).then(function() {
         if (pending.cancelled) throw _attachmentCancelledError();
-        return typeof nativeStage === 'function' ? nativeStage() : nativeStage;
+        return nativeStage();
     });
-    pending.stage_promise = _stageSelectedImage(file, pending, token, pending.source_stage_promise);
+    if (image) {
+        // A share's sealed copy stages again as often as it is asked.
+        pending.native_restage = nativeStage;
+        pending.stage_promise = _stageSelectedImage(file, pending, token, pending.source_stage_promise);
+        return pending;
+    }
+    pending.restage = nativeStage;
+    pending.stage_promise = pending.source_stage_promise.then(function(stageToken) {
+        if (pending.cancelled) {
+            return RS.invoke('cancel_attachment_stage', { token: stageToken }).then(function() { return null; });
+        }
+        pending.staging_token = stageToken;
+        pending.preparing = false;
+        pending.status_text = '';
+        renderPendingFile();
+        return stageToken;
+    }).catch(function(error) {
+        pending.stage_error = error;
+        if (!pending.cancelled && lxmfPendingFile === pending) {
+            showToast((error && error.message) || 'Could not attach this file', 'toast-error', 4500);
+            clearPendingFile();
+        }
+        return null;
+    });
     return pending;
 }
 
@@ -5943,15 +5964,19 @@ function handleFileSelected(inputEl) {
         inputEl.value = '';
         return;
     }
+    attachFile(file);
+    inputEl.value = '';
+}
 
+// A file the page holds: one picked here, or one shared to Ratspeak on an iPhone. Null when it cannot go.
+function attachFile(file, onRemoved) {
     var maxSize = lxmfLimits.max_attachment_bytes || 128000000;
     var imageCandidate = _looksLikeImageAttachment(file);
     var prepareHere = imageCandidate && _imagesPreparedHere();
     if (file.size > maxSize && !prepareHere) {
         showToast('File is too large for this network (' + prettySize(file.size) + ' > ' + prettySize(maxSize) + '). Choose a smaller file.', 'toast-warning', 5000);
-        inputEl.value = '';
         clearPendingFile();
-        return;
+        return null;
     }
     if (!imageCandidate && file.size > (lxmfLimits.efficient_resource_bytes || 1048575)) {
         showToast('Large attachment — transfer may take a while on slow links', 'toast-info', 3500);
@@ -5968,6 +5993,7 @@ function handleFileSelected(inputEl) {
         status_text: imageCandidate ? 'Staging photo…' : '',
         preview_url: null,
         destination: lxmfActiveContact,
+        on_removed: onRemoved,
     };
     lxmfPendingFile = pendingFile;
     renderPendingFile();
@@ -5978,8 +6004,7 @@ function handleFileSelected(inputEl) {
             return _stageImagePreparedHere(file, pendingFile, token);
         });
         pendingFile.stage_promise = pendingFile.source_stage_promise.catch(function() { return null; });
-        inputEl.value = '';
-        return;
+        return pendingFile;
     }
     pendingFile.source_stage_promise = Promise.resolve(ready).then(function() {
         if (pendingFile.cancelled) throw _attachmentCancelledError();
@@ -6006,7 +6031,7 @@ function handleFileSelected(inputEl) {
             return null;
         });
     }
-    inputEl.value = '';
+    return pendingFile;
 }
 
 // The pending attachment sits inside the composer pill, above the text.
@@ -6038,9 +6063,16 @@ function renderPendingFile() {
         if (tile) tile.innerHTML = '<span class="ui-spin" aria-hidden="true"></span>';
     }
     container.hidden = false;
-    container.querySelector('[data-cmp-close]').addEventListener('click', clearPendingFile);
+    container.querySelector('[data-cmp-close]').addEventListener('click', removePendingFile);
     RS.composer.syncExtras(container);
     if (window.RS && RS.voiceMemos) RS.voiceMemos.syncComposer();
+}
+
+// The person took it off: its X, or Cancel in the size chooser. A shared item goes with it.
+function removePendingFile() {
+    var pending = lxmfPendingFile;
+    clearPendingFile();
+    if (pending && typeof pending.on_removed === 'function') pending.on_removed();
 }
 
 function clearPendingFile() {
@@ -8054,7 +8086,8 @@ function _personRowSub(hash, unnamed, heard, sub) {
     return '<span class="ui-row-sub"><span class="t' + (sub || unnamed ? '' : ' ui-hash') + '">' + escapeHtml(text) + '</span></span>';
 }
 
-// `opts.recent`: [{ hash, name }] in place of recent conversations; `opts.scan: false` drops Scan a contact card.
+// `opts.recent`: [{ hash, name }] in place of recent conversations; `opts.recentCount`: how many (3);
+// `opts.scan: false` drops Scan a contact card.
 function _newMessageListHtml(query, opts) {
     opts = opts || {};
     var q = String(query || '').trim().toLowerCase();
@@ -8082,7 +8115,7 @@ function _newMessageListHtml(query, opts) {
         return { hash: c.hash, name: info.isHash ? '' : info.name };
     })).filter(function(c) {
         return matches(c.hash, c.name || _conversationNameInfo(c.hash, null, false).name);
-    }).slice(0, 3);
+    }).slice(0, opts.recentCount || 3);
     if (recent.length) {
         html += '<ul class="ui-list" aria-label="Recent"><li class="ui-caption">Recent</li>' + recent.map(function(c) {
             return _newMessagePersonRow(c.hash, c.name || '');
@@ -8113,18 +8146,23 @@ function openNewMessageSheet() {
 }
 
 // One picker for starting anything with someone: a contact, someone recent, or a pasted LXMF address.
-// `opts`: title, onPick(hash), and _newMessageListHtml's recent, scan, and emptyHint.
+// `opts`: title, lead (html above the search), onPick(hash), onCancel() when the person closes it, and
+// _newMessageListHtml's options. Returns { close, refresh }.
 function openPersonPicker(opts) {
-    if (_newMessageSheet) return;
+    if (_newMessageSheet) return null;
     var listHtml = function(query) { return _newMessageListHtml(query, opts); };
     var built = RS.kit.dialog({
         title: opts.title,
         className: 'msg-picker',
         focus: false,
-        sheet: '<div class="msg-picker-search"><div class="ui-search" role="search">' + RS.kit.icon('search') +
+        sheet: (opts.lead || '') + '<div class="msg-picker-search"><div class="ui-search" role="search">' + RS.kit.icon('search') +
             '<input type="search" placeholder="Name or LXMF address" aria-label="Search contacts, or paste an LXMF address" autocorrect="off" autocapitalize="none" spellcheck="false"></div></div>' +
             '<div class="msg-picker-list ui-scroll">' + listHtml('') + '</div>',
-        onClose: function() { _newMessageSheet = null; }
+        onClose: function(value) {
+            _newMessageSheet = null;
+            // Closed by the person; a pick and the page's own close pass no null.
+            if (value === null && opts.onCancel) opts.onCancel();
+        }
     });
     _newMessageSheet = built;
     var input = built.dialog.querySelector('input[type="search"]');
@@ -8158,6 +8196,10 @@ function openPersonPicker(opts) {
     // A phone opens on the list; the keyboard comes with the first tap in the field.
     if (!isCompactLayout()) _focusMessageControl(input);
     history.pushState({ view: currentView, newMessage: true }, '', '#' + currentView);
+    return {
+        close: function() { built.close(); },
+        refresh: function() { list.innerHTML = listHtml(input.value); }
+    };
 }
 
 function closeFabContactPicker() {
