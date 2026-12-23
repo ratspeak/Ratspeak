@@ -66,7 +66,7 @@ targets:
         RatspeakAppGroup: $(RATSPEAK_APP_GROUP)
         RatspeakKeychainGroup: $(AppIdentifierPrefix)$(RATSPEAK_APP_GROUP)
         NSCameraUsageDescription: Ratspeak uses your camera to scan QR codes and to take photos or videos to send in a message.
-        NSFaceIDUsageDescription: Ratspeak and Ratspeak Core share one lock. Each app needs your OK to use Face ID.
+        NSFaceIDUsageDescription: Unlock Ratspeak with Face ID.
         NSLocalNetworkUsageDescription: Ratspeak reaches servers on your local network when you add one.
         NSMicrophoneUsageDescription: Ratspeak uses your microphone for voice calls, voice messages, and videos you choose to record.
         NSPhotoLibraryAddUsageDescription: Ratspeak saves received images to your photo library when you choose Save to Photos.

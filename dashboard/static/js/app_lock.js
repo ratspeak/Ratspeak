@@ -8,7 +8,8 @@
     var OWN_REPLY_MS = 1000;
     var ASK_AGAIN_MS = 300;
     var ASKS = 10;
-    var MINUTES = [0, 5, 10, 20, 30, 60, null];
+    // A computer's window stays open while other apps are used, so there the wait is never none.
+    var MINUTES = window.__RATSPEAK_DESKTOP__ ? [5, 15, 30, 60, null] : [0, 1, 5, 15, 60, null];
     // What the page that loads after an unlock still has to say.
     var FOLDED = 'ratspeak_pin_folded';
     var ENDED = 'ratspeak_passcode_ended';
@@ -582,10 +583,7 @@
     function offerBiometry() {
         lookAtBiometry().then(function() {
             if (!biometry || (info && info.biometrics)) return;
-            offer('Unlock with ' + (biometryName() === 'fingerprint' ? 'your fingerprint' : biometryName()) + '?', [
-                'It opens ' + covers() + '.' + (biometry.kind === 'face_id' && covers() !== 'Ratspeak' ? ' Each app asks to use Face ID the first time.' : ''),
-                'You’ll still need your passcode after this ' + RS.lockedData.device() + ' restarts.'
-            ]);
+            offer('Unlock with ' + (biometryName() === 'fingerprint' ? 'your fingerprint' : biometryName()) + '?', ['You’ll still need your passcode after this ' + RS.lockedData.device() + ' restarts.']);
         });
     }
 
@@ -633,8 +631,9 @@
 
     function minutesLabel(minutes) {
         if (minutes === null) return 'Only after a restart';
-        if (minutes === 0) return 'Right away';
-        return minutes === 60 ? '1 hour away' : minutes + ' minutes away';
+        if (minutes === 0) return 'Immediately';
+        if (minutes === 60) return '1 hour';
+        return minutes === 1 ? '1 minute' : minutes + ' minutes';
     }
 
     function settingsHtml() {
@@ -644,7 +643,7 @@
         return prop('Passcode', 'Locks ' + covers() + '.', small('choose', 'Change')) +
             (biometry ? prop(biometryLabel(), '', '<label class="ui-switch"><input type="checkbox" role="switch" data-app-lock="biometrics" aria-label="' +
                 biometryLabel() + '"' + (info.biometrics ? ' checked' : '') + '><span class="track"></span></label>') : '') +
-            prop('Lock after', '', '<button type="button" class="ui-select ui-select--inline" data-app-lock="minutes" aria-haspopup="menu" aria-label="Lock after: ' +
+            prop('Auto-lock', '', '<button type="button" class="ui-select ui-select--inline" data-app-lock="minutes" aria-haspopup="menu" aria-label="Auto-lock: ' +
                 minutesLabel(info.minutes) + '"><span class="v">' + minutesLabel(info.minutes) + '</span>' + RS.kit.icon('chevron-down') + '</button>') +
             row('now', 'Lock now') + row('end', 'Turn off passcode');
     }
@@ -657,9 +656,8 @@
 
     function chooseMinutes(trigger) {
         RS.kit.menu(trigger, {
-            title: 'Lock after',
-            // A computer's window stays open while other apps are used, so there the wait is never none.
-            items: MINUTES.filter(function(minutes) { return minutes !== 0 || !window.__RATSPEAK_DESKTOP__; }).map(function(minutes) {
+            title: 'Auto-lock',
+            items: MINUTES.map(function(minutes) {
                 return {
                     label: minutesLabel(minutes),
                     checked: info.minutes === minutes,

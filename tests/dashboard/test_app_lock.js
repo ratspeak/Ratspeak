@@ -410,18 +410,18 @@ test('setting a passcode checks it here first, then offers the fingerprint', asy
     assert.deepEqual(h.sent('set_app_passcode'), [{ passcode: '123456', current: null }]);
     assert.equal(sheet.open, false);
     assert.equal(h.seen.dialogs[1].opts.title, 'Unlock with your fingerprint?');
-    assert.match(h.seen.dialogs[1].opts.body, /It opens Ratspeak\.</);
     assert.deepEqual(h.seen.toasts, ['Passcode set for Ratspeak']);
 });
 
-test('a computer is never offered to lock right away, and a phone is', async () => {
+test('a computer is never offered to lock immediately, and a phone is', async () => {
     for (const desktop of [true, false]) {
         const h = load({ desktop, replies: { api_app_lock: OPEN } });
         await h.api.arrived();
         h.settings.listeners.click({ target: { closest: () => ({ getAttribute: () => 'minutes' }) } });
-        const labels = h.seen.menus[0].items.map(item => item.label);
-        assert.equal(labels.includes('Right away'), !desktop);
-        assert(labels.includes('5 minutes away'));
+        const labels = Array.from(h.seen.menus[0].items, item => item.label);
+        assert.deepEqual(labels, desktop
+            ? ['5 minutes', '15 minutes', '30 minutes', '1 hour', 'Only after a restart']
+            : ['Immediately', '1 minute', '5 minutes', '15 minutes', '1 hour', 'Only after a restart']);
     }
 });
 
@@ -504,7 +504,7 @@ test('Settings: the whole section alone, and Ratspeak Core’s own beside it', a
     const alone = load({ replies: { biometry: FACE } });
     await alone.api.arrived();
     await flush();
-    for (const text of ['Change', 'Lock after', '5 minutes away', 'Lock now', 'Turn off passcode']) assert(alone.settings.innerHTML.includes(text), text);
+    for (const text of ['Change', 'Auto-lock', '5 minutes', 'Lock now', 'Turn off passcode']) assert(alone.settings.innerHTML.includes(text), text);
     const beside = load({ beside: true });
     await beside.api.arrived();
     assert.match(beside.settings.innerHTML, /data-app-lock="core"/);
