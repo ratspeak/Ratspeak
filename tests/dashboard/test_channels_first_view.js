@@ -298,7 +298,7 @@ function createHarness(options) {
         console: console,
         Promise: Promise,
         _anyInterfaceOnline: null,
-        _firstRunHasConfiguredInterface: false,
+        _hasConfiguredInterface: false,
         lastStats: null,
         _connectionsHasRendered: false,
         _connectionsRenderScheduled: false,
@@ -437,8 +437,8 @@ function createHarness(options) {
     vm.runInContext(channelsSource, context, { filename: 'channels.js' });
     vm.runInContext(channelHubSource, context, { filename: 'channel_hub.js' });
     vm.runInContext(
-        functionSource(navSource, '_firstRunConfiguredInterfaceCount') +
-            functionSource(navSource, 'updateFirstRunInterfaceHintGate'),
+        functionSource(navSource, '_configuredInterfaceCount') +
+            functionSource(navSource, 'noteConfiguredInterfaces'),
         context,
         { filename: 'nav-interface-gate.js' }
     );
@@ -467,7 +467,7 @@ function createHarness(options) {
         },
         // What net_status.js does with each network_status.
         status: function(status) {
-            vm.runInContext('updateFirstRunInterfaceHintGate(' + JSON.stringify(status) + ')', context);
+            vm.runInContext('noteConfiguredInterfaces(' + JSON.stringify(status) + ')', context);
         },
         invoked: function(name) {
             return invocations.filter(function(call) { return call.name === name; });
@@ -1411,6 +1411,14 @@ async function testOwnHubRunningNoNetwork() {
     online.stats(true);
     assert.strictEqual(online.strip(), 'No hub yet / Network connected');
     assert.strictEqual(online.paneTitle(), 'Open your hub');
+}
+
+// A set-up connection is a server, a radio, or Local Network that is not off (network_status).
+{
+    const count = vm.runInNewContext('(' + functionSource(navSource, '_configuredInterfaceCount') + ')');
+    assert.strictEqual(count({ ways: [{ kind: 'tcp', items: [{ state: 'pending' }, { state: 'off' }] }, { kind: 'lora', items: [{ state: 'paused' }] }] }), 2);
+    assert.strictEqual(count({ ways: [{ kind: 'ble', items: [{ state: 'up' }] }, { kind: 'local', items: [] }] }), 0, 'Bluetooth Peer and an empty Local Network are not set up');
+    assert.strictEqual(count(null), 0);
 }
 
 // ---------------------------------------------------------------- wording

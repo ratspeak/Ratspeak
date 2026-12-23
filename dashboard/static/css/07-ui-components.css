@@ -883,7 +883,7 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .shell-me--reach[aria-expanded="true"] .shell-reach-ring { --ring-gap: color-mix(in srgb, var(--text-primary) 4.5%, var(--surface-shell)); }
 .ui-netstatus-who .shell-reach-ring { --ring-gap: var(--surface-popover); }
 
-/* The first-run agreement (RS.kit.agreement): title, lead, one list of documents, the consent line, the button.
+/* The first-run agreement (RS.kit.agreement): title, lead, one list of documents, one tick, the button.
    It sits in a solo card: Ratspeak's host gate, Ratspeak Core's setup view. */
 .ui-agreement { text-align: center; }
 .ui-agreement-docs { --ui-menu-item: 52px; margin-top: 24px; text-align: left; }
@@ -891,19 +891,14 @@ button.ui-prop, a.ui-prop { cursor: pointer; text-decoration: none; }
 .ui-agreement-docs .ui-menu-item .lbl { font-weight: 500; }
 .ui-agreement-docs .ui-menu-item .lbl small { font-weight: 400; }
 /* On the row's hover fill, muted falls under 4.5:1 in some light themes. */
-.ui-agreement-docs .ui-menu-item:is(:hover, .is-hover, :focus-visible, .is-focus) .lbl small { color: var(--text-secondary); }
+.ui-agreement-docs .ui-menu-item:is(:hover, .is-hover, :focus-visible) .lbl small { color: var(--text-secondary); }
 .ui-agreement-docs .ui-menu-item > .ui-ico.chev { width: 16px; height: 16px; margin-left: auto; color: var(--text-muted); }
-/* An open ring until the document has been opened, then a filled check: shape and the row's name carry it, not colour alone. */
-.ui-agreement-mark { display: grid; place-items: center; flex: 0 0 auto; width: 20px; height: 20px; box-sizing: border-box;
-    border: 1.5px solid var(--text-muted); border-radius: 50%; color: var(--on-accent); }
-.ui-agreement-mark .ui-ico { width: 12px; height: 12px; stroke-width: 3; }
-.is-viewed > .ui-agreement-mark { border-color: var(--accent); background: var(--accent); }
-.ui-agreement-consent { margin: 16px 0 0; font-size: var(--text-xs); line-height: 1.5; color: var(--text-muted); text-wrap: pretty; }
+.ui-agreement-consent { margin-top: 20px; text-align: left; }
 .ui-agreement > .ui-error { justify-content: center; margin-top: 8px; }
 .ui-agreement .solo-actions { margin-top: 16px; gap: 8px; }
 .ui-agreement-hint { margin: 0; font-size: var(--text-xs); line-height: 1.5; color: var(--text-secondary); text-wrap: pretty; }
 .ui-agreement .solo-actions .ui-link { align-self: center; margin-top: 4px; }
-/* Waiting is not a dead button: its press explains and moves focus to the first row left. */
+/* Waiting is not a dead button: its press explains and moves focus to the tick. */
 .ui-agreement .ui-btn[aria-disabled="true"] { pointer-events: auto; cursor: default; }
 .ui-agreement .ui-btn[aria-disabled="true"]:is(:hover, .is-hover, :active, .is-press) { background: var(--b-bg); }
 

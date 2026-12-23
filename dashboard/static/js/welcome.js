@@ -1,6 +1,6 @@
 // Ratspeak's first run: a new person sets up inside Ratspeak, in the
 // host gate, then may take a short tour: W5 joins a Ratspeak server in place,
-// then the announce tip. The identity's recovery phrase never
+// W6 adds the first person. The identity's recovery phrase never
 // reaches this window. Both W1 choices pass through this app's agreement,
 // which also holds the gate at the first ready for a
 // profile that never accepted it or whose documents changed since. A browser
@@ -25,6 +25,7 @@
     var STAMP_SLOW_LEAD = 'Almost ready. Your stamp is taking a little longer on this device.';
     var STAMP_SLOW_NOTE = 'You can continue. The stamp finishes in the background, and your first announce goes out when it’s done.';
     var TOUR_KEY = 'ratspeak_welcome_tour';
+    // Earlier versions kept a note of their own; either key says this window ran.
     var COMPANION_KEY = 'ratspeak_companion_note';
     var HOLD_STATES = ['connecting', 'starting', 'switching', 'ready', 'identity_needed'];
     var SERVERS = [
@@ -49,9 +50,10 @@
     var startRun = null;
     // W5: joins started here (id → 'joining' | 'failed'), the host's network status, the Diamond confirm.
     var connect = null;
-    // This app's acceptance, read from its own preferences; marks last for the page (W2's Back keeps them).
-    var agreement = { loaded: false, readAt: 0, accepted: null, viewed: {}, path: null, variant: null };
+    // This app's acceptance, read from its own preferences; the tick lasts for the page (W2's Back keeps it).
+    var agreement = { loaded: false, readAt: 0, accepted: null, kept: {}, path: null, variant: null };
     var identityReady = false;
+    var tour = 'tour';
     // The get screen's variant, and the names the move shows.
     var getExisting = false;
     var moveNames = [];
@@ -222,7 +224,7 @@
             '</p>');
     }
 
-    // ---- The agreement: three documents, each opened before Agree works ----
+    // ---- The agreement: three documents and one tick ----
 
     function web() {
         return !!(window.RS && RS.isWeb && RS.isWeb());
@@ -238,7 +240,7 @@
         return plan;
     }
 
-    // With no record of its own (a 'first' plan), this window never ran unless it left a tour or companion note.
+    // With no record of its own (a 'first' plan), this window never ran unless it kept a tour or the older note.
     function neverRun() {
         return !web() && !stored(TOUR_KEY) && !stored(COMPANION_KEY);
     }
@@ -280,15 +282,13 @@
 
     function openAgreementDocument(changed, id) {
         return new Promise(function(resolve) {
-            var shown = [];
             var sheet = RS.legal && typeof RS.legal.open === 'function' && RS.legal.open(id, {
                 changed: changed,
-                onView: function(doc) { if (shown.indexOf(doc) === -1) shown.push(doc); },
-                onClose: function() { resolve(shown); }
+                onClose: resolve
             });
             if (!sheet) {
                 if (typeof showToast === 'function') showToast('This document could not be opened.', 'toast-error', 5000);
-                resolve([]);
+                resolve();
                 return;
             }
             // Inside the gate, so its focus guard keeps the sheet, and above it; the guard took
@@ -328,16 +328,15 @@
             root: root,
             variant: variant,
             rows: docs,
-            required: update ? plan.required : null,
             updated: update ? plan.updated : [],
-            viewed: agreement.viewed,
+            kept: agreement.kept,
             lead: update ? RS.kit.agreement.updateLead(docs, plan.updated) : AGREEMENT_LEADS[variant],
             titleId: 'welcome-step-title',
             titleClass: 'welcome-title',
             back: firstRun,
             open: function(id) { return openAgreementDocument(changed, id); },
             agree: function() {
-                return acceptAgreement(docs).then(firstRun ? afterFirstRunAgreement : finish);
+                return acceptAgreement(docs).then(firstRun ? afterFirstRunAgreement : finishOrTour);
             },
             onBack: welcome
         });
@@ -358,7 +357,7 @@
 
     function afterFirstRunAgreement() {
         // Set up in Ratspeak Core or the CLI while this step waited.
-        if (identityReady) return finish();
+        if (identityReady) return finishOrTour();
         if (agreement.path !== 'restore') return nameStep();
         welcome();
         restore();
@@ -565,7 +564,7 @@
     function savePhrase() {
         return RS.invoke('api_list_identities').then(function(list) {
             var made = (list || []).filter(function(ident) { return ident && ident.is_active; })[0];
-            if (made) return RS.recoveryPhrase.save(made, connectStep);
+            if (made) return RS.recoveryPhrase.save(made, function() { connectStep('tour'); });
         }, function(err) {
             showToast((err && err.message) || 'Could not reveal phrase', 'toast-error', 3000);
         });
@@ -605,13 +604,16 @@
         return local === 'joining' ? 'joining' : 'idle';
     }
 
-    // Continue waits for a join started here, or a server already on (a replay).
+    // Continue waits for a join started here, or any server or radio already on.
     function connectReady() {
-        if (!connect) return false;
-        if (Object.keys(connect.joins).length) return true;
-        return SERVERS.some(function(server) {
-            var item = serverItem(server);
-            return !!item && (item.state === 'up' || item.state === 'pending');
+        return !!connect && (Object.keys(connect.joins).length > 0 || connected(connect.status));
+    }
+
+    function connected(status) {
+        return ((status && status.ways) || []).some(function(way) {
+            return way && (way.kind === 'tcp' || way.kind === 'lora') && (way.items || []).some(function(item) {
+                return item && (item.state === 'up' || item.state === 'pending');
+            });
         });
     }
 
@@ -642,21 +644,24 @@
         return SERVERS.filter(function(s) { return s.id === id; })[0] || null;
     }
 
-    function connectStep() {
+    // mode: 'tour' (W6 follows), 'replay' (the same from Settings), or 'alone' (one server, from the network status).
+    function connectStep(mode) {
+        tour = mode;
+        var where = typeof isCompactLayout === 'function' && isCompactLayout() ? 'in Menu.' : 'from your name, bottom left.';
         connect = { joins: {}, fresh: {}, order: [], status: null, said: {}, accepted: false, confirm: null };
-        store(TOUR_KEY, 'connect');
+        if (tour === 'tour') store(TOUR_KEY, 'connect');
         render('connect',
-            '<p class="welcome-counter">1 of 2</p>' +
+            (tour === 'alone' ? '' : '<p class="welcome-counter">1 of 2</p>') +
             title('Connect via internet') +
-            body('Pick a Ratspeak server to reach people anywhere. You can change it later.') +
+            body('Pick a Ratspeak server to reach people anywhere. You can change it later ' + where) +
             '<div class="ui-choices welcome-servers" role="group" aria-label="Ratspeak servers"><div class="ui-menu-caption">Run by Ratspeak</div>' +
                 SERVERS.map(serverRow).join('') + '</div>' +
             '<p class="ui-error" id="welcome-connect-error" role="alert" hidden></p>' +
             '<div class="welcome-other">' + button('text', 'other', 'Other ways to connect in Ratspeak Core', '', 'external') +
                 '<p class="ui-help">Radio, Bluetooth, or your own server</p></div>' +
             '<div class="solo-actions">' +
-                button('primary', 'connect-continue', 'Continue', ' aria-disabled="true"') +
-                button('text', 'skip', 'Skip tour') +
+                button('primary', 'connect-continue', tour === 'alone' ? 'Done' : 'Continue', ' aria-disabled="true"') +
+                button('text', 'skip', tour === 'tour' ? 'Skip tour' : 'Close') +
             '</div>');
         readStatus();
     }
@@ -755,12 +760,74 @@
     }
 
     function connectContinue() {
-        store(TOUR_KEY, 'done');
-        // W5 already said where your connections live.
-        store(COMPANION_KEY, 'done');
+        if (tour === 'alone') return finish();
+        addStep('2 of 2');
+    }
+
+    // W6: the first person. Its codes and dialogs open above the gate.
+    function addStep(counter) {
         endConnect();
+        if (tour === 'tour') store(TOUR_KEY, 'add');
+        var phone = typeof isTauriMobile === 'function' && isTauriMobile();
+        render('add',
+            (counter ? '<p class="welcome-counter">' + counter + '</p>' : '') +
+            title('Add someone you know') +
+            body(phone ? 'Scan each other’s codes, or trade addresses.' : 'Show them your code, or trade addresses.') +
+            '<div class="ui-action-tiles welcome-people">' +
+                tile('show-code', 'qr', 'Show my code', 'They scan it to message you.') +
+                (phone ? tile('scan-code', 'camera', 'Scan their code', 'Or choose a photo of it.')
+                    : tile('add-address', 'user-plus', 'Add their address', 'Paste the address they sent you.')) +
+            '</div>' +
+            '<div class="solo-actions">' + button('primary', 'tour-done', tour === 'replay' ? 'Done' : 'Go to Messages') + '</div>');
+    }
+
+    function tile(action, glyph, label, hint) {
+        return '<button type="button" class="ui-action-tile" data-welcome="' + action + '"><span class="ui-tile" aria-hidden="true">' + RS.kit.icon(glyph) +
+            '</span><span class="ui-action-tile-text"><span class="ui-action-tile-title">' + esc(label) + '</span><span class="ui-action-tile-hint">' + esc(hint) + '</span></span></button>';
+    }
+
+    function tourDone() {
+        var replayed = tour === 'replay';
+        endTour();
+        if (!replayed && typeof switchView === 'function') switchView('message');
+    }
+
+    function endTour() {
+        if (tour !== 'alone') store(TOUR_KEY, 'done');
         finish();
-        if (window.RS && RS.firstRun) RS.firstRun.startTour();
+    }
+
+    // Set up in Ratspeak Core first: the tour once, in a window that never ran and holds nobody yet.
+    // With a connection already on, only W6. The screen before it stays until this answers; true when it moved on.
+    function offerTour() {
+        var from = step;
+        if (!neverRun()) return Promise.resolve(false);
+        return Promise.all(['api_contacts', 'api_lxmf_conversations', 'api_network_status'].map(function(name) {
+            return RS.invoke(name, {});
+        })).then(function(replies) {
+            if (step !== from) return true;
+            if (replies.slice(0, 2).some(function(rows) { return Array.isArray(rows) && rows.length > 0; })) {
+                store(TOUR_KEY, 'done');
+                return false;
+            }
+            if (RS.hostState && RS.hostState.engage) RS.hostState.engage();
+            tour = 'tour';
+            if (connected(replies[2])) addStep('');
+            else connectStep('tour');
+            return true;
+        }, function() { return false; });
+    }
+
+    function finishOrTour() {
+        return offerTour().then(function(moved) { if (!moved) finish(); });
+    }
+
+    // What W6 opened goes with it.
+    function closeOver() {
+        if (step !== 'add' || !gate) return;
+        Array.prototype.forEach.call(gate.querySelectorAll('.ui-modal.open'), function(modal) {
+            if (typeof modal._ratspeakDismiss === 'function') modal._ratspeakDismiss();
+        });
     }
 
     function endConnect() {
@@ -816,16 +883,10 @@
 
     function finish() {
         endConnect();
+        closeOver();
         step = null;
         hide();
         if (RS.hostState && RS.hostState.refresh) RS.hostState.refresh();
-    }
-
-    // Skip tour (W4 or W5): no connect step, so the companion note says where your connections live.
-    function skipTour() {
-        store(TOUR_KEY, 'done');
-        finish();
-        if (window.RS && RS.firstRun) RS.firstRun.afterTour();
     }
 
     function onClick(event) {
@@ -839,10 +900,14 @@
             // W2's Back returns to the agreement when this run passed through it.
             case 'back': return agreement.variant ? choose('start') : welcome();
             case 'create': return create();
-            case 'continue': return connectStep();
+            case 'continue': return connectStep('tour');
             case 'phrase': return showPhrase();
             case 'save-phrase': return savePhrase();
-            case 'skip': return skipTour();
+            case 'skip': return endTour();
+            case 'show-code': return openActiveIdentityContactCard();
+            case 'scan-code': return openContactQrScanner();
+            case 'add-address': return openAddContactDialog();
+            case 'tour-done': return tourDone();
             case 'stamp-continue': return endStart();
             case 'join': return chooseServer(trigger);
             case 'other': return RS.openNetworkRoute('connections', null);
@@ -863,7 +928,7 @@
         if (gate && gate.querySelector('.ui-modal.open')) return;
         if (event.key === 'Enter') {
             var primary = step === 'welcome' ? 'start' : step === 'name' ? 'create' : step === 'done' ? 'continue'
-                : step === 'connect' ? 'connect-continue' : null;
+                : step === 'connect' ? 'connect-continue' : step === 'add' ? 'tour-done' : null;
             var target = event.target;
             if (!primary || (target && target.tagName === 'BUTTON' && root.contains(target))) return;
             event.preventDefault();
@@ -888,14 +953,11 @@
     function tourReturned(payload) {
         if (payload && payload.route === 'welcome' && payload.arg === 'back') return restoreAbandoned();
         if (!payload || payload.route !== 'tour') return;
-        var connected = payload.arg === 'announce';
         store(TOUR_KEY, 'done');
-        // The connect step already said where Ratspeak Core lives.
-        store(COMPANION_KEY, 'done');
-        if (window.RS && RS.firstRun) {
-            if (connected) RS.firstRun.startTour();
-            else RS.firstRun.afterTour();
-        }
+        if (payload.arg !== 'announce' || step !== null) return;
+        if (RS.hostState && RS.hostState.engage) RS.hostState.engage();
+        tour = 'tour';
+        addStep('2 of 2');
     }
     if (!web()) Promise.resolve(RS.listen('app_route', tourReturned)).catch(function() {});
     // W5's rows follow the host's word on each server.
@@ -917,14 +979,8 @@
         focusTitle();
     }
 
-    // Upgraders, and anyone set up elsewhere: the companion note once, at the first ready.
     if (!web() && RS.hostState && RS.hostState.whenReady) {
-        RS.hostState.whenReady().then(function() {
-            setTimeout(function() {
-                if (step !== null || stored(TOUR_KEY) || stored(COMPANION_KEY)) return;
-                if (window.RS && RS.firstRun) RS.firstRun.afterTour();
-            }, 1500);
-        });
+        RS.hostState.whenReady().then(function() { if (step === null) offerTour(); });
     }
 
     window.RS = window.RS || {};
@@ -960,6 +1016,7 @@
         leave: function() {
             if (step !== null && !creating) {
                 endConnect();
+                closeOver();
                 step = null;
                 hide();
             }
@@ -969,9 +1026,7 @@
             var active = key === 'ready' && payload && payload.identity && payload.identity.active;
             identityReady = !!active;
             if (active && !creating && (step === 'welcome' || step === 'name')) {
-                var restored = restoring;
-                finish();
-                if (restored && RS.firstRun) RS.firstRun.afterTour();
+                finishOrTour();
             }
         },
         focusables: function() {
@@ -980,11 +1035,11 @@
                 return !control.hidden && !control.disabled;
             });
         },
-        // Settings › Replay the welcome tour: W5 over the app; nothing is created.
-        replay: function() {
+        // Over the app, from Settings (the tour) or the network status ('alone'); nothing is created.
+        replay: function(mode) {
             // The gate first, so the step's title can take focus once it shows.
             if (RS.hostState && RS.hostState.engage) RS.hostState.engage();
-            connectStep();
+            connectStep(mode || 'replay');
         },
         // The host's announce_stamp: the start screen's last row follows it.
         stampChanged: function(data) {
@@ -1003,6 +1058,9 @@
     };
     // A browser has no first run or tour: only the agreement's gate.
     if (web()) ['enter', 'replay', 'stampChanged'].forEach(function(name) { delete RS.welcome[name]; });
+
+    // W6's dialogs open from the app's own code, so the kit puts them in the gate.
+    if (RS.kit && gate) RS.kit.dialogHost = function() { return step === 'add' ? gate : null; };
 
     // The gate may have met an identity-less host before this script ran.
     if (!web() && RS.hostState && RS.hostState.current && RS.hostState.current() === 'identity_needed') {

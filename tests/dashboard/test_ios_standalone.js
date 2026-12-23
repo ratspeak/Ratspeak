@@ -80,7 +80,6 @@ function harness(opts = {}) {
             try { return Promise.resolve(replies[name](args)); } catch (error) { return Promise.reject(error); }
         },
         listen(name, fn) { listeners[name] = fn; return Promise.resolve(() => {}); },
-        firstRun: { startTour() {}, afterTour() {} },
         openExternalUrl(url) { opened.push(url); return Promise.resolve(opts.storeFails ? false : true); },
         copyText() { return Promise.resolve(true); }
     };

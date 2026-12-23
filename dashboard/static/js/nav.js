@@ -546,7 +546,7 @@ var VIEW_LIFECYCLE = {
         if (typeof initLoginItemToggle === 'function') initLoginItemToggle();
         if (typeof initTrayIconToggle === 'function') initTrayIconToggle();
         if (typeof initCloseButtonToggle === 'function') initCloseButtonToggle();
-        if (typeof initFirstRunSettings === 'function') initFirstRunSettings();
+        if (typeof initSettingsHelp === 'function') initSettingsHelp();
         if (typeof renderSettingsNetStatus === 'function') renderSettingsNetStatus();
     },
 
@@ -607,7 +607,6 @@ function _fireViewLifecycle(viewId) {
     var handler = VIEW_LIFECYCLE[viewId];
     if (handler) handler(dirty);
     _restorePendingDetail(viewId);
-    if (typeof _firstRunViewChanged === 'function') _firstRunViewChanged();
 }
 
 // Settings' lifecycle reopens its index; a detail restored by Back wins.
@@ -1721,50 +1720,10 @@ function initTabSwipe() {
     });
 }
 
-var FIRST_RUN_ANNOUNCE_HINT_KEY = 'ratspeak_first_run';
-var FIRST_RUN_COMPANION_KEY = 'ratspeak_companion_note';
-var _firstRunDismiss = null;
-var _firstRunHintEl = null;
-var _firstRunHintTimer = null;
-var _firstRunAnnounceListenerBound = false;
-var _firstRunHasConfiguredInterface = false;
-// Step 2 of the welcome tour: the tip with its counter, before any connection is up.
-var _firstRunTourPending = false;
-var _firstRunResultTimer = null;
-var FIRST_RUN_ANNOUNCE_ICON = '<svg class="first-run-hint-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
-        '<rect x="4" y="16" width="16" height="4.5" rx="2.25"/>' +
-        '<circle cx="12" cy="18.25" r="1.15" fill="currentColor" stroke="none"/>' +
-        '<path d="M12 16v-3"/>' +
-        '<path d="M9.2 12.2a4 4 0 0 1 5.6 0"/>' +
-        '<path d="M6.8 9.4a7.4 7.4 0 0 1 10.4 0"/>' +
-    '</svg>';
-var FIRST_RUN_CHECK_ICON = '<svg class="first-run-hint-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-
-function _firstRunHintDone() {
-    try { return !!localStorage.getItem(FIRST_RUN_ANNOUNCE_HINT_KEY); } catch (_) { return false; }
-}
-
-function _setFirstRunHintDone() {
-    try { localStorage.setItem(FIRST_RUN_ANNOUNCE_HINT_KEY, 'done'); } catch (_) {}
-}
-
-function _firstRunCompanionDone() {
-    try { return !!localStorage.getItem(FIRST_RUN_COMPANION_KEY); } catch (_) { return false; }
-}
-
-function _setFirstRunCompanionDone() {
-    try { localStorage.setItem(FIRST_RUN_COMPANION_KEY, 'done'); } catch (_) {}
-}
-
-// Phones point at the bottom bar; desktops at Home's Announce button.
-function _firstRunMobileLayout() {
-    if (window.__RATSPEAK_DESKTOP__) return false;
-    if (window.__RATSPEAK_MOBILE__ === true) return true;
-    return typeof isMobile === 'function' && isMobile();
-}
-
 // Connections set up and switched on, from network_status: servers, radios, and Local Network.
-function _firstRunConfiguredInterfaceCount(status) {
+var _hasConfiguredInterface = false;
+
+function _configuredInterfaceCount(status) {
     if (!status || !Array.isArray(status.ways)) return 0;
     return status.ways.reduce(function(count, way) {
         if (!way || way.kind === 'ble' || !Array.isArray(way.items)) return count;
@@ -1772,359 +1731,10 @@ function _firstRunConfiguredInterfaceCount(status) {
     }, 0);
 }
 
-// The first-run tip and Channels both wait for a connection that is set up.
-function updateFirstRunInterfaceHintGate(status) {
-    _firstRunHasConfiguredInterface = _firstRunConfiguredInterfaceCount(status) > 0;
+function noteConfiguredInterfaces(status) {
+    _hasConfiguredInterface = _configuredInterfaceCount(status) > 0;
     if (typeof channelsNetworkChanged === 'function') channelsNetworkChanged();
-    if (_firstRunHasConfiguredInterface &&
-            typeof _anyInterfaceOnline !== 'undefined' &&
-            _anyInterfaceOnline === true &&
-            typeof scheduleFirstRunTooltip === 'function') {
-        scheduleFirstRunTooltip(600);
-    }
 }
-
-function _firstRunVisible(el) {
-    if (!el) return false;
-    var style = getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden' ||
-        style.opacity === '0' || style.pointerEvents === 'none') return false;
-    // Inside a hidden view it keeps its own style but has no box on screen.
-    var rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
-}
-
-function _firstRunAnchor() {
-    if (_firstRunMobileLayout()) {
-        var bar = document.getElementById('bottom-bar');
-        return _firstRunVisible(bar) ? { el: bar, below: false } : null;
-    }
-    if (typeof currentView !== 'undefined' && currentView !== 'dashboard') return null;
-    var button = document.getElementById('dash-announce');
-    return _firstRunVisible(button) ? { el: button, below: true } : null;
-}
-
-function _firstRunAnnounceHintEligible() {
-    if (_firstRunHintDone() || _firstRunHintEl) return false;
-    if (typeof _isHostGated === 'function' && _isHostGated()) return false;
-    if (!_firstRunTourPending) {
-        // Passive: once the first connection is up.
-        if (_firstRunHasConfiguredInterface !== true) return false;
-        if (typeof _anyInterfaceOnline === 'undefined' || _anyInterfaceOnline !== true) return false;
-    }
-    return !!_firstRunAnchor();
-}
-
-function _firstRunAutoAnnounceText(seconds) {
-    seconds = Number(seconds);
-    if (!isFinite(seconds) || seconds < 0) return '';
-    if (seconds === 0) return 'Automatic announcing is off.';
-    var minutes = Math.round(seconds / 60);
-    if (minutes < 60) return 'Ratspeak also announces every ' + minutes + ' minutes.';
-    var hours = Math.round(minutes / 60);
-    return hours === 1 ? 'Ratspeak also announces every hour.' : 'Ratspeak also announces every ' + hours + ' hours.';
-}
-
-function _firstRunSay(text) {
-    var live = document.getElementById('first-run-hint-status');
-    if (live) live.textContent = text || '';
-}
-
-function _firstRunPlace(hint, anchor) {
-    if (!anchor || !(anchor.below || anchor.above)) return;
-    hint.classList.add(anchor.below ? 'first-run-hint--below' : 'first-run-hint--above');
-    var rect = anchor.el.getBoundingClientRect();
-    var width = hint.offsetWidth || 320;
-    var left = Math.max(16, Math.min(rect.left, window.innerWidth - width - 16));
-    if (anchor.below) hint.style.top = Math.round(rect.bottom + 12) + 'px';
-    else hint.style.bottom = Math.round(window.innerHeight - rect.top + 12) + 'px';
-    hint.style.left = Math.round(left) + 'px';
-    hint.style.setProperty('--first-run-arrow-x', Math.round(Math.max(16, rect.left - left + rect.width / 2)) + 'px');
-}
-
-// One tip at a time: the announce coach mark, or the companion note (a note, even when it points).
-function _firstRunShow(opts) {
-    var hint = document.createElement('div');
-    hint.className = 'first-run-hint first-run-hint--coach' + (opts.anchor && !opts.note ? '' : ' first-run-hint--note');
-    hint.setAttribute('role', 'region');
-    hint.setAttribute('aria-label', opts.label);
-    hint.innerHTML = '<span class="first-run-hint-icon" aria-hidden="true">' + (opts.icon || FIRST_RUN_ANNOUNCE_ICON) + '</span>' +
-        '<span class="first-run-hint-body">' +
-            (opts.counter ? '<span class="first-run-hint-counter">' + opts.counter + '</span>' : '') +
-            '<span class="first-run-hint-text"></span>' +
-            '<span class="first-run-hint-sub"></span>' +
-            '<span class="first-run-hint-actions"></span>' +
-        '</span>';
-    hint.querySelector('.first-run-hint-text').textContent = opts.line1;
-    hint.querySelector('.first-run-hint-sub').textContent = opts.line2 || '';
-    var actions = hint.querySelector('.first-run-hint-actions');
-    (opts.actions || []).forEach(function(action) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'ui-btn ui-btn--quiet ui-btn--sm';
-        btn.textContent = action.label;
-        btn.dataset.firstRunAction = action.id;
-        btn.addEventListener('click', function(event) {
-            event.stopPropagation();
-            action.run();
-        });
-        actions.appendChild(btn);
-    });
-    document.body.appendChild(hint);
-    _firstRunPlace(hint, opts.anchor);
-    _firstRunHintEl = hint;
-    _firstRunSay(opts.line1 + ' ' + (opts.line2 || ''));
-    requestAnimationFrame(function() {
-        requestAnimationFrame(function() { hint.classList.add('visible'); });
-    });
-
-    var dismissed = false;
-    function dismiss(dismissOpts) {
-        if (dismissed) return;
-        dismissOpts = dismissOpts || {};
-        dismissed = true;
-        _firstRunDismiss = null;
-        if (_firstRunHintEl === hint) _firstRunHintEl = null;
-        clearTimeout(_firstRunResultTimer);
-        _firstRunResultTimer = null;
-        if (dismissOpts.persist && opts.onDone) opts.onDone();
-        hint.classList.add('dismissing');
-        hint.classList.remove('visible');
-        setTimeout(function() { hint.remove(); }, 400);
-        if (dismissOpts.persist && opts.then) setTimeout(opts.then, 1500);
-    }
-    _firstRunDismiss = dismiss;
-    return hint;
-}
-
-function _firstRunSetLines(line1, line2) {
-    if (!_firstRunHintEl) return;
-    _firstRunHintEl.querySelector('.first-run-hint-text').textContent = line1;
-    _firstRunHintEl.querySelector('.first-run-hint-sub').textContent = line2 || '';
-    _firstRunSay(line1 + ' ' + (line2 || ''));
-}
-
-function showFirstRunTooltip() {
-    if (RS.isWeb && RS.isWeb()) return false;
-    if (!_firstRunAnnounceHintEligible()) return false;
-    var anchor = _firstRunAnchor();
-    var mobile = !anchor.below;
-    var tour = _firstRunTourPending;
-    var line2 = 'Announcing shares your name and Ratspeak address, so people can find you and message you.';
-    var actions = [];
-    if (mobile) {
-        actions.push({ id: 'announce', label: 'Announce now', run: function() {
-            if (typeof _pendingAnnounceOrigin !== 'undefined' && _firstRunHintEl) {
-                var icon = _firstRunHintEl.querySelector('.first-run-hint-icon').getBoundingClientRect();
-                _pendingAnnounceOrigin = { el: document.body, cx: icon.left + icon.width / 2, cy: icon.top + icon.height / 2, t: Date.now() };
-            }
-            // A refusal reports itself to the tip (settings.js tryTriggerAnnounce).
-            if (typeof tryTriggerAnnounce === 'function') tryTriggerAnnounce();
-        } });
-    }
-    actions.push({ id: 'done', label: 'Got it', run: function() {
-        _firstRunTourPending = false;
-        if (_firstRunDismiss) _firstRunDismiss({ persist: true });
-    } });
-    var base = {
-        label: 'Announce tip',
-        anchor: anchor,
-        counter: tour ? '2 of 2' : '',
-        line1: mobile ? 'Tap and hold the bottom bar to announce' : 'Click Announce to let people find you',
-        line2: line2,
-        actions: actions,
-        onDone: _setFirstRunHintDone,
-        then: _firstRunShowCompanionLater
-    };
-    _firstRunShow(base);
-    RS.invoke('api_app_settings').then(function(settings) {
-        var auto = _firstRunAutoAnnounceText(settings && settings.auto_announce_interval);
-        var sub = _firstRunHintEl && _firstRunHintEl.querySelector('.first-run-hint-sub');
-        if (auto && sub && sub.textContent === line2) sub.textContent = line2 + ' ' + auto;
-    }).catch(function() {});
-    return true;
-}
-
-// A refused tap: no connection yet, or announced a moment ago.
-function _firstRunAnnounceRefused() {
-    if (typeof _anyInterfaceOnline !== 'undefined' && _anyInterfaceOnline === false) {
-        _firstRunResult({ success: false, error: 'no_interfaces' });
-    } else {
-        _firstRunResult({ success: false, error: 'cooldown' });
-    }
-}
-
-function _firstRunResult(data) {
-    if (!_firstRunHintEl || !_firstRunHintEl.classList.contains('first-run-hint--coach') ||
-            _firstRunHintEl.classList.contains('first-run-hint--note')) return;
-    var hint = _firstRunHintEl;
-    clearTimeout(_firstRunResultTimer);
-    var line1 = hint.querySelector('.first-run-hint-text').dataset.original || hint.querySelector('.first-run-hint-text').textContent;
-    var line2 = hint.querySelector('.first-run-hint-sub').dataset.original || hint.querySelector('.first-run-hint-sub').textContent;
-    hint.querySelector('.first-run-hint-text').dataset.original = line1;
-    hint.querySelector('.first-run-hint-sub').dataset.original = line2;
-    function revertAfter(ms) {
-        _firstRunResultTimer = setTimeout(function() {
-            if (_firstRunHintEl === hint) _firstRunSetLines(line1, line2);
-        }, ms);
-    }
-    if (data && data.success) {
-        _firstRunTourPending = false;
-        hint.querySelector('.first-run-hint-icon').innerHTML = FIRST_RUN_CHECK_ICON;
-        hint.classList.add('first-run-hint--success');
-        _firstRunSetLines('Your announce is on its way.', 'People on the network can now find you.');
-        _setFirstRunHintDone();
-        _firstRunResultTimer = setTimeout(function() {
-            if (_firstRunDismiss && _firstRunHintEl === hint) _firstRunDismiss({ persist: true });
-        }, 4000);
-        return;
-    }
-    var error = data && data.error;
-    if (error === 'no_interfaces') {
-        _firstRunSetLines('Connect to a server first.', '');
-        var actions = hint.querySelector('.first-run-hint-actions');
-        if (actions && !actions.querySelector('[data-first-run-action="connect"]')) {
-            var connect = document.createElement('button');
-            connect.type = 'button';
-            connect.className = 'ui-btn ui-btn--quiet ui-btn--sm';
-            connect.textContent = 'Connect';
-            connect.dataset.firstRunAction = 'connect';
-            connect.addEventListener('click', function(event) {
-                event.stopPropagation();
-                if (RS.welcome && RS.welcome.replay) RS.welcome.replay();
-            });
-            actions.insertBefore(connect, actions.firstChild);
-        }
-    } else if (error === 'cooldown') {
-        _firstRunSetLines('You just announced. Try again in a few seconds.', '');
-        revertAfter(3000);
-    } else if (error === 'not_ready') {
-        _firstRunSetLines('Ratspeak is still starting. Try again in a moment.', '');
-        revertAfter(3000);
-    } else {
-        _firstRunSetLines((data && data.message) || 'Couldn’t announce. Try again.', '');
-        revertAfter(4000);
-    }
-}
-
-function scheduleFirstRunTooltip(delayMs) {
-    if (RS.isWeb && RS.isWeb()) return;
-    if (_firstRunHintTimer || _firstRunHintDone()) return;
-    _firstRunHintTimer = setTimeout(function() {
-        _firstRunHintTimer = null;
-        showFirstRunTooltip();
-    }, delayMs || 0);
-}
-
-// The tip goes with its anchor and comes back on the anchor's next visit.
-function _firstRunViewChanged() {
-    if (_firstRunHintEl && !_firstRunHintEl.classList.contains('first-run-hint--note') && !_firstRunAnchor()) {
-        if (_firstRunDismiss) _firstRunDismiss();
-        return;
-    }
-    if (!_firstRunHintEl) scheduleFirstRunTooltip(300);
-}
-
-// Where your connections are switched, said once: your name in the sidebar, or the Menu tab on a phone.
-function _firstRunCompanionCompact() {
-    return typeof isCompactLayout === 'function' && isCompactLayout();
-}
-function _firstRunCompanionLine() {
-    return _firstRunCompanionCompact()
-        ? 'Find them in Menu, under Ratspeak Core.'
-        : 'Turn them on and off from your name, bottom left.';
-}
-function _firstRunCompanionAnchor() {
-    // Never over an open chat.
-    if (document.querySelector('.view.active .ui-split > .ui-detail.is-open')) return null;
-    var trigger = _firstRunCompanionCompact() ? document.getElementById('bb-menu') : RS.netShell ? RS.netShell.trigger() : null;
-    if (!trigger || !_firstRunVisible(trigger)) return null;
-    return { el: trigger, above: true };
-}
-
-function showFirstRunCompanionNote() {
-    if (RS.isWeb && RS.isWeb()) return false;
-    if (_firstRunCompanionDone() || _firstRunHintEl) return false;
-    if (typeof _isHostGated === 'function' && _isHostGated()) return false;
-    var anchor = _firstRunCompanionAnchor();
-    // It waits for a screen that shows what it points at.
-    if (!anchor) {
-        setTimeout(showFirstRunCompanionNote, 1000);
-        return true;
-    }
-    var tourDone = (function() {
-        try { return localStorage.getItem('ratspeak_welcome_tour') === 'done'; } catch (_) { return false; }
-    })();
-    var actions = [{ id: 'done', label: 'Got it', run: function() {
-        if (_firstRunDismiss) _firstRunDismiss({ persist: true });
-    } }];
-    if (!tourDone && RS.welcome && RS.welcome.replay) {
-        actions.push({ id: 'tour', label: 'Take the tour', run: function() {
-            if (_firstRunDismiss) _firstRunDismiss({ persist: true });
-            RS.welcome.replay();
-        } });
-    }
-    _firstRunShow({
-        label: 'Your connections',
-        icon: '<svg class="first-run-hint-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>',
-        line1: 'Your connections live here',
-        line2: _firstRunCompanionLine(),
-        anchor: anchor,
-        note: true,
-        actions: actions,
-        onDone: _setFirstRunCompanionDone,
-        then: function() { scheduleFirstRunTooltip(600); }
-    });
-    return true;
-}
-
-// A chat opened under the note: it goes, and comes back on the main screen.
-function _firstRunCompanionFollow() {
-    if (!_firstRunHintEl || !_firstRunHintEl.classList.contains('first-run-hint--note') || _firstRunCompanionAnchor()) return;
-    if (_firstRunDismiss) _firstRunDismiss();
-    setTimeout(showFirstRunCompanionNote, 1000);
-}
-
-function _firstRunShowCompanionLater() {
-    if (!_firstRunCompanionDone()) setTimeout(showFirstRunCompanionNote, 0);
-}
-
-function bindFirstRunAnnounceListener() {
-    if (_firstRunAnnounceListenerBound) return;
-    _firstRunAnnounceListenerBound = true;
-    window.addEventListener('ratspeak-manual-announce-result', function(event) {
-        var data = event && event.detail;
-        if (!data) return;
-        if (_firstRunHintEl) {
-            _firstRunResult(data);
-            return;
-        }
-        if (data.success && !_firstRunHintDone()) _setFirstRunHintDone();
-    });
-}
-
-window.RS = window.RS || {};
-RS.firstRun = {
-    // The tour's step 2: the tip with its counter, even before a connection is up.
-    startTour: function() {
-        _firstRunTourPending = true;
-        try { localStorage.removeItem(FIRST_RUN_ANNOUNCE_HINT_KEY); } catch (_) {}
-        if (_firstRunDismiss) _firstRunDismiss();
-        scheduleFirstRunTooltip(600);
-    },
-    // Skipped, restored elsewhere, or upgraded: the companion note, then the passive tip.
-    afterTour: function() {
-        setTimeout(function() {
-            if (!showFirstRunCompanionNote()) scheduleFirstRunTooltip(600);
-        }, 600);
-    },
-    // The announce result belongs to the tip while it shows.
-    showing: function() {
-        return !!(_firstRunHintEl && !_firstRunHintEl.classList.contains('first-run-hint--note'));
-    },
-    autoAnnounceText: _firstRunAutoAnnounceText,
-    companionLine: _firstRunCompanionLine
-};
 
 // The phone's top inset takes the colour of the surface beneath it. Named here, not through
 // :has(): iOS 27 WebKit keeps a :has() match from the previous view.
@@ -2140,7 +1750,6 @@ function initTopInsetSurface() {
         if (view && view.querySelector('.ui-split > .ui-detail.is-open')) surface = 'panel';
         else if (view && view.querySelector('.ui-split > .ui-pane')) surface = 'workspace';
         if (layout.dataset.topSurface !== surface) layout.dataset.topSurface = surface;
-        _firstRunCompanionFollow();
     }
     new MutationObserver(function() {
         if (pending) return;
@@ -2177,10 +1786,6 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     initViewDetailSwipeBack();
     initTabSwipe();
-
-    bindFirstRunAnnounceListener();
-    // Delay so initial layout settles; actual display waits for an online interface.
-    scheduleFirstRunTooltip(2000);
 
     initTopInsetSurface();
     switchView(initialView);

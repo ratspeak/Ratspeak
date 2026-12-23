@@ -72,8 +72,8 @@
             var on = kind === 'ble' ? !!(status.ble && status.ble.on) : !!(way && way.items.some(function(it) { return it.state !== 'off'; }));
             if (on) delete state.failed[kind];
         });
-        // The first-run tip and Channels wait for a connection that is set up.
-        if (typeof updateFirstRunInterfaceHintGate === 'function') updateFirstRunInterfaceHintGate(status);
+        // Channels waits for a connection that is set up.
+        if (typeof noteConfiguredInterfaces === 'function') noteConfiguredInterfaces(status);
         paint();
     }
 
@@ -239,7 +239,7 @@
                 if (route === 'app') { if (RS.openNetworkApp) RS.openNetworkApp(); return; }
                 if (route === 'core_on') { if (RS.turnOnCore) RS.turnOnCore(); return; }
                 // Standalone's first server joins here, through the welcome's W5.
-                if (route === 'join') { if (RS.welcome && RS.welcome.replay) RS.welcome.replay(); return; }
+                if (route === 'join') { if (RS.welcome && RS.welcome.replay) RS.welcome.replay('alone'); return; }
                 if (RS.openNetworkRoute) RS.openNetworkRoute(route, arg);
             },
             profile: function() { closeOpen(); switchView('identity'); },

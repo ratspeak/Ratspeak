@@ -9,7 +9,7 @@ function openSettings() {
     initTrayIconToggle();
     initCloseButtonToggle();
     initLoginItemToggle();
-    initFirstRunSettings();
+    initSettingsHelp();
     renderSettingsNetStatus();
     syncSettingsIdentityActions();
     renderSettingsVersion();
@@ -634,7 +634,7 @@ function initNetworkAutostartToggle() {
 
 var _settingsWelcomeTourBound = false;
 
-function initFirstRunSettings() {
+function initSettingsHelp() {
     initNetworkAutostartToggle();
     // A browser has no Ratspeak Core to tour.
     var help = document.getElementById('settings-help-block');
@@ -2185,30 +2185,21 @@ function announceStampWorking() {
 
 // Returns true if IPC fired, false if rate-limited or no online interface.
 function tryTriggerAnnounce() {
-    // While the announce tip shows, it says what happened instead of a toast.
-    var tip = !!(RS.firstRun && RS.firstRun.showing());
-    function tell(detail) {
-        window.dispatchEvent(new CustomEvent('ratspeak-manual-announce-result', { detail: detail }));
-    }
     // Announces need the network: off while Ratspeak Core is.
     if (window.RS && RS.coreOff && RS.coreOff.active()) {
-        if (tip) tell({ success: false, error: 'core_off', message: RS.coreOff.needsText });
-        else showToast(RS.coreOff.needsText, 'toast-warning', 3000);
+        showToast(RS.coreOff.needsText, 'toast-warning', 3000);
         return false;
     }
     if (_announcePending) {
-        if (tip) tell({ success: true, error: 'already_queued' });
-        else showToast('Announce already queued', 'toast-info', 2500);
+        showToast('Announce already queued', 'toast-info', 2500);
         return false;
     }
     if (Date.now() - _lastAnnounceTime < ANNOUNCE_COOLDOWN) {
-        if (tip) tell({ success: false, error: 'cooldown' });
-        else showRateLimitedToast();
+        showRateLimitedToast();
         return false;
     }
     if (_anyInterfaceOnline === false) {
-        if (tip) tell({ success: false, error: 'no_interfaces' });
-        else showToast('Connect to a server first.', 'toast-warning', 3000);
+        showToast('Connect to a server first.', 'toast-warning', 3000);
         return false;
     }
     // Set the shared guard before IPC. Every manual entry point calls this
@@ -2236,9 +2227,6 @@ function handleManualAnnounceResult(data) {
     var origin = (typeof _pendingAnnounceOrigin !== 'undefined') ? _pendingAnnounceOrigin : null;
     if (origin && Date.now() - origin.t > 5000) origin = null;
     if (typeof _pendingAnnounceOrigin !== 'undefined') _pendingAnnounceOrigin = null;
-    // While the announce tip shows, it carries the result; no toast as well.
-    var tip = !!(RS.firstRun && RS.firstRun.showing());
-    var toast = tip ? function() {} : showToast;
     window.dispatchEvent(new CustomEvent('ratspeak-manual-announce-result', { detail: data }));
 
     if (data.success) {
@@ -2248,9 +2236,9 @@ function handleManualAnnounceResult(data) {
         var held = announceStampWorking();
         if (typeof haptic === 'function') haptic(alreadyQueued || held ? 'light' : 'success');
         if (held) {
-            toast(ANNOUNCE_STAMP_TOAST, 'toast-info', 5000);
+            showToast(ANNOUNCE_STAMP_TOAST, 'toast-info', 5000);
         } else {
-            toast(
+            showToast(
                 alreadyQueued ? 'Announce already queued' : 'Announce queued',
                 alreadyQueued ? 'toast-info' : 'toast-success',
                 4000
@@ -2263,14 +2251,14 @@ function handleManualAnnounceResult(data) {
         }
     } else if (data.error === 'no_interfaces') {
         if (typeof haptic === 'function') haptic('warning');
-        toast('Connect to a server first.', 'toast-warning', 3000);
+        showToast('Connect to a server first.', 'toast-warning', 3000);
         // Frontend cache disagreed with backend; play dampened animation for closure.
         if (origin && typeof showAnnounceFailAnimation === 'function') {
             showAnnounceFailAnimation(origin.el, origin.cx, origin.cy);
         }
     } else if (data.error === 'not_ready') {
         if (typeof haptic === 'function') haptic('error');
-        toast('Ratspeak is still starting. Try again in a moment.', 'toast-warning', 4000);
+        showToast('Ratspeak is still starting. Try again in a moment.', 'toast-warning', 4000);
         if (origin && typeof showAnnounceFailAnimation === 'function') {
             showAnnounceFailAnimation(origin.el, origin.cx, origin.cy);
         }
@@ -2279,7 +2267,7 @@ function handleManualAnnounceResult(data) {
         var failureMessage = data.error === 'busy'
             ? 'Ratspeak is busy. Try Announce again in a moment.'
             : (data.message || 'Could not send the announce');
-        toast(failureMessage, data.error === 'busy' ? 'toast-warning' : 'toast-error', 5000);
+        showToast(failureMessage, data.error === 'busy' ? 'toast-warning' : 'toast-error', 5000);
         if (origin && typeof showAnnounceFailAnimation === 'function') {
             showAnnounceFailAnimation(origin.el, origin.cx, origin.cy);
         }

@@ -197,8 +197,7 @@ assert.strictEqual(builtSheet.wasDismissed, true);
 assert.deepStrictEqual(JSON.parse(JSON.stringify(legal.agreement())).map(row => [row.id, row.name, row.version]), [
     ['terms', 'Terms of Use', '2026-11-22'], ['privacy', 'Privacy Policy', '2026-11-29'], ['guidelines', 'Community Guidelines', '2026-11-22']
 ]);
-const shown = [];
-legal.open('privacy', { changed: ['privacy'], onView: id => shown.push(id) });
+legal.open('privacy', { changed: ['privacy'] });
 assert.deepStrictEqual(shape(html()).top.slice(0, 3).map(n => n.cls), ['rs-legal-effective', 'rs-legal-changes', 'rs-legal-intro'],
     'date, what changed, introduction');
 assert(html().includes('</time></p><p class="rs-legal-changes"><strong>What changed:</strong> This version says when the apps use the camera'));
@@ -248,7 +247,6 @@ assert.strictEqual(legal.documents.privacy.changes.lead, 'It now covers the came
 
 legal.open('privacy');
 assert(!html().includes('What changed'));
-assert.deepStrictEqual(shown, ['privacy']);
 
 setImmediate(() => {
     assert.strictEqual(openedUrl, 'https://ratspeak.org/community-guidelines.html');

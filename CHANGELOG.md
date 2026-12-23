@@ -19,7 +19,8 @@ changes that materially affect how an artifact is reproduced.
 
 - Sharing to Ratspeak on Android asks who it's for right away, and one tap opens their chat with it ready to send.
 - Conversations open with the keyboard down on phones, so the latest message is in view.
-- Policies you agreed to in Ratspeak Core aren’t asked about again.
+- Agreeing to the policies takes one checkbox, and what you agreed to in Ratspeak Core isn’t asked again.
+- The welcome tour is shorter: connect, then add someone you know by showing or scanning a code. Settings › General › Take the tour shows it again.
 
 ## [2.0.2]
 

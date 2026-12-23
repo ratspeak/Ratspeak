@@ -52,42 +52,6 @@ body.host-gated .hw-unlock-overlay { visibility: hidden; }
 .app-handoff-text { flex: 1 1 220px; min-width: 0; margin: 0; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.45; }
 .app-handoff .ui-btn { flex-shrink: 0; }
 
-/* The announce tip and the companion note: readable, no timer. */
-.first-run-hint--coach {
-    align-items: flex-start;
-    width: min(360px, calc(100vw - 32px - var(--sal) - var(--sar)));
-    white-space: normal;
-    cursor: default;
-}
-.first-run-hint-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.first-run-hint-counter { color: var(--text-muted); font-size: var(--text-xs); font-weight: 500; }
-.first-run-hint--coach .first-run-hint-text { font-size: var(--text-base); }
-.first-run-hint-sub { color: var(--text-muted); font-size: var(--text-sm); font-weight: 400; line-height: 1.4; }
-.first-run-hint-sub:empty { display: none; }
-.first-run-hint-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.first-run-hint-actions:empty { display: none; }
-.first-run-hint--success .first-run-hint-icon {
-    color: var(--status-online);
-    background: var(--status-online-bg);
-    border-color: var(--status-online-border);
-}
-/* Desktop: under Home's Announce button, arrow up. */
-.first-run-hint--below {
-    bottom: auto;
-    transform: translateY(-8px) scale(0.96);
-    transform-origin: top left;
-}
-.first-run-hint--below.visible { transform: translateY(0) scale(1); }
-.first-run-hint--below.dismissing { transform: translateY(-4px) scale(0.97); }
-.first-run-hint--below::after {
-    bottom: auto;
-    top: -6px;
-    left: var(--first-run-arrow-x, 24px);
-    transform: rotate(225deg);
-}
-/* The companion note points at nothing. */
-.first-run-hint--note::after { display: none; }
-
 /* Channels: forgetting a saved hub from its review sheet. */
 .channel-connection-forget { flex: 0 0 auto; color: var(--danger-ink); }
 .channel-connection-forget:hover,
@@ -140,6 +104,8 @@ body.host-gated .hw-unlock-overlay { visibility: hidden; }
 .welcome-servers .trail.is-up .ui-ico { width: 16px; height: 16px; }
 .welcome-servers .trail.is-failed { color: var(--danger-ink); }
 .welcome-servers .trail.is-join { color: var(--text-link); font-weight: 500; }
+/* W6's choices stack at every width; the card is one column. */
+.welcome-people { grid-template-columns: minmax(0, 1fr); margin-top: 24px; text-align: left; }
 .welcome-other { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 16px; }
 .welcome-other .ui-link { display: inline; text-align: center; text-wrap: balance; }
 .welcome-other .ui-link .ui-ico { display: inline; margin-right: 4px; vertical-align: -2px; }
@@ -219,13 +185,6 @@ body.host-gated .hw-unlock-overlay { visibility: hidden; }
 .shell-sidebar.collapsed .shell-call .lxst-call-strip-actions { display: none; }
 .shell-sidebar.collapsed .shell-call .lxst-call-strip-main { position: absolute; inset: 0; opacity: 0; }
 @media (max-width: 768px) { .shell-call { display: none !important; } }
-
-/* The companion note above the sidebar foot (desktop) or the Menu tab (phone), pointing down at it. */
-.first-run-hint--above { transform: translateY(8px) scale(0.96); transform-origin: bottom left; }
-.first-run-hint--above.visible { transform: translateY(0) scale(1); }
-.first-run-hint--above.dismissing { transform: translateY(4px) scale(0.97); }
-.first-run-hint--above::after { left: var(--first-run-arrow-x, 24px); transform: rotate(45deg); }
-.first-run-hint--note:is(.first-run-hint--above, .first-run-hint--below)::after { display: block; }
 
 /* Settings › Notifications on Android 14+: the lock-screen ring, asked once. */
 .settings-call-lock-screen-actions { display: flex; justify-content: flex-end; gap: 8px; }

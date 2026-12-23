@@ -25,10 +25,12 @@ const same = (actual, expected, message) => assert.equal(JSON.stringify(actual),
 const CURRENT = { terms: '2026-11-22', privacy: '2026-11-29', guidelines: '2026-11-22' };
 const NEW_PROFILE = { state: 'ready', identity: { locked: false, active: '' } };
 const READY = { state: 'ready', identity: { locked: false, active: 'a1b2' } };
-// A window that ran before: its tour, or the companion note, was recorded.
+// A window that ran before: its tour, or an earlier version's note, was recorded.
 const RAN = { ratspeak_welcome_tour: 'done' };
 
 function harness(opts = {}) {
+    // On a host already set up, a window that ran before unless a test says otherwise (the tour is test_welcome.js's).
+    if (opts.host === READY && !opts.storage) opts.storage = RAN;
     const time = { now: 0, timers: [], seq: 0 };
     const setTimeout = (fn, ms) => { const id = ++time.seq; time.timers.push({ id, fn, at: time.now + (ms || 0) }); return id; };
     const clearTimeout = id => { time.timers = time.timers.filter(t => t.id !== id); };
@@ -68,7 +70,6 @@ function harness(opts = {}) {
             try { return Promise.resolve(replies[name](args)); } catch (error) { return Promise.reject(error); }
         },
         listen(name, fn) { listeners[name] = fn; return Promise.resolve(() => {}); },
-        firstRun: { startTour() {}, afterTour() {} },
         openExternalUrl() { return Promise.resolve(true); }
     };
     if (opts.web) {
@@ -160,7 +161,11 @@ function harness(opts = {}) {
             sheets[sheets.length - 1].dismiss();
             await advance(60);
         },
-        async viewAll() { for (const id of ['terms', 'privacy', 'guidelines']) await h.view(id); }
+        box: () => $('#host-gate-welcome [data-agreement-consent]'),
+        tick() {
+            h.box().checked = true;
+            h.box().dispatchEvent(makeEvent('change'));
+        }
     };
     return h;
     }
@@ -177,12 +182,10 @@ test('Get started passes through the agreement, then W2', async () => {
     assert.equal(h.$('#host-gate-welcome .solo-lead').textContent, 'Ratspeak has no account and no tracking. These explain the rest.');
     same(h.doc.querySelectorAll('#host-gate-welcome [data-agreement-doc]').map(b => b.getAttribute('data-agreement-doc')),
         ['terms', 'privacy', 'guidelines'], 'three documents');
-    assert.equal(h.$('#host-gate-welcome .ui-agreement-hint').textContent, 'View each one to continue. 0 of 3 viewed.');
     assert.ok(h.$('#host-gate-welcome [data-agreement-back]'), 'Back on Ratspeak’s first run');
-    // An early press goes to the first row, and shows it.
+    // An early press goes to the tick, and shows it.
     await h.press('[data-agreement-agree]');
-    assert.equal(h.doc.activeElement, h.row('terms'));
-    assert.ok(h.row('terms').classList.contains('is-focus'));
+    assert.equal(h.doc.activeElement, h.box());
     assert.equal(h.names().includes('accept_agreement'), false);
     // A document opens above the gate, inside it, so the gate's focus guard keeps it.
     h.row('terms').click();
@@ -197,29 +200,25 @@ test('Get started passes through the agreement, then W2', async () => {
     assert.equal(h.title(), 'Before you start', 'Escape belongs to the open document, not Back');
     sheet.dismiss();
     await h.advance(60);
-    assert.ok(h.row('terms').classList.contains('is-viewed'));
-    await h.view('privacy');
-    await h.view('guidelines');
+    h.tick();
     assert.equal(h.agree().hasAttribute('aria-disabled'), false);
     await h.press('[data-agreement-agree]');
     same(h.calls.find(c => c.name === 'accept_agreement').args, { documents: CURRENT }, 'each document’s effective date');
     assert.equal(h.title(), 'What’s your name?');
 });
 
-test('Back and Escape return to W1 and keep the marks; W2’s Back returns to the step', async () => {
+test('Back and Escape return to W1 and keep the tick; W2’s Back returns to the step', async () => {
     const h = await harness();
     await h.advance(60);
     await h.press('[data-welcome="start"]');
-    await h.view('terms');
+    h.tick();
     await h.press('[data-agreement-back]');
     assert.equal(h.title(), 'Welcome to Ratspeak');
     await h.press('[data-welcome="start"]');
-    assert.ok(h.row('terms').classList.contains('is-viewed'), 'marks last for the step');
-    assert.equal(h.$('#host-gate-welcome .ui-agreement-hint').textContent, 'View each one to continue. 1 of 3 viewed.');
+    assert.equal(h.box().hasAttribute('checked'), true, 'the tick lasts for the step');
     await h.key('Escape');
     assert.equal(h.title(), 'Welcome to Ratspeak', 'Escape is Back on the first run');
     await h.press('[data-welcome="start"]');
-    await h.viewAll();
     await h.press('[data-agreement-agree]');
     assert.equal(h.title(), 'What’s your name?');
     await h.press('[data-welcome="back"]');
@@ -235,7 +234,7 @@ test('I already have an identity passes through the agreement, then hands off to
     await h.press('[data-welcome="restore"]');
     assert.equal(h.title(), 'Before you start');
     assert.equal(h.names().includes('request_app_route'), false, 'nothing opens before Agree');
-    await h.viewAll();
+    h.tick();
     await h.press('[data-agreement-agree]');
     assert.equal(h.title(), 'Welcome to Ratspeak');
     assert.equal(h.$('#welcome-restore-note').hidden, false);
@@ -249,7 +248,7 @@ test('once accepted, W1’s choices go straight on', async () => {
     assert.equal(h.title(), 'What’s your name?');
 });
 
-test('an identity set up elsewhere while the step waits: Agree goes to the app, not W2', async () => {
+test('an identity set up elsewhere while the step waits: Agree goes on to the tour, not W2', async () => {
     const h = await harness();
     await h.advance(60);
     await h.press('[data-welcome="start"]');
@@ -257,8 +256,10 @@ test('an identity set up elsewhere while the step waits: Agree goes to the app, 
     await h.advance(60);
     assert.equal(h.step(), 'agree', 'the step stays until agreed');
     assert.ok(h.gated());
-    await h.viewAll();
+    h.tick();
     await h.press('[data-agreement-agree]');
+    assert.equal(h.step(), 'connect');
+    await h.press('[data-welcome="skip"]');
     assert.equal(h.gated(), false);
     assert.equal(h.step(), null);
 });
@@ -277,7 +278,7 @@ test('a profile in use without an acceptance: Before you continue in the gate, t
         'the app is inert behind the gate');
     await h.view('privacy');
     assert.ok(h.sheets[0].body.innerHTML.includes('What changed'), 'someone who used Ratspeak before reads what changed');
-    await h.viewAll();
+    h.tick();
     await h.press('[data-agreement-agree]');
     assert.equal(h.gated(), false, 'Agree lets the app in');
     same(h.accepted().documents, CURRENT);
@@ -295,10 +296,11 @@ test('a window that never ran, on a host set up elsewhere: Before you start, the
         assert.equal(h.$('#host-gate-welcome [data-agreement-back]'), null, 'no Back');
         await h.view('privacy');
         assert.ok(!h.sheets[0].body.innerHTML.includes('What changed'), 'nothing changed for someone new');
-        await h.viewAll();
+        h.tick();
         await h.press('[data-agreement-agree]');
-        assert.equal(h.gated(), false);
         same(h.accepted().documents, CURRENT);
+        assert.equal(h.step(), 'connect', 'then the tour, with no app in between');
+        assert.ok(h.gated());
     }
     // Either record of an earlier run makes it a window that ran.
     for (const storage of [RAN, { ratspeak_companion_note: 'done' }]) {
@@ -308,18 +310,17 @@ test('a window that never ran, on a host set up elsewhere: Before you start, the
     }
 });
 
-test('Updated policies: only the changed document is marked and asked for', async () => {
+test('Updated policies: only the changed document is tagged', async () => {
     const h = await harness({ host: READY, accepted: { documents: Object.assign({}, CURRENT, { privacy: '2026-08-15' }), at: 1 } });
     await h.advance(60);
     assert.equal(h.title(), 'Updated policies');
     assert.equal(h.$('#host-gate-welcome .solo-lead').textContent,
         'The Privacy Policy changed on November 29, 2026. It now covers the camera, the public map, and update checks.');
-    assert.ok(h.row('terms').classList.contains('is-viewed'));
+    assert.equal(h.row('terms').querySelector('.ui-tag'), null);
     assert.equal(h.row('privacy').querySelector('.ui-tag').textContent, 'Updated');
-    await h.press('[data-agreement-agree]');
-    assert.equal(h.doc.activeElement, h.row('privacy'));
     await h.view('privacy');
     assert.ok(h.sheets[0].body.innerHTML.includes('<strong>What changed:</strong>'));
+    h.tick();
     await h.press('[data-agreement-agree]');
     assert.equal(h.gated(), false);
 });
@@ -339,19 +340,19 @@ test('what was agreed to in Ratspeak Core is not asked again, and is kept as thi
     assert.equal(h.sheets.length, 0);
     same(h.accepted().documents, CURRENT, 'only the documents this app shows');
 
-    // One Ratspeak Core has only an older version of is asked for, alone.
+    // One Ratspeak Core has only an older version of is asked for.
     const older = await harness({ host: READY, storage: RAN, core: () => ({ documents: Object.assign({}, CURRENT, { privacy: '2026-08-15' }), at: 1 }) });
     await older.advance(60);
     assert.equal(older.title(), 'Updated policies');
     assert.equal(older.accepted(), null);
-    await older.view('privacy');
+    older.tick();
     await older.press('[data-agreement-agree]');
     assert.equal(older.gated(), false);
 });
 
 test('Ratspeak Core set up while this window was open: read again before asking', async () => {
     let core = null;
-    const h = await harness({ core: () => core });
+    const h = await harness({ storage: RAN, core: () => core });
     await h.advance(3000);
     core = { documents: CURRENT, at: 1 };
     h.context.Date = { now: () => Date.now() + 60000 };
@@ -391,10 +392,10 @@ test('the gate waits for this app’s record before letting go', async () => {
     assert.equal(h.gated(), false);
 });
 
-test('the step never shows over the host’s own states, and comes back with its marks', async () => {
+test('the step never shows over the host’s own states, and comes back with its tick', async () => {
     const h = await harness({ host: READY, storage: RAN });
     await h.advance(60);
-    await h.view('terms');
+    h.tick();
     h.emit({ state: 'absent' });
     await h.advance(60);
     assert.equal(h.step(), null);
@@ -402,13 +403,13 @@ test('the step never shows over the host’s own states, and comes back with its
     h.emit(READY);
     await h.advance(60);
     assert.equal(h.title(), 'Before you continue');
-    assert.ok(h.row('terms').classList.contains('is-viewed'));
+    assert.equal(h.box().hasAttribute('checked'), true);
 });
 
 test('a save that fails keeps the step and says why', async () => {
     const h = await harness({ host: READY, replies: { accept_agreement: () => { throw new Error('Could not save the preference: read-only'); } } });
     await h.advance(60);
-    await h.viewAll();
+    h.tick();
     await h.press('[data-agreement-agree]');
     assert.ok(h.gated());
     assert.equal(h.$('#host-gate-welcome .ui-error').textContent, 'Could not save the preference: read-only');
@@ -428,7 +429,7 @@ test('a browser (Web access) asks once from its own record, with no first run', 
     assert.equal(h.sheets[0].overlay.parentNode, h.gate(), 'the same sheet, above the gate');
     h.sheets[0].dismiss();
     await h.advance(60);
-    await h.viewAll();
+    h.tick();
     await h.press('[data-agreement-agree]');
     assert.equal(h.gated(), false);
     same(h.accepted().documents, CURRENT, 'versioned as the apps’ records are');
@@ -444,7 +445,6 @@ test('a browser (Web access) asks once from its own record, with no first run', 
     const u = await harness({ host: READY, web: true, accepted: { documents: Object.assign({}, CURRENT, { privacy: '2026-08-15' }), at: 1 } });
     await u.advance(60);
     assert.equal(u.title(), 'Updated policies');
-    assert.equal(u.$('#host-gate-welcome .ui-agreement-hint').textContent, 'View the updated Privacy Policy to continue.');
     // No first run or tour in a browser: identities are set up in Ratspeak Core.
     const n = await harness({ web: true });
     await n.advance(60);
@@ -474,7 +474,7 @@ test('Settings says when this app’s agreement was accepted, and Agree in the g
     vm.runInContext(fn + '\nthis.renderSettingsAgreement = renderSettingsAgreement;', g.context);
     await g.context.renderSettingsAgreement();
     assert.equal(g.$('#settings-agreement-foot').hidden, true);
-    await g.viewAll();
+    g.tick();
     await g.press('[data-agreement-agree]');
     assert.equal(g.$('#settings-agreement-foot').hidden, false);
     assert.match(g.$('#settings-agreement-foot').textContent, /^You agreed on [A-Z][a-z]+ \d{1,2}, \d{4}\.$/);

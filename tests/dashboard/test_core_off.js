@@ -197,7 +197,7 @@ test('Offline Inbox sync and Announce need Ratspeak Core on', async () => {
     assert.equal(button.disabled, true);
     assert.equal(button.title, 'Needs Ratspeak Core on');
     assert.match(read('static/js/propagation.js'), /if \(check && !\(RS\.coreOff && RS\.coreOff\.needs\(check\)\)\) check\.disabled = state\.busy;/);
-    assert.match(read('static/js/settings.js'), /RS\.coreOff\.active\(\)\) \{\n\s+if \(tip\) tell\(\{ success: false, error: 'core_off', message: RS\.coreOff\.needsText \}\);\n\s+else showToast\(RS\.coreOff\.needsText/);
+    assert.match(read('static/js/settings.js'), /RS\.coreOff\.active\(\)\) \{\n\s+showToast\(RS\.coreOff\.needsText/);
     p.emit(FULL);
     p.context.RS.coreOff.needs(button);
     assert.equal(button.title, 'Check now', 'the hint goes with Ratspeak Core on');

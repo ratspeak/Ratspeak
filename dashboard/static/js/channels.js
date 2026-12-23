@@ -1819,8 +1819,8 @@ function _channelsNetworkOnline() {
 }
 
 function _channelsNetworkConfigured() {
-    return typeof _firstRunHasConfiguredInterface !== 'undefined' &&
-        _firstRunHasConfiguredInterface === true;
+    return typeof _hasConfiguredInterface !== 'undefined' &&
+        _hasConfiguredInterface === true;
 }
 
 // What the view offers while no hub is live: 'offline', 'listening', 'heard', or 'saved'.

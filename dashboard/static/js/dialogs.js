@@ -196,7 +196,7 @@ function _rsBuildSheet(opts, onClose) {
     if (opts.role) sheet.setAttribute('role', opts.role);
     if (!titled && opts.ariaLabel) sheet.setAttribute('aria-label', opts.ariaLabel);
     // Above any open sheet and the unlock screen (iOS mid-animation sheets bury confirmations otherwise).
-    overlay.style.zIndex = 'var(--z-overlay)';
+    if (!overlay.classList.contains('is-over-gate')) overlay.style.zIndex = 'var(--z-overlay)';
     shell.body.setAttribute('data-sheet-scroll', '');
     shell.foot.textContent = '';
 

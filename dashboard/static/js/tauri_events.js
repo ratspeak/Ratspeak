@@ -304,9 +304,6 @@ RS.listen('network_reach', function(data) {
     _anyInterfaceOnline = data.connected === true;
     if (typeof PeersCache !== 'undefined' && PeersCache) PeersCache.syncPathIndex(data.path_index_revision);
     if (typeof channelsNetworkChanged === 'function') channelsNetworkChanged();
-    if (_anyInterfaceOnline && typeof scheduleFirstRunTooltip === 'function') {
-        scheduleFirstRunTooltip(600);
-    }
 
     // path_age/hops/via change with path_table; renderer dirty-keys dedupe.
     if (typeof renderStandaloneContactList === 'function') renderStandaloneContactList();

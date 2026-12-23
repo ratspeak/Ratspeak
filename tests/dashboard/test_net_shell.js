@@ -113,8 +113,8 @@ function harness(opts) {
         isCompactLayout: () => !!opts.phone,
         _isHostGated: () => !!opts.gated,
         _shellAddress: SAM, _shellName: 'Sam Rivera', _activeProfileStatus: 'Home all weekend',
-        _firstRunHasConfiguredInterface: false, _anyInterfaceOnline: true,
-        updateFirstRunInterfaceHintGate: s => { calls.gate.push(s); },
+        _hasConfiguredInterface: false, _anyInterfaceOnline: true,
+        noteConfiguredInterfaces: s => { calls.gate.push(s); },
         switchView: v => calls.views.push(v),
         openActiveIdentityContactCard: () => { calls.share++; },
         tryTriggerAnnounce: () => { calls.announce++; return true; },
@@ -460,13 +460,13 @@ test('no map: a window that kept Show map open opens the card without one', asyn
     assert(!index.includes('net_map.js'), 'nothing loads it');
 });
 
-test('the visible trigger, and the setting reaching Channels and the first-run tip', async () => {
+test('the visible trigger, and the setting reaching Channels', async () => {
     const h = harness();
     await h.settle();
     assert.equal(h.RS.netShell.trigger(), h.foot);
     h.RS.netShell.open();
     assert.equal(h.opened[0].trigger, h.foot);
-    assert.equal(h.calls.gate.length, 1, 'the first read reaches the first-run tip and Channels');
+    assert.equal(h.calls.gate.length, 1, 'the first read reaches Channels');
     assert.equal(h.calls.gate[0].ways[0].items[0].name, 'Ruby');
     h.emit('network_status', PAUSED);
     assert.equal(h.calls.gate.length, 2, 'and so does every event');
@@ -538,7 +538,7 @@ test('no Network tab anywhere; Home keeps New message and Announce only', () => 
     assert.doesNotMatch(index, /id="view-network"|data-view="network"|network\.js/);
     assert.doesNotMatch(index, /id="home-status"|id="dash-add-connection"/, 'Home loses the status card and Add connection');
     assert.match(index, /id="dash-new-message"/);
-    assert.match(index, /id="dash-announce"/, 'the first-run tip still anchors there');
+    assert.match(index, /id="dash-announce"/);
     assert.doesNotMatch(nav, /'network'(?!: 'peers')/, 'nav knows no network view, only the old hash');
     assert.match(nav, /'network': 'peers'/, 'an old #network link lands on Peers');
 });

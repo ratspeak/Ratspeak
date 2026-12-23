@@ -158,8 +158,7 @@
         return html + '<p class="rs-legal-intro">' + legalDocument.intro + '</p>' + content(legalDocument);
     }
 
-    // options: { changed: ids that open with their "What changed" note, onView(id) for each document shown
-    // (the first and any opened from it), onClose() }. Returns the sheet, or false.
+    // options: { changed: ids that open with their "What changed" note, onClose() }. Returns the sheet, or false.
     function openDocument(documentId, options) {
         options = options || {};
         var initial = DOCUMENTS[documentId];
@@ -214,7 +213,6 @@
             // Only a document ratspeak.org publishes offers its online copy.
             online.hidden = !legalDocument.url;
             if (legalDocument.url) online.setAttribute('aria-label', 'View the current online ' + legalDocument.title);
-            if (typeof options.onView === 'function') options.onView(nextId);
         }
 
         article.addEventListener('click', function(event) {

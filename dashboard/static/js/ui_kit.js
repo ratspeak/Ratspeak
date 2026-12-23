@@ -868,7 +868,10 @@ function identityAvatar(hashValue, size) {
             else if (e.target === modal && dismissible()) close(null);
         });
         modal._ratspeakDismiss = function() { if (dismissible()) close(null); return true; };
-        document.body.appendChild(modal);
+        // A surface that covers the page (kit.dialogHost) holds the dialogs opened from it.
+        var over = typeof kit.dialogHost === 'function' ? kit.dialogHost() : null;
+        if (over) modal.classList.add('is-over-gate');
+        (over || document.body).appendChild(modal);
         if (!opts.locked && compact() && RS.gestures && typeof RS.gestures.attachDragDismiss === 'function') {
             RS.gestures.attachDragDismiss(box, {
                 axis: 'y',
@@ -2039,7 +2042,7 @@ function identityAvatar(hashValue, size) {
         return { lo: lo, hi: hi };
     }
 
-    // ---- The first-run agreement: each document is opened before Agree works ----
+    // ---- The first-run agreement: the documents to read, and one tick ----
 
     var LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -2051,7 +2054,8 @@ function identityAvatar(hashValue, size) {
     }
 
     var AGREE_TITLES = { first: 'Before you start', rest: 'Before you start', existing: 'Before you continue', update: 'Updated policies' };
-    var AGREE_CONSENT = 'By continuing, you confirm you’re 18 or older and agree to the Terms of Use and Community Guidelines.';
+    var AGREE_CONSENT = 'I’m 18 or older, and I agree to the Terms of Use and Community Guidelines.';
+    var AGREE_HINT = 'Check the box to continue.';
     var agreeSeq = 0;
 
     // What an app's acceptance still needs. docs: [{ id, version }], versions being effective dates;
@@ -2117,48 +2121,31 @@ function identityAvatar(hashValue, size) {
     }
 
     // The step, rendered into opts.root. opts: { root, variant ('first' | 'rest' | 'existing' | 'update'),
-    // rows: [{ id, name, summary, version, change, phrase (mid-sentence, default "the " + name) }], required (ids to view; default all), updated (ids
-    // tagged Updated), viewed (an object the caller keeps, so marks last across renders), lead, titleId,
-    // titleClass, label, consent ('' for no line), busy (the button's words while agree runs), next (the line once ready), back
-    // (shows Back), open(id) → a promise of the ids it showed once its sheet closes, agree() → a promise,
-    // onBack() }. Waiting is aria-disabled, never disabled: a press explains and moves to the first row left.
+    // rows: [{ id, name, summary, version, change, phrase (mid-sentence, default "the " + name) }], updated (ids
+    // tagged Updated), kept (an object the caller keeps, so the tick lasts across renders), lead, titleId,
+    // titleClass, label, consent (the tick's words; '' for no tick), busy (the button's words while agree runs),
+    // next (the line once ready), back (shows Back), open(id), agree() → a promise, onBack() }.
+    // Waiting is aria-disabled, never disabled: a press explains and moves to the tick.
     function agreement(opts) {
         opts = opts || {};
         var p = 'ui-agree-' + (++agreeSeq) + '-';
         var rows = opts.rows || [];
-        var required = (opts.required || rows.map(function(row) { return row.id; })).slice();
         var updated = opts.updated || [];
-        var viewed = opts.viewed || {};
+        var kept = opts.kept || {};
         var variant = AGREE_TITLES[opts.variant] ? opts.variant : 'first';
-        var label = opts.label || 'Agree and continue';
+        var label = opts.label || 'Continue';
         var titleId = opts.titleId || p + 'title';
         var consent = typeof opts.consent === 'string' ? opts.consent : AGREE_CONSENT;
         var opening = false;
         var saving = false;
+        var asked = false;
 
-        function row(id) { return rows.filter(function(r) { return r.id === id; })[0] || null; }
-        function seen(id) { return required.indexOf(id) === -1 || viewed[id] === true; }
-        function left() { return required.filter(function(id) { return viewed[id] !== true; }); }
-        function ready() { return left().length === 0; }
-        function rowLabel(r) {
-            return r.name + (updated.indexOf(r.id) !== -1 ? ', updated' : '') + (seen(r.id) ? ', viewed' : ', not viewed yet');
-        }
-        function hint() {
-            if (ready()) return opts.next || '';
-            if (required.length === 1) {
-                var only = row(required[0]) || { name: '' };
-                var phrase = agreementPhrase(only);
-                if (updated.indexOf(required[0]) === -1) return 'View “' + only.name + '” to continue.';
-                return /^the /.test(phrase) ? 'View the updated ' + phrase.slice(4) + ' to continue.' : 'View ' + phrase + ' again to continue.';
-            }
-            return 'View each one to continue. ' + (required.length - left().length) + ' of ' + required.length + ' viewed.';
-        }
+        function ready() { return !consent || kept.agreed === true; }
         function rowHtml(r) {
-            var on = seen(r.id);
-            return '<div role="listitem"><button type="button" class="ui-menu-item' + (on ? ' is-viewed' : '') + '" data-agreement-doc="' + esc(r.id) + '"' +
-                ' aria-label="' + esc(rowLabel(r)) + '" aria-describedby="' + p + 'sub-' + esc(r.id) + '">' +
-                '<span class="ui-agreement-mark" aria-hidden="true" data-on="' + on + '">' + (on ? icon('check') : '') + '</span>' +
-                '<span class="lbl"><span>' + esc(r.name) + (updated.indexOf(r.id) !== -1 ? '<span class="ui-tag">Updated</span>' : '') + '</span>' +
+            var isNew = updated.indexOf(r.id) !== -1;
+            return '<div role="listitem"><button type="button" class="ui-menu-item" data-agreement-doc="' + esc(r.id) + '"' +
+                ' aria-label="' + esc(r.name + (isNew ? ', updated' : '')) + '" aria-describedby="' + p + 'sub-' + esc(r.id) + '">' +
+                '<span class="lbl"><span>' + esc(r.name) + (isNew ? '<span class="ui-tag">Updated</span>' : '') + '</span>' +
                 '<small id="' + p + 'sub-' + esc(r.id) + '">' + esc(r.summary || '') + '</small></span>' +
                 icon('chevron-right', 'chev') + '</button></div>';
         }
@@ -2170,16 +2157,18 @@ function identityAvatar(hashValue, size) {
             '<h1 class="solo-title' + (opts.titleClass ? ' ' + esc(opts.titleClass) : '') + '" id="' + esc(titleId) + '" tabindex="-1">' +
                 esc(opts.title || AGREE_TITLES[variant]) + '</h1>' +
             '<p class="solo-lead">' + esc(opts.lead || '') + '</p>' +
-            '<div class="ui-choices ui-agreement-docs" role="list" aria-label="Before you agree, view each one">' + rows.map(rowHtml).join('') + '</div>' +
-            (consent ? '<p class="ui-agreement-consent" id="' + p + 'consent">' + esc(consent) + '</p>' : '') +
+            '<div class="ui-choices ui-agreement-docs" role="list" aria-label="Documents">' + rows.map(rowHtml).join('') + '</div>' +
+            (consent ? '<label class="ui-check-row ui-agreement-consent"><input type="checkbox" data-agreement-consent' + (kept.agreed ? ' checked' : '') + '>' +
+                '<span class="ui-check">' + icon('check') + '</span><span>' + esc(consent) + '</span></label>' : '') +
             '<p class="ui-error" id="' + p + 'error" role="alert" hidden></p>' +
             '<div class="solo-actions">' +
-                '<button type="button" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" data-agreement-agree>' + esc(label) + '</button>' +
+                '<button type="button" class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" data-agreement-agree aria-describedby="' + p + 'hint">' + esc(label) + '</button>' +
                 '<p class="ui-agreement-hint" id="' + p + 'hint"></p>' +
                 (opts.back ? '<button type="button" class="ui-link" data-agreement-back>Back</button>' : '') +
             '</div>' +
             '<p class="ui-sr" role="status" aria-live="polite" data-agreement-live></p>';
         var button = el.querySelector('[data-agreement-agree]');
+        var box = el.querySelector('[data-agreement-consent]');
         var hintEl = el.querySelector('.ui-agreement-hint');
         var errorEl = el.querySelector('.ui-error');
         var live = el.querySelector('[data-agreement-live]');
@@ -2198,59 +2187,30 @@ function identityAvatar(hashValue, size) {
 
         function sync() {
             var ok = ready();
-            var text = hint();
+            var text = ok ? opts.next || '' : asked ? AGREE_HINT : '';
             hintEl.textContent = text;
             hintEl.hidden = !text;
             if (ok) button.removeAttribute('aria-disabled');
             else button.setAttribute('aria-disabled', 'true');
-            var describes = [consent ? p + 'consent' : '', text ? p + 'hint' : ''];
-            button.setAttribute('aria-describedby', (ok ? describes : describes.reverse()).filter(Boolean).join(' '));
-            rows.forEach(function(r) {
-                var b = el.querySelector('[data-agreement-doc="' + r.id + '"]');
-                if (!b) return;
-                var on = seen(r.id);
-                b.classList.toggle('is-viewed', on);
-                b.setAttribute('aria-label', rowLabel(r));
-                var mark = b.querySelector('.ui-agreement-mark');
-                if (mark && mark.getAttribute('data-on') !== String(on)) {
-                    mark.setAttribute('data-on', String(on));
-                    mark.innerHTML = on ? icon('check') : '';
-                }
-            });
         }
 
-        // The mark changes as the sheet closes, on the row the person comes back to.
         function openRow(target) {
-            var id = target.getAttribute('data-agreement-doc');
             if (opening || typeof opts.open !== 'function') return;
             opening = true;
-            Promise.resolve().then(function() { return opts.open(id); }).then(function(shown) {
+            Promise.resolve().then(function() { return opts.open(target.getAttribute('data-agreement-doc')); }).then(function() {
                 opening = false;
-                var wasReady = ready();
-                var fresh = (Array.isArray(shown) ? shown : []).filter(function(x) {
-                    return required.indexOf(x) !== -1 && viewed[x] !== true;
-                });
-                fresh.forEach(function(x) { viewed[x] = true; });
-                sync();
                 var active = document.activeElement;
                 if (target.isConnected !== false && (!active || active === document.body || !el.contains(active))) focus(target);
-                if (!fresh.length) return;
-                if (ready() && !wasReady) say('All viewed. You can agree now.');
-                else {
-                    var name = row(fresh.indexOf(id) !== -1 ? id : fresh[0]);
-                    say((name ? name.name : '') + ' viewed. ' + (required.length - left().length) + ' of ' + required.length + '.');
-                }
             }, function() { opening = false; });
         }
 
-        // A programmatic focus shows no ring, so the row also looks focused until focus leaves it.
+        // A programmatic focus shows no ring, so the tick also looks focused until focus leaves it.
         function explain() {
-            var first = el.querySelector('[data-agreement-doc="' + left()[0] + '"]');
-            if (first) {
-                first.classList.add('is-focus');
-                focus(first);
-            }
-            say(hint());
+            asked = true;
+            sync();
+            box.parentNode.classList.add('is-focus');
+            focus(box);
+            say(AGREE_HINT);
         }
 
         function agree() {
@@ -2286,10 +2246,13 @@ function identityAvatar(hashValue, size) {
             // Back waits out a save in flight, which continues on its own.
             else if (!saving && typeof opts.onBack === 'function') opts.onBack();
         });
-        el.addEventListener('focusout', function(event) {
-            var row = event.target && event.target.closest && event.target.closest('[data-agreement-doc]');
-            if (row) row.classList.remove('is-focus');
-        });
+        if (box) {
+            box.addEventListener('change', function() {
+                kept.agreed = box.checked;
+                sync();
+            });
+            box.addEventListener('focusout', function() { box.parentNode.classList.remove('is-focus'); });
+        }
 
         sync();
         if (opts.root) {
@@ -2299,7 +2262,6 @@ function identityAvatar(hashValue, size) {
         return {
             el: el,
             ready: ready,
-            viewed: viewed,
             title: el.querySelector('#' + titleId),
             press: agree
         };

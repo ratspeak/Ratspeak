@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Ratspeak's welcome: setup in the host gate, an optional name (blank
 // gets the host's Verb Animal), creation through api_setup_create, the start screen that ends on
-// the announce stamp, W5's server joins, and the hand-offs to Ratspeak Core.
+// the announce stamp, W5's server joins, W6's first person, and the hand-offs to Ratspeak Core.
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -43,7 +43,7 @@ function fakeElement(attrs = {}) {
 function harness(options = {}) {
     const byId = {};
     const stored = Object.assign({}, options.stored || {});
-    const calls = { invoke: [], opened: 0, firstRun: [], refreshed: 0 };
+    const calls = { invoke: [], opened: 0, over: [], views: [], refreshed: 0 };
     const listeners = {};
     const timers = [];
     let readyResolvers = [];
@@ -98,6 +98,7 @@ function harness(options = {}) {
     gate.appendChild = child => { gate.children.push(child); child.parent = gate; };
     // No document sheet open over the gate here; test_agreement.js covers one.
     gate.querySelector = () => null;
+    gate.querySelectorAll = () => gate.children.filter(child => child._ratspeakDismiss);
     byId['host-gate'] = gate;
     const dialogs = [];
     byId['host-gate-status'] = fakeElement();
@@ -157,12 +158,14 @@ function harness(options = {}) {
                 engage() { calls.engaged = (calls.engaged || 0) + 1; },
                 whenReady: () => new Promise(resolve => readyResolvers.push(resolve)),
                 refresh() { calls.refreshed++; }
-            },
-            firstRun: {
-                startTour() { calls.firstRun.push('tour'); },
-                afterTour() { calls.firstRun.push('after'); }
             }
-        }
+        },
+        isTauriMobile: () => !!options.phone,
+        isCompactLayout: () => !!options.phone,
+        switchView(view) { calls.views.push(view); },
+        openActiveIdentityContactCard() { calls.over.push('card'); },
+        openContactQrScanner() { calls.over.push('scanner'); },
+        openAddContactDialog() { calls.over.push('address'); }
     };
     context.window = context;
     vm.runInNewContext(source, context, { filename: 'welcome.js' });
@@ -334,10 +337,10 @@ test('restore and the recovery phrase open Ratspeak Core at their place', async 
     same(route[1], { args: { app: 'network_app', route: 'setup', arg: 'restore' } });
     assert.equal(h.calls.opened, 1, 'an unattached network app is opened');
     assert.equal(h.byId['welcome-restore-note'].hidden, false);
-    // Identity restored there: the welcome hands over to the companion note.
+    // Identity restored there: the tour's two steps, with no app in between.
     h.welcome.hostChanged('ready', { identity: { active: 'aa' } });
-    assert.equal(h.welcome.active(), false);
-    assert.deepEqual(h.calls.firstRun, ['after']);
+    await flush();
+    assert.equal(h.title(), 'Connect via internet');
 });
 
 // W1 to W4 for Ada, with the host ready.
@@ -381,7 +384,7 @@ test('W4: the recovery phrase opens Ratspeak Core, and Connect via internet open
     assert(!h.calls.invoke.some(([name, args]) => name === 'request_app_route' && args.args.route === 'tour_connect'),
         'no hand-off to Ratspeak Core’s tour');
     assert(h.root.innerHTML.startsWith('<p class="welcome-counter">1 of 2</p>'));
-    assert(h.root.innerHTML.includes('Pick a Ratspeak server to reach people anywhere. You can change it later.'));
+    assert(h.root.innerHTML.includes('Pick a Ratspeak server to reach people anywhere. You can change it later from your name, bottom left.'));
     assert(h.root.innerHTML.includes('role="group" aria-label="Ratspeak servers"><div class="ui-menu-caption">Run by Ratspeak</div>'));
     same(['ruby', 'emerald', 'diamond'].map(id => h.server(id).getAttribute('aria-label')), ['Join Ruby', 'Join Emerald', 'Join Diamond']);
     assert(['ruby', 'emerald', 'diamond'].every(id => h.trail(id) === 'idle'));
@@ -402,7 +405,7 @@ test('W5: a join shows Joining…, then the host’s Connected; Continue opens a
     h.key('Enter');
     await flush();
     assert.equal(h.welcome.active(), true);
-    assert.deepEqual(h.calls.firstRun, []);
+    assert.equal(h.title(), 'Connect via internet');
     h.server('ruby').click();
     await flush();
     same(h.joins(), [{ id: 'ratspeak-ruby' }]);
@@ -424,15 +427,53 @@ test('W5: a join shows Joining…, then the host’s Connected; Continue opens a
     h.server('emerald').click();
     await flush();
     same(h.joins(), [{ id: 'ratspeak-ruby' }, { id: 'ratspeak-emerald' }]);
-    // Continue: the gate lifts and step 2, the announce tip, starts here.
-    const refreshed = h.calls.refreshed;
     h.key('Enter');
     await flush();
-    assert.equal(h.welcome.active(), false);
-    assert.deepEqual(h.calls.firstRun, ['tour']);
-    assert.equal(h.stored.ratspeak_welcome_tour, 'done');
-    assert.equal(h.stored.ratspeak_companion_note, 'done');
-    assert.equal(h.calls.refreshed - refreshed, 1);
+    assert.equal(h.title(), 'Add someone you know', 'the gate stays for W6');
+    assert.equal(h.stored.ratspeak_welcome_tour, 'add');
+});
+
+test('W6: codes to show and scan on a phone, an address on a computer; Go to Messages ends the tour', async () => {
+    const phone = harness({ phone: true });
+    await toAllSet(phone);
+    phone.press('continue');
+    assert(phone.root.innerHTML.includes('You can change it later in Menu.'));
+    phone.server('ruby').click();
+    phone.press('connect-continue');
+    assert(phone.root.innerHTML.startsWith('<p class="welcome-counter">2 of 2</p>'));
+    assert.equal(phone.control('add-address'), null);
+    phone.press('show-code');
+    phone.press('scan-code');
+    assert.deepEqual(phone.calls.over, ['card', 'scanner']);
+    assert.equal(phone.context.RS.kit.dialogHost(), phone.gate, 'what W6 opens sits in the gate');
+    let dismissed = 0;
+    phone.gate.appendChild({ _ratspeakDismiss() { dismissed++; } });
+    const refreshed = phone.calls.refreshed;
+    phone.press('tour-done');
+    assert.equal(dismissed, 1, 'and goes with it');
+    assert.equal(phone.welcome.active(), false);
+    assert.equal(phone.context.RS.kit.dialogHost(), null);
+    assert.deepEqual(phone.calls.views, ['message']);
+    assert.equal(phone.stored.ratspeak_welcome_tour, 'done');
+    assert.equal(phone.calls.refreshed - refreshed, 1);
+
+    const desktop = harness();
+    await toAllSet(desktop);
+    desktop.press('continue');
+    desktop.server('ruby').click();
+    desktop.press('connect-continue');
+    assert.equal(desktop.control('scan-code'), null, 'no camera asked of a computer');
+    desktop.press('add-address');
+    assert.deepEqual(desktop.calls.over, ['address']);
+});
+
+test('W5: a radio or a server of their own opens Continue too; Bluetooth and Local Network do not', async () => {
+    for (const [kind, ready] of [['lora', true], ['tcp', true], ['local', false], ['ble', false]]) {
+        const h = harness({ invoke: { api_network_status: () => Promise.resolve({ ways: [{ kind, items: [{ state: 'up' }] }] }) } });
+        h.welcome.replay();
+        await flush();
+        assert.equal(h.control('connect-continue').getAttribute('aria-disabled'), ready ? 'false' : 'true', kind);
+    }
 });
 
 test('W5: a server that cannot be reached says so and names it', async () => {
@@ -509,7 +550,7 @@ test('W5: Diamond’s first join shows its limits above the gate, and Join accep
     same(again.joins(), [{ id: 'ratspeak-diamond', acceptLimits: true }]);
 });
 
-test('W5 replay: saved servers show Connected and Continue is open; other ways and Skip tour', async () => {
+test('W5 replay: saved servers show Connected and Continue is open; other ways and Close', async () => {
     const h = harness({ invoke: { api_network_status: () => Promise.resolve(status({ ruby: 'up', emerald: 'paused' })) } });
     h.welcome.replay();
     await flush();
@@ -524,26 +565,42 @@ test('W5 replay: saved servers show Connected and Continue is open; other ways a
     await flush();
     same(h.calls.invoke.find(([name]) => name === 'request_app_route')[1], { args: { app: 'network_app', route: 'connections', arg: null } });
     assert.equal(h.welcome.active(), true, 'other ways leave W5 where it is');
-    h.press('skip');
+    assert.equal(h.control('skip').textContent, 'Close');
+    h.press('connect-continue');
+    assert.equal(h.control('tour-done').textContent, 'Done');
+    h.press('tour-done');
+    assert.deepEqual(h.calls.views, [], 'back where they were');
     assert.equal(h.welcome.active(), false);
-    assert.deepEqual(h.calls.firstRun, ['after']);
     assert.equal(h.stored.ratspeak_welcome_tour, 'done');
     // A late status for a closed step changes nothing.
     h.listeners.network_status(status({ ruby: 'up' }));
 });
 
-test('the tour comes back for the announce step, or ends when skipped', () => {
+test('joining a server from the network status shows W5 alone', async () => {
     const h = harness();
-    h.listeners.app_route({ app: 'messenger', route: 'tour', arg: 'announce' });
-    h.listeners.app_route({ app: 'messenger', route: 'tour', arg: 'skipped' });
-    h.listeners.app_route({ app: 'messenger', route: 'elsewhere', arg: 'x' });
-    assert.deepEqual(h.calls.firstRun, ['tour', 'after']);
-    assert.equal(h.stored.ratspeak_welcome_tour, 'done');
-    // The connect step said where Ratspeak Core lives, so the companion note never repeats it.
-    assert.equal(h.stored.ratspeak_companion_note, 'done');
+    h.welcome.replay('alone');
+    await flush();
+    assert(!h.root.innerHTML.includes('welcome-counter'));
+    assert.equal(h.control('connect-continue').textContent, 'Done');
+    h.server('ruby').click();
+    h.press('connect-continue');
+    assert.equal(h.welcome.active(), false);
+    assert.equal(h.stored.ratspeak_welcome_tour, undefined, 'not the tour');
 });
 
-test('W4 can skip the tour; the companion note then says where Ratspeak Core lives', async () => {
+test('Ratspeak Core’s own connect step comes back to W6, or ends when skipped', () => {
+    const h = harness();
+    h.listeners.app_route({ app: 'messenger', route: 'elsewhere', arg: 'x' });
+    assert.equal(h.stored.ratspeak_welcome_tour, undefined);
+    h.listeners.app_route({ app: 'messenger', route: 'tour', arg: 'skipped' });
+    assert.equal(h.welcome.active(), false);
+    assert.equal(h.stored.ratspeak_welcome_tour, 'done');
+    h.listeners.app_route({ app: 'messenger', route: 'tour', arg: 'announce' });
+    assert.equal(h.title(), 'Add someone you know');
+    assert.equal(h.calls.engaged, 1);
+});
+
+test('W4 can skip the tour', async () => {
     const h = harness();
     h.welcome.enter();
     h.press('start');
@@ -559,7 +616,6 @@ test('W4 can skip the tour; the companion note then says where Ratspeak Core liv
     await flush();
     assert.equal(h.welcome.active(), false);
     assert.equal(h.stored.ratspeak_welcome_tour, 'done');
-    assert.deepEqual(h.calls.firstRun, ['after']);
     assert(!h.calls.invoke.some(([name, args]) => name === 'request_app_route' && args.args.route === 'tour_connect'),
         'skipping opens nothing in Ratspeak Core');
 });
@@ -580,27 +636,43 @@ test('Back to Ratspeak from Ratspeak Core’s restore puts W1 back without its n
     h.listeners.app_route({ app: 'messenger', route: 'welcome', arg: 'back' });
     assert.equal(note.hidden, true);
     assert.equal(h.welcome.active(), true);
-    assert.deepEqual(h.calls.firstRun, [], 'nothing of the tour starts');
+    assert.equal(h.title(), 'Welcome to Ratspeak', 'nothing of the tour starts');
 });
 
-test('an upgrader gets the companion note once, a new person does not', async () => {
-    const upgrader = harness();
-    upgrader.ready();
-    await flush();
-    upgrader.runTimers();
-    assert.deepEqual(upgrader.calls.firstRun, ['after']);
-    const seen = harness({ stored: { ratspeak_companion_note: 'done' } });
-    seen.ready();
-    await flush();
-    seen.runTimers();
-    assert.deepEqual(seen.calls.firstRun, []);
+test('set up in Ratspeak Core first: the tour once, only for a window that never ran and holds nobody', async () => {
+    const open = async options => {
+        const h = harness(options);
+        h.ready();
+        await flush();
+        return h;
+    };
+    const fresh = await open({});
+    assert.equal(fresh.title(), 'Connect via internet');
+    assert.equal(fresh.calls.engaged, 1);
+    fresh.press('skip');
+    assert.equal(fresh.stored.ratspeak_welcome_tour, 'done');
+
+    const connected = await open({ invoke: { api_network_status: () => Promise.resolve(status({ ruby: 'up' })) } });
+    assert.equal(connected.title(), 'Add someone you know', 'connected already');
+    assert(!connected.root.innerHTML.includes('welcome-counter'), 'one step has no count');
+
+    for (const stored of [{ ratspeak_companion_note: 'done' }, { ratspeak_welcome_tour: 'connect' }]) {
+        assert.equal((await open({ stored })).welcome.active(), false, 'ran before, or left part way');
+    }
+    for (const name of ['api_contacts', 'api_lxmf_conversations']) {
+        const h = await open({ invoke: { [name]: () => Promise.resolve([{ hash: 'aa' }]) } });
+        assert.equal(h.welcome.active(), false, name);
+        assert.equal(h.stored.ratspeak_welcome_tour, 'done', 'and not later, once they are gone');
+    }
+    const locked = await open({ invoke: { api_contacts: () => Promise.reject(new Error('locked')) } });
+    assert.equal(locked.welcome.active(), false);
+    assert.equal(locked.stored.ratspeak_welcome_tour, undefined, 'asked again next time');
 });
 
 test('markup: the welcome lives inside the gate card and loads after it', () => {
     const gate = indexSource.slice(indexSource.indexOf('id="host-gate"'), indexSource.indexOf('id="toast-container"'));
     assert(gate.includes('id="host-gate-welcome"'));
     assert(indexSource.indexOf('static/js/host_state.js') < indexSource.indexOf('static/js/welcome.js'));
-    assert(indexSource.includes('id="first-run-hint-status" role="status"'));
     assert(/<section class="ui-card solo-card host-gate-card">[\s\S]*?id="host-gate-welcome"/.test(gate),
         'the welcome is the kit solo card');
     assert(/class="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" data-welcome="start"/.test(source.replace(/' \+ '|' \+\s*'/g, '')) ||

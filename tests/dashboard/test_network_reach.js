@@ -27,14 +27,13 @@ function listenerSource(source, event) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-const seen = { renders: [], tooltips: 0, revisions: [] };
+const seen = { renders: [], revisions: [] };
 const handlers = {};
 const context = {
     RS: { listen(name, handler) { handlers[name] = handler; } },
     PeersCache: { syncPathIndex(revision) { seen.revisions.push(revision); } },
     lastReach: null,
     _anyInterfaceOnline: null,
-    scheduleFirstRunTooltip() { seen.tooltips++; },
     renderStandaloneContactList() { seen.renders.push('contacts'); },
     updatePeersFromStats() { seen.renders.push('peers'); },
     document: { getElementById: () => null }
@@ -45,7 +44,6 @@ const reach = { connected: true, path_index_revision: 7 };
 handlers.network_reach(reach);
 assert.equal(context.lastReach, reach);
 assert.equal(context._anyInterfaceOnline, true);
-assert.equal(seen.tooltips, 1);
 assert.deepEqual(seen.renders, ['contacts', 'peers']);
 assert.deepEqual(seen.revisions, [7], 'each reach checks the index revision');
 
