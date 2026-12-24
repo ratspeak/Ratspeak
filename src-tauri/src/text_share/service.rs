@@ -41,6 +41,7 @@ pub(super) fn notify() {
     }
 }
 
+#[cfg(target_os = "ios")]
 pub(super) fn app() -> Option<&'static tauri::AppHandle> {
     APP.get()
 }
