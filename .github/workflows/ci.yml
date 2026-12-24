@@ -180,10 +180,10 @@ jobs:
         run: bash dashboard/build-css.sh
         working-directory: Ratspeak
       - name: Test messenger core
-        run: cargo test --manifest-path crates/ratspeak-messenger/Cargo.toml --locked
+        run: cargo test --manifest-path crates/ratspeak-messenger/Cargo.toml --locked --no-fail-fast
         working-directory: Ratspeak
       - name: Test desktop shell and UI contracts
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-fail-fast
         working-directory: Ratspeak
       - name: Test dashboard behavior
         run: |
@@ -397,10 +397,10 @@ jobs:
             Ratspeak/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Test the messenger core
-        run: cargo test --manifest-path crates/ratspeak-messenger/Cargo.toml --locked
+        run: cargo test --manifest-path crates/ratspeak-messenger/Cargo.toml --locked --no-fail-fast
         working-directory: Ratspeak
       - name: Test the desktop app
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-fail-fast
         working-directory: Ratspeak
 
   # Ratspeak's Android package. No iOS gate runs here; release-ios.yml builds iOS.
