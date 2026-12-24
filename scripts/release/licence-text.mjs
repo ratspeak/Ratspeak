@@ -27,6 +27,11 @@ export const THIRD_PARTY = {
     licence: "BSD-3-Clause",
     evidence: "Copyright (c) 2025, ZETETIC LLC",
   },
+  "third-party/ring/LICENSE.txt": {
+    component: "ring, with untrusted",
+    licence: "ISC AND Apache-2.0",
+    evidence: "Copyright 2015-2025 Brian Smith",
+  },
   "third-party/lxst-codec2/NOTICE": {
     component: "lxst-codec2 (modified codec2)",
     licence: "LGPL-2.1-only AND MIT (notice)",

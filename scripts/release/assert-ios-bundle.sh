@@ -177,8 +177,8 @@ if ((icon_count < 2)); then
   exit 1
 fi
 
-# The embedded host links Opus, Codec2, and SQLCipher: their notices ship with Ratspeak's own.
-for notice in LICENSE NOTICE third-party/opus-rs-0.1.42-COPYING.txt third-party/sqlcipher/LICENSE.txt third-party/lxst-codec2/NOTICE \
+# The embedded host links Opus, Codec2, SQLCipher, and ring: their notices ship with Ratspeak's own.
+for notice in LICENSE NOTICE third-party/opus-rs-0.1.42-COPYING.txt third-party/sqlcipher/LICENSE.txt third-party/ring/LICENSE.txt third-party/lxst-codec2/NOTICE \
   third-party/lxst-codec2/licenses/LGPL-2.1.txt third-party/lxst-codec2/licenses/KISS-FFT-BSD-3-Clause.txt; do
   if [[ ! -s "$app/assets/$notice" ]]; then
     echo "$app: bundled notice is missing: assets/$notice" >&2
