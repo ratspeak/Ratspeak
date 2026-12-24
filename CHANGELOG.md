@@ -5,6 +5,8 @@ changes that materially affect how an artifact is reproduced.
 
 ## [Unreleased]
 
+## [2.0.3]
+
 ### Added
 
 - On a phone without Ratspeak Core, messages, attachments, contacts, identity keys, and recovery phrases are encrypted. Data you already have is encrypted once, the first time this version starts.
@@ -25,6 +27,10 @@ changes that materially affect how an artifact is reproduced.
 - On phones, short notices appear at the top and never cover a sheet.
 - Agreeing to the policies takes one checkbox, and what you agreed to in Ratspeak Core isn’t asked again.
 - The welcome tour is shorter: connect, then add someone you know by showing or scanning a code. Settings › General › Take the tour shows it again.
+
+### Build and compatibility
+
+- Built with Ratspeak Core 1.0.3.
 
 ## [2.0.2]
 

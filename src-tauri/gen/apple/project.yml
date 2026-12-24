@@ -88,8 +88,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 2.0.2
-        CFBundleVersion: "2000103"
+        CFBundleShortVersionString: 2.0.3
+        CFBundleVersion: "2000104"
     # No multicast: Local Network discovery (AutoInterface) is Ratspeak Core's,
     # and standalone Ratspeak's host has none. The App Group is Ratspeak Core's
     # (registered for org.ratspeak.apple, 2026-11-22): without it Ratspeak
@@ -168,8 +168,8 @@ targets:
       path: RatspeakShare/Info.plist
       properties:
         CFBundleDisplayName: Ratspeak
-        CFBundleShortVersionString: 2.0.2
-        CFBundleVersion: "2000103"
+        CFBundleShortVersionString: 2.0.3
+        CFBundleVersion: "2000104"
         RatspeakAppGroup: $(RATSPEAK_APP_GROUP)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services

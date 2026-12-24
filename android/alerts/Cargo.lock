@@ -452,7 +452,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "ratspeak-alerts-android"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "jni",
  "ratspeak-common",
@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-api"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -476,7 +476,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-common"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "ratspeak-api",
  "serde",
@@ -489,7 +489,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-diagnostics"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "android_log-sys",
  "dirs",
@@ -501,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-ipc"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "dirs",
  "libc",
@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-ipc-client"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "ratspeak-api",
  "ratspeak-ipc",
@@ -528,7 +528,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-messenger"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "ratspeak-api",
  "ratspeak-common",

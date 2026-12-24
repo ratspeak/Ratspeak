@@ -2871,7 +2871,7 @@ dependencies = [
 
 [[package]]
 name = "lxmf-core"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -4166,7 +4166,7 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "ratspeak"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -4200,7 +4200,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-api"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -4209,7 +4209,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-bridge"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -4223,7 +4223,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-bridge-runtime"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "hex",
  "libc",
@@ -4247,7 +4247,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-common"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "ratspeak-api",
  "serde",
@@ -4260,7 +4260,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-db"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "hex",
  "libc",
@@ -4284,7 +4284,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-diagnostics"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "android_log-sys",
  "dirs 6.0.0",
@@ -4296,7 +4296,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-host"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -4344,7 +4344,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-host-macros"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4353,7 +4353,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-ipc"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "dirs 6.0.0",
  "libc",
@@ -4368,7 +4368,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-ipc-client"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "ratspeak-api",
  "ratspeak-ipc",
@@ -4380,7 +4380,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-messenger"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "ratspeak-api",
  "ratspeak-common",
@@ -4392,7 +4392,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-runtime"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "bytes",
  "ciborium",
@@ -4443,7 +4443,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-shell"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -4473,7 +4473,7 @@ dependencies = [
 
 [[package]]
 name = "ratspeak-vault"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -4677,7 +4677,7 @@ dependencies = [
 
 [[package]]
 name = "rns-crypto"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "aes 0.9.4",
  "cbc 0.2.1",
@@ -4695,7 +4695,7 @@ dependencies = [
 
 [[package]]
 name = "rns-identity"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "hex",
  "libc",
@@ -4715,7 +4715,7 @@ dependencies = [
 
 [[package]]
 name = "rns-interface"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "bytes",
  "hex",
@@ -4743,7 +4743,7 @@ dependencies = [
 
 [[package]]
 name = "rns-link"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "hex",
  "libc",
@@ -4760,7 +4760,7 @@ dependencies = [
 
 [[package]]
 name = "rns-protocol"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "bzip2",
  "hex",
@@ -4777,7 +4777,7 @@ dependencies = [
 
 [[package]]
 name = "rns-ratkey"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "aes 0.9.4",
  "bip39",
@@ -4800,7 +4800,7 @@ dependencies = [
 
 [[package]]
 name = "rns-runtime"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "bytes",
  "hex",
@@ -4828,7 +4828,7 @@ dependencies = [
 
 [[package]]
 name = "rns-transport"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "bytes",
  "hex",
@@ -4848,7 +4848,7 @@ dependencies = [
 
 [[package]]
 name = "rns-wire"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "rns-crypto",
  "sha2 0.11.3",

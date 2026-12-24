@@ -1,22 +1,22 @@
 [package]
 name = "ratspeak-messenger"
 description = "Ratspeak messenger core: typed messaging over the Ratspeak Core host"
-version = "2.0.2"
+version = "2.0.3"
 edition = "2024"
 license-file = "../../LICENSE"
 rust-version = "1.90"
 publish = false
 
 [dependencies]
-ratspeak-api = { path = "../../../ratspeak-core/crates/ratspeak-api", version = "1.0.2" }
-ratspeak-common = { path = "../../../ratspeak-core/crates/ratspeak-common", version = "1.0.2" }
-ratspeak-ipc-client = { path = "../../../ratspeak-core/crates/ratspeak-ipc-client", version = "1.0.2" }
+ratspeak-api = { path = "../../../ratspeak-core/crates/ratspeak-api", version = "1.0.3" }
+ratspeak-common = { path = "../../../ratspeak-core/crates/ratspeak-common", version = "1.0.3" }
+ratspeak-ipc-client = { path = "../../../ratspeak-core/crates/ratspeak-ipc-client", version = "1.0.3" }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "io-util"] }
 
 [dev-dependencies]
-ratspeak-ipc = { path = "../../../ratspeak-core/crates/ratspeak-ipc", version = "1.0.2", features = ["transport"] }
+ratspeak-ipc = { path = "../../../ratspeak-core/crates/ratspeak-ipc", version = "1.0.3", features = ["transport"] }
 serde_json = "1"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread", "time"] }
 
