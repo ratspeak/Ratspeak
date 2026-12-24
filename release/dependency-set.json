@@ -68,7 +68,7 @@
       "name": "ratspeak-core",
       "repository": "https://github.com/ratspeak/ratspeak-core.git",
       "path": "../ratspeak-core",
-      "commit": "8ace7b46c2062c05dbe07f71ec127a401ce610e3",
+      "commit": "a5b09772c299ca3aa25a8a90ff9ffc62f2cb3101",
       "version": "1.0.3"
     }
   ]
